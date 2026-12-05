@@ -19,7 +19,7 @@ type Saved = { id: string; state: { model: string; effort: string }; used: boole
  * but cannot delete them. A chat that is created and not used is therefore in its history for good, which is
  * where the "New chat" entries in Cairn's history came from.
  */
-function world(mode: "persist" | "persist-delete" | "ok" = "persist") {
+function world(mode: "persist" | "persist-resume" | "ok" = "persist") {
   const store = join(mkdtempSync(join(tmpdir(), "cairn-blank-")), "store.json");
   testAgents.current = [
     {
@@ -163,27 +163,49 @@ describe("an agent that cannot delete chats", () => {
   });
 });
 
-describe("an agent that can delete chats", () => {
-  it("deletes the empty chat a window left open when it died, if it cannot be reopened", async () => {
-    const { chats, open } = world("persist-delete");
-    // The first window opens an empty chat and dies without tidying up.
+describe("an agent that can only resume chats", () => {
+  it("takes up the empty chat again, and not one that has been titled since", async () => {
+    const { chats, open } = world("persist-resume");
     const first = open();
     await first.manager.start("omp");
-    await first.manager.newSession("omp");
+    const id = await first.manager.newSession("omp");
     first.manager.dispose();
+
+    const second = open();
+    await second.manager.start("omp");
+    expect(await second.manager.newSession("omp")).toBe(id);
+    second.manager.dispose();
     expect(chats()).toHaveLength(1);
 
-    // The next one cannot reopen it (this agent offers no way to), so it deletes it rather than leave it.
+    // It is used elsewhere, and the agent now gives it a title: that is the only hint this agent offers.
+    const { writeFileSync } = await import("node:fs");
+    const store = (testAgents.current[0]!.env as Record<string, string>).FAKE_STORE!;
+    writeFileSync(store, JSON.stringify(chats().map((c) => ({ ...c, used: true }))));
+    const third = open();
+    await third.manager.start("omp");
+    expect(await third.manager.newSession("omp")).not.toBe(id);
+    third.manager.dispose();
+  });
+});
+
+describe("an agent that can delete chats", () => {
+  it("takes up the empty chat again by loading it, which shows nothing was said in it", async () => {
+    const { chats, open } = world("persist");
+    const first = open();
+    await first.manager.start("omp");
+    const id = await first.manager.newSession("omp");
+    first.manager.dispose();
+
     const next = open();
     await next.manager.start("omp");
-    await next.manager.newSession("omp");
+    expect(await next.manager.newSession("omp")).toBe(id);
+    expect(next.lines.some((l) => l.includes(`session-loaded ${id}`))).toBe(true);
     expect(chats()).toHaveLength(1);
-    expect(next.lines.filter((l) => l.includes("session-deleted"))).toHaveLength(1);
     next.manager.dispose();
   });
 
-  it("never deletes, or reuses, a chat that has been written in since", async () => {
-    const { chats, open } = world("persist-delete");
+  it("never reuses a chat that has been written in since, even when the agent never titles chats", async () => {
+    const { chats, open } = world("persist");
     const first = open();
     await first.manager.start("omp");
     const id = await first.manager.newSession("omp");
@@ -197,16 +219,20 @@ describe("an agent that can delete chats", () => {
     const next = open();
     await next.manager.start("omp");
     const again = await next.manager.newSession("omp");
+    // It loaded the old chat, saw it had content, and left it alone: a new chat was made instead.
     expect(again).not.toBe(id);
     expect(next.lines.some((l) => l.includes("session-deleted"))).toBe(false);
-    // Its content is untouched, and it is a normal chat in the history now.
     expect(chats().find((c) => c.id === id)?.used).toBe(true);
+    expect(chats()).toHaveLength(2);
+    // The old chat is a normal chat in the history now, and the new empty one is not.
     await next.manager.listSessions("omp");
     const listed = next.messages.findLast((m) => m.type === "sessions");
     expect(listed?.type === "sessions" && listed.sessions.map((s) => s.sessionId)).toEqual([id]);
     next.manager.dispose();
   });
+});
 
+describe("an agent that can delete chats", () => {
   it("still deletes an empty chat that is dropped, and leaves nothing in its history", async () => {
     const { open } = world("ok");
     const { manager, lines } = open();

@@ -1,8 +1,9 @@
 /**
  * A minimal ACP agent for tests. FAKE_MODE=auth refuses to open sessions until "signed in";
  * FAKE_MODE=persist behaves like Oh My Pi: every session is written to FAKE_STORE the moment it is created,
- * sessions can be listed, reopened and closed but never deleted, so an unused one stays in the list for good;
- * FAKE_MODE=persist-delete is the same but it can list and delete sessions and cannot reopen them;
+ * sessions can be listed, loaded (which replays what is in them), resumed and closed but never deleted, so an
+ * unused one stays in the list for good, and the list never gives a session a title;
+ * FAKE_MODE=persist-resume is the same but it can only resume sessions, and it titles the ones that were used;
  * any other mode opens sessions and can delete them. It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
@@ -16,8 +17,9 @@ import * as acp from "@agentclientprotocol/sdk";
 const signedOut = process.env.FAKE_MODE === "auth";
 
 const persistent =
-  process.env.FAKE_MODE === "persist" || process.env.FAKE_MODE === "persist-delete";
-const deletable = process.env.FAKE_MODE === "persist-delete";
+  process.env.FAKE_MODE === "persist" || process.env.FAKE_MODE === "persist-resume";
+const loadable = process.env.FAKE_MODE === "persist";
+const titles = process.env.FAKE_MODE === "persist-resume";
 
 type State = { model: string; effort: string };
 const sessions = new Map<string, State>();
@@ -133,11 +135,8 @@ connection = acp
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentCapabilities: {
-        sessionCapabilities: deletable
-          ? { list: {}, delete: {} }
-          : persistent
-            ? { list: {}, resume: {}, close: {} }
-            : { delete: {} },
+        loadSession: loadable,
+        sessionCapabilities: persistent ? { list: {}, resume: {}, close: {} } : { delete: {} },
       },
       authMethods: [{ id: "login", name: "Sign in" }],
     };
@@ -171,7 +170,7 @@ connection = acp
     sessions: saved().map((s) => ({
       sessionId: s.id,
       cwd: process.cwd(),
-      title: s.used ? `Chat ${s.id}` : null,
+      title: titles && s.used ? `Chat ${s.id}` : null,
       updatedAt: new Date().toISOString(),
     })),
   }))
@@ -194,10 +193,22 @@ connection = acp
     console.error(`set ${params.configId}=${String(params.value)}`);
     return { configOptions: options(state) };
   })
-  .onRequest(acp.methods.agent.session.delete, ({ params }) => {
-    if (deletable) keep(saved().filter((s) => s.id !== params.sessionId));
+  .onRequest(acp.methods.agent.session.delete, () => {
     console.error("session-deleted");
     return {};
+  })
+  .onRequest(acp.methods.agent.session.load, async ({ params }) => {
+    const found = saved().find((s) => s.id === params.sessionId);
+    if (!found) throw acp.RequestError.invalidParams(undefined, "unknown session");
+    // Loading replays what is in the session; an unused one has nothing to replay.
+    if (found.used) {
+      await connection!.client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "hello" } },
+      });
+    }
+    console.error(`session-loaded ${params.sessionId}`);
+    return { configOptions: options(found.state) };
   })
   .connect(
     acp.ndJsonStream(
