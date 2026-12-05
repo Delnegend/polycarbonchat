@@ -1,0 +1,687 @@
+/**
+ * Turns the stream of session events into the state the chat UI renders.
+ * Pure and immutable so it is easy to test and cheap to re-render with React.
+ */
+import type * as acp from "@agentclientprotocol/sdk";
+
+import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
+
+export type ToolStatus = acp.ToolCallStatus | "cancelled";
+
+export type TimelineItem =
+  | { kind: "user"; id: string; text: string; attachments: Attachment[]; messageId?: string }
+  | {
+      kind: "assistant";
+      id: string;
+      text: string;
+      images: { mimeType: string; data: string }[];
+      messageId?: string;
+      /** When the message began, so the chat can tell one being written now from one that was already there. */
+      startedAt: number;
+    }
+  | { kind: "thought"; id: string; text: string; startedAt: number; endedAt?: number }
+  | {
+      kind: "tool";
+      id: string;
+      title: string;
+      name?: string;
+      toolKind: acp.ToolKind;
+      status: ToolStatus;
+      content: acp.ToolCallContent[];
+      locations: acp.ToolCallLocation[];
+      rawInput?: unknown;
+      rawOutput?: unknown;
+      startedAt: number;
+      endedAt?: number;
+    }
+  /** A subagent the agent announced; its details live in `SessionState.subagents`. */
+  | { kind: "subagent"; id: string; sessionId: string }
+  | { kind: "compaction"; id: string; status: string; error?: string | null }
+  | { kind: "notice"; id: string; severity: string; title: string; description?: string | null }
+  | { kind: "error"; id: string; message: string }
+  | { kind: "interrupted"; id: string };
+
+export type PermissionRequest = {
+  requestId: string;
+  toolCall: acp.ToolCallUpdate;
+  options: acp.PermissionOption[];
+};
+
+export type PlanState = { entries: acp.PlanEntry[]; markdown?: string };
+
+/** What a subagent is doing, as it reports it. Null until it says anything. */
+export type SubagentWork = "running" | "idle" | "requires_action" | "unknown";
+
+/** A worker session the agent started to do part of the job. Its steps are kept apart from the chat's own. */
+export type SubagentState = {
+  id: string;
+  /** The session that started it: the chat itself or another subagent. */
+  parentId: string;
+  title: string | null;
+  description: string | null;
+  work: SubagentWork | null;
+  stopReason: string | null;
+  error: string | null;
+  /** The agent allows stopping this subagent without ending the whole chat. */
+  cancellable: boolean;
+  /** Its own transcript, in the same shape as a chat. */
+  view: SessionState;
+  /** Messages it sent to its parent, which the parent's tool call already shows. */
+  outgoing: string[];
+};
+
+export type SessionState = {
+  id: string;
+  title: string | null;
+  items: TimelineItem[];
+  running: boolean;
+  turnStartedAt: number | null;
+  permissions: PermissionRequest[];
+  plan: PlanState | null;
+  commands: acp.AvailableCommand[];
+  modes: acp.SessionModeState | null;
+  configOptions: acp.SessionConfigOption[];
+  usage: { used: number; size: number; cost?: { amount: number; currency: string } | null } | null;
+  terminals: Record<string, TerminalSnapshot>;
+  /** Every subagent in this chat, however deeply nested, by session id. */
+  subagents: Record<string, SubagentState>;
+  seq: number;
+};
+
+/** The subagent sessions a tool call says it is working with. */
+export function subagentIdsOf(item: TimelineItem): string[] {
+  if (item.kind !== "tool") return [];
+  return item.content.flatMap((c) => (c.type === "session" ? [c.sessionId] : []));
+}
+
+export function createSessionState(id: string): SessionState {
+  return {
+    id,
+    title: null,
+    items: [],
+    running: false,
+    turnStartedAt: null,
+    permissions: [],
+    plan: null,
+    commands: [],
+    modes: null,
+    configOptions: [],
+    usage: null,
+    terminals: {},
+    subagents: {},
+    seq: 0,
+  };
+}
+
+export function reduceAll(id: string, events: readonly SessionEvent[]): SessionState {
+  let state = createSessionState(id);
+  for (const event of events) state = reduceSession(state, event);
+  return state;
+}
+
+function nextId(state: SessionState, prefix: string): [string, number] {
+  const seq = state.seq + 1;
+  return [`${prefix}-${seq}`, seq];
+}
+
+/** Marks a trailing "thinking" block as finished once anything else arrives. */
+function closeThought(items: TimelineItem[], at: number): TimelineItem[] {
+  const last = items.at(-1);
+  if (last?.kind === "thought" && last.endedAt === undefined) {
+    return [...items.slice(0, -1), { ...last, endedAt: at }];
+  }
+  return items;
+}
+
+function push(state: SessionState, item: TimelineItem, at: number, seq = state.seq): SessionState {
+  return { ...state, seq, items: [...closeThought(state.items, at), item] };
+}
+
+function replaceLast(state: SessionState, item: TimelineItem): SessionState {
+  return { ...state, items: [...state.items.slice(0, -1), item] };
+}
+
+function textOf(block: acp.ContentBlock): string {
+  switch (block.type) {
+    case "text":
+      return block.text;
+    case "resource_link":
+      return `[${block.title ?? block.name}](${block.uri})`;
+    case "resource":
+      return "text" in block.resource ? block.resource.text : "";
+    default:
+      return "";
+  }
+}
+
+function attachmentOf(block: acp.ContentBlock): Attachment | null {
+  switch (block.type) {
+    case "resource_link":
+      return { type: "file", path: uriToPath(block.uri), name: block.title ?? block.name };
+    case "resource": {
+      const path = uriToPath(block.resource.uri);
+      return { type: "file", path, name: path.split(/[\\/]/).pop() ?? path };
+    }
+    case "image":
+      return { type: "image", name: "image", mimeType: block.mimeType, data: block.data };
+    default:
+      return null;
+  }
+}
+
+export function uriToPath(uri: string): string {
+  if (!uri.startsWith("file://")) return uri;
+  try {
+    const path = decodeURIComponent(new URL(uri).pathname);
+    return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path;
+  } catch {
+    return uri.slice("file://".length);
+  }
+}
+
+function applyChunk(
+  state: SessionState,
+  role: "user" | "assistant",
+  chunk: acp.ContentChunk,
+  at: number,
+): SessionState {
+  const messageId = chunk.messageId ?? undefined;
+  const last = state.items.at(-1);
+  const content = chunk.content;
+
+  if (role === "user") {
+    const text = content.type === "text" ? content.text : "";
+    const attachment = attachmentOf(content);
+    if (last?.kind === "user" && last.messageId === messageId) {
+      return replaceLast(state, {
+        ...last,
+        text: last.text + text,
+        attachments: attachment ? [...last.attachments, attachment] : last.attachments,
+      });
+    }
+    const [id, seq] = nextId(state, "user");
+    return push(
+      state,
+      { kind: "user", id, text, attachments: attachment ? [attachment] : [], messageId },
+      at,
+      seq,
+    );
+  }
+
+  const image =
+    content.type === "image" ? { mimeType: content.mimeType, data: content.data } : null;
+  const text = textOf(content);
+  if (last?.kind === "assistant" && last.messageId === messageId) {
+    return replaceLast(state, {
+      ...last,
+      text: last.text + text,
+      images: image ? [...last.images, image] : last.images,
+    });
+  }
+  const [id, seq] = nextId(state, "assistant");
+  return push(
+    state,
+    { kind: "assistant", id, text, images: image ? [image] : [], messageId, startedAt: at },
+    at,
+    seq,
+  );
+}
+
+function applyThought(state: SessionState, chunk: acp.ContentChunk, at: number): SessionState {
+  const text = textOf(chunk.content);
+  const last = state.items.at(-1);
+  if (last?.kind === "thought" && last.endedAt === undefined) {
+    return replaceLast(state, { ...last, text: last.text + text });
+  }
+  const [id, seq] = nextId(state, "thought");
+  return push(state, { kind: "thought", id, text, startedAt: at }, at, seq);
+}
+
+function toolFromCall(call: acp.ToolCall, at: number): TimelineItem & { kind: "tool" } {
+  return {
+    kind: "tool",
+    id: call.toolCallId,
+    title: call.title,
+    name: call.name ?? undefined,
+    toolKind: call.kind ?? "other",
+    status: call.status ?? "pending",
+    content: call.content ?? [],
+    locations: call.locations ?? [],
+    rawInput: call.rawInput,
+    rawOutput: call.rawOutput,
+    startedAt: at,
+    endedAt: call.status === "completed" || call.status === "failed" ? at : undefined,
+  };
+}
+
+function mergeTool(
+  tool: TimelineItem & { kind: "tool" },
+  patch: acp.ToolCallUpdate,
+  at: number,
+): TimelineItem & { kind: "tool" } {
+  const status = patch.status ?? tool.status;
+  const finished = status === "completed" || status === "failed";
+  return {
+    ...tool,
+    title: patch.title ?? tool.title,
+    name: patch.name ?? tool.name,
+    toolKind: patch.kind ?? tool.toolKind,
+    status,
+    content: patch.content ?? tool.content,
+    locations: patch.locations ?? tool.locations,
+    rawInput: patch.rawInput !== undefined ? patch.rawInput : tool.rawInput,
+    rawOutput: patch.rawOutput !== undefined ? patch.rawOutput : tool.rawOutput,
+    endedAt: finished ? (tool.endedAt ?? at) : tool.endedAt,
+  };
+}
+
+function upsertTool(
+  state: SessionState,
+  call: acp.ToolCall | acp.ToolCallUpdate,
+  at: number,
+): SessionState {
+  const index = state.items.findLastIndex((i) => i.kind === "tool" && i.id === call.toolCallId);
+  const existing = index >= 0 ? state.items[index] : undefined;
+  if (existing?.kind === "tool") {
+    const items = [...state.items];
+    items[index] = mergeTool(existing, call, at);
+    return { ...state, items };
+  }
+  const base: acp.ToolCall = {
+    toolCallId: call.toolCallId,
+    title: call.title ?? "Tool call",
+    name: call.name,
+    kind: call.kind ?? undefined,
+    status: call.status ?? undefined,
+    content: call.content ?? undefined,
+    locations: call.locations ?? undefined,
+    rawInput: call.rawInput,
+    rawOutput: call.rawOutput,
+  };
+  return push(state, toolFromCall(base, at), at);
+}
+
+function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number): SessionState {
+  switch (update.sessionUpdate) {
+    case "user_message_chunk":
+      return applyChunk(state, "user", update, at);
+    case "agent_message_chunk":
+      return applyChunk(state, "assistant", update, at);
+    case "agent_thought_chunk":
+      return applyThought(state, update, at);
+    case "tool_call":
+    case "tool_call_update":
+      return upsertTool(state, update, at);
+    case "plan":
+      return { ...state, plan: { entries: update.entries } };
+    case "plan_update":
+      return {
+        ...state,
+        plan:
+          update.plan.type === "items"
+            ? { entries: update.plan.entries }
+            : { entries: [], markdown: update.plan.content },
+      };
+    case "plan_removed":
+      return { ...state, plan: null };
+    case "available_commands_update":
+      return { ...state, commands: update.availableCommands };
+    case "current_mode_update":
+      return state.modes
+        ? { ...state, modes: { ...state.modes, currentModeId: update.currentModeId } }
+        : state;
+    case "config_option_update":
+      return { ...state, configOptions: update.configOptions };
+    case "session_info_update":
+      return update.title === undefined ? state : { ...state, title: update.title ?? null };
+    case "usage_update":
+      return { ...state, usage: { used: update.used, size: update.size, cost: update.cost } };
+    case "notice": {
+      const [id, seq] = nextId(state, "notice");
+      return push(
+        state,
+        {
+          kind: "notice",
+          id,
+          severity: update.severity,
+          title: update.title,
+          description: update.description,
+        },
+        at,
+        seq,
+      );
+    }
+    case "compaction_update": {
+      const id = `compaction-${update.compactionId}`;
+      const index = state.items.findIndex((i) => i.id === id);
+      const item: TimelineItem = {
+        kind: "compaction",
+        id,
+        status: update.status,
+        error: update.error,
+      };
+      if (index >= 0) {
+        const items = [...state.items];
+        items[index] = item;
+        return { ...state, items };
+      }
+      return push(state, item, at);
+    }
+    default:
+      return state;
+  }
+}
+
+function workOf(
+  state: acp.StateUpdate | null,
+): Pick<SubagentState, "work" | "stopReason" | "error"> {
+  if (!state) return { work: null, stopReason: null, error: null };
+  // The state is an open set of shapes, so it is read as plain fields.
+  const fields = state as { stopReason?: unknown; error?: unknown };
+  const known = ["running", "idle", "requires_action", "unknown"] as const;
+  const error = fields.error;
+  return {
+    work: known.find((k) => k === state.state) ?? "unknown",
+    stopReason: typeof fields.stopReason === "string" ? fields.stopReason : null,
+    error:
+      error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message
+        : null,
+  };
+}
+
+function withSubagent(state: SessionState, sub: SubagentState): SessionState {
+  return { ...state, subagents: { ...state.subagents, [sub.id]: sub } };
+}
+
+function applySubagentUpdate(
+  state: SessionState,
+  update: acp.SubagentUpdate,
+  parentId: string,
+  at: number,
+): SessionState {
+  const existing = state.subagents[update.sessionId];
+  const base: SubagentState = existing ?? {
+    id: update.sessionId,
+    parentId,
+    title: null,
+    description: null,
+    work: null,
+    stopReason: null,
+    error: null,
+    cancellable: false,
+    view: createSessionState(update.sessionId),
+    outgoing: [],
+  };
+  const next: SubagentState = {
+    ...base,
+    title: update.title === undefined ? base.title : update.title,
+    description: update.description === undefined ? base.description : update.description,
+    cancellable:
+      update.capabilities === undefined ? base.cancellable : Boolean(update.capabilities?.cancel),
+    ...(update.state === undefined ? {} : workOf(update.state)),
+  };
+  const result = withSubagent(state, next);
+  if (existing) return result;
+
+  // The first announcement puts the subagent into its parent's steps, in case no tool call points at it.
+  const item: TimelineItem = {
+    kind: "subagent",
+    id: `subagent-${update.sessionId}`,
+    sessionId: update.sessionId,
+  };
+  if (parentId === state.id) return push(result, item, at);
+  const parent = result.subagents[parentId];
+  return parent ? withSubagent(result, { ...parent, view: push(parent.view, item, at) }) : result;
+}
+
+function blocksText(content: readonly acp.ContentBlock[] | null | undefined): string {
+  return (content ?? []).map(textOf).join("");
+}
+
+/** Messages the parent sends a subagent are its task, so they read as the first lines of its transcript. */
+function applyRelay(
+  sub: SubagentState,
+  update: acp.SessionMessage | (acp.SessionMessageChunk & { sessionUpdate: string }),
+  at: number,
+): SubagentState {
+  if ("senderSessionId" in update && update.senderSessionId === sub.id) {
+    return sub.outgoing.includes(update.messageId)
+      ? sub
+      : { ...sub, outgoing: [...sub.outgoing, update.messageId] };
+  }
+  if (sub.outgoing.includes(update.messageId)) return sub;
+
+  if ("content" in update && !Array.isArray(update.content)) {
+    // A single streamed block, appended to the message.
+    const block = update.content as acp.ContentBlock | null | undefined;
+    return block
+      ? {
+          ...sub,
+          view: applyChunk(sub.view, "user", { content: block, messageId: update.messageId }, at),
+        }
+      : sub;
+  }
+  if (!Array.isArray(update.content)) return sub;
+
+  // An upsert replaces the whole message.
+  const text = blocksText(update.content);
+  const index = sub.view.items.findLastIndex(
+    (i) => i.kind === "user" && i.messageId === update.messageId,
+  );
+  const existing = sub.view.items[index];
+  if (existing?.kind === "user") {
+    const items = [...sub.view.items];
+    items[index] = { ...existing, text };
+    return { ...sub, view: { ...sub.view, items } };
+  }
+  return {
+    ...sub,
+    view: applyChunk(
+      sub.view,
+      "user",
+      { content: { type: "text", text }, messageId: update.messageId },
+      at,
+    ),
+  };
+}
+
+function applyChildUpdate(
+  state: SessionState,
+  id: string,
+  update: acp.SessionUpdate,
+  at: number,
+): SessionState {
+  const sub = state.subagents[id];
+  if (!sub) return state;
+  if (
+    update.sessionUpdate === "session_message" ||
+    update.sessionUpdate === "session_message_chunk"
+  ) {
+    return withSubagent(state, applyRelay(sub, update, at));
+  }
+  return withSubagent(state, { ...sub, view: applyUpdate(sub.view, update, at) });
+}
+
+/** Finishes steps the agent never reported as done: cancelled when the turn was, otherwise left as they are. */
+function settleItems(items: TimelineItem[], cancelled: boolean, at: number): TimelineItem[] {
+  return closeThought(items, at).map((item): TimelineItem => {
+    if (item.kind !== "tool") return item;
+    if (item.status === "pending" || item.status === "in_progress") {
+      return { ...item, status: cancelled ? "cancelled" : item.status, endedAt: at };
+    }
+    return item;
+  });
+}
+
+/** When the turn ends, subagents that never said they stopped are no longer known to be working. */
+function settleSubagents(
+  subagents: Record<string, SubagentState>,
+  cancelled: boolean,
+  at: number,
+): Record<string, SubagentState> {
+  return Object.fromEntries(
+    Object.entries(subagents).map(([id, sub]) => [
+      id,
+      {
+        ...sub,
+        work: sub.work === "running" ? "unknown" : sub.work,
+        view: { ...sub.view, items: settleItems(sub.view.items, cancelled, at) },
+      } satisfies SubagentState,
+    ]),
+  );
+}
+
+export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
+  const at = event.at;
+  switch (event.type) {
+    case "ready":
+      return {
+        ...state,
+        modes: event.modes ?? state.modes,
+        configOptions: event.configOptions ?? state.configOptions,
+      };
+    case "update": {
+      const update = event.update;
+      // A subagent is announced on its parent: the chat itself, or another subagent.
+      if (update.sessionUpdate === "subagent_update") {
+        return applySubagentUpdate(state, update, event.subagentId ?? state.id, at);
+      }
+      if (event.subagentId) return applyChildUpdate(state, event.subagentId, update, at);
+      return applyUpdate(state, update, at);
+    }
+    case "user_prompt": {
+      const [id, seq] = nextId(state, "user");
+      const next = push(
+        state,
+        {
+          kind: "user",
+          id,
+          text: event.text,
+          attachments: event.attachments,
+          messageId: event.messageId,
+        },
+        at,
+        seq,
+      );
+      return { ...next, running: true, turnStartedAt: at };
+    }
+    case "turn_end": {
+      const cancelled = event.stopReason === "cancelled";
+      let items = settleItems(state.items, cancelled, at);
+      let seq = state.seq;
+      if (cancelled) {
+        seq += 1;
+        items = [...items, { kind: "interrupted", id: `interrupted-${seq}` }];
+      } else if (event.stopReason !== "end_turn") {
+        seq += 1;
+        items = [
+          ...items,
+          {
+            kind: "notice",
+            id: `notice-${seq}`,
+            severity: "warning",
+            title: STOP_REASON_TEXT[event.stopReason] ?? `Stopped: ${event.stopReason}`,
+          },
+        ];
+      }
+      return {
+        ...state,
+        items,
+        seq,
+        running: false,
+        turnStartedAt: null,
+        permissions: [],
+        subagents: settleSubagents(state.subagents, cancelled, at),
+      };
+    }
+    case "error": {
+      const [id, seq] = nextId(state, "error");
+      const next = push(state, { kind: "error", id, message: event.message }, at, seq);
+      return {
+        ...next,
+        running: false,
+        turnStartedAt: null,
+        permissions: [],
+        subagents: settleSubagents(state.subagents, false, at),
+      };
+    }
+    case "permission_request":
+      return {
+        ...state,
+        permissions: [
+          ...state.permissions.filter((p) => p.requestId !== event.requestId),
+          { requestId: event.requestId, toolCall: event.toolCall, options: event.options },
+        ],
+      };
+    case "permission_resolved":
+      return {
+        ...state,
+        permissions: state.permissions.filter((p) => p.requestId !== event.requestId),
+      };
+    case "terminal":
+      return {
+        ...state,
+        terminals: { ...state.terminals, [event.terminal.terminalId]: event.terminal },
+      };
+  }
+}
+
+const STOP_REASON_TEXT: Record<string, string> = {
+  max_tokens: "The agent stopped because it reached its output limit.",
+  max_turn_requests: "The agent stopped because it reached its turn limit.",
+  refusal: "The agent declined to continue.",
+};
+
+/** Merges a new event into an event log, folding streaming chunks so logs stay small. */
+export function appendEvent(log: SessionEvent[], event: SessionEvent): void {
+  const last = log.at(-1);
+  if (last && event.type === "update" && last.type === "update") {
+    const a = last.update;
+    const b = event.update;
+    // Updates from different sessions interleave, so only neighbours from the same one are folded.
+    const sameSession = (last.subagentId ?? null) === (event.subagentId ?? null);
+    if (
+      sameSession &&
+      (a.sessionUpdate === "agent_message_chunk" ||
+        a.sessionUpdate === "agent_thought_chunk" ||
+        a.sessionUpdate === "user_message_chunk") &&
+      a.sessionUpdate === b.sessionUpdate &&
+      a.content.type === "text" &&
+      "content" in b &&
+      b.content.type === "text" &&
+      (a.messageId ?? null) === (b.messageId ?? null)
+    ) {
+      log[log.length - 1] = {
+        ...last,
+        update: { ...a, content: { ...a.content, text: a.content.text + b.content.text } },
+      };
+      return;
+    }
+    if (
+      sameSession &&
+      a.sessionUpdate === "tool_call_update" &&
+      b.sessionUpdate === "tool_call_update" &&
+      a.toolCallId === b.toolCallId
+    ) {
+      log[log.length - 1] = { ...last, update: { ...a, ...stripNullish(b) } as acp.SessionUpdate };
+      return;
+    }
+  }
+  if (event.type === "terminal") {
+    const index = log.findLastIndex(
+      (e) => e.type === "terminal" && e.terminal.terminalId === event.terminal.terminalId,
+    );
+    if (index >= 0) {
+      log[index] = event;
+      return;
+    }
+  }
+  log.push(event);
+}
+
+function stripNullish<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== undefined && v !== null),
+  ) as Partial<T>;
+}

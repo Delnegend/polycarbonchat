@@ -1,0 +1,32 @@
+import type * as acp from "@agentclientprotocol/sdk";
+
+import type { EffortInfo } from "./protocol";
+
+type SelectOption = Extract<acp.SessionConfigOption, { type: "select" }>;
+
+export function selectValues(
+  option: SelectOption,
+): { value: string; name: string; description?: string | null }[] {
+  return option.options.flatMap((entry) => ("group" in entry ? entry.options : [entry]));
+}
+
+export function modelOptionOf(
+  options: readonly acp.SessionConfigOption[],
+): SelectOption | undefined {
+  return options.find((o): o is SelectOption => o.category === "model" && o.type === "select");
+}
+
+/** The reasoning-effort setting an agent currently offers, or null when it offers none (for this model). */
+export function effortInfoOf(options: readonly acp.SessionConfigOption[]): EffortInfo | null {
+  const option = options.find(
+    (o): o is SelectOption => o.category === "thought_level" && o.type === "select",
+  );
+  if (!option) return null;
+  const choices = selectValues(option);
+  if (choices.length === 0) return null;
+  return {
+    configId: option.id,
+    name: option.name,
+    options: choices.map(({ value, name, description }) => ({ value, name, description })),
+  };
+}

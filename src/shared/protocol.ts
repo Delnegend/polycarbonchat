@@ -1,0 +1,196 @@
+/**
+ * The contract between the extension host (Node) and the chat webview (browser).
+ * Only types and tiny pure helpers live here, so both sides can import it.
+ */
+import type * as acp from "@agentclientprotocol/sdk";
+
+import type { DetailPreset } from "./detail";
+
+export type AgentConfig = {
+  /** Stable key for the agent; saved preferences and chats are filed under it, so it should not change. */
+  id: string;
+  /** Shown in the chat. Left out, it is worked out from the id. */
+  name?: string;
+  /**
+   * A built-in icon id, or an https or data:image link. Left out, it is worked out from the id (or the command).
+   * `null` means no icon: the name is shown instead.
+   */
+  icon?: string | null;
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+};
+
+export type AgentStatus = "idle" | "starting" | "ready" | "auth_required" | "error";
+
+export type AgentState = {
+  id: string;
+  name: string;
+  icon?: string | null;
+  status: AgentStatus;
+  error?: string;
+  info?: acp.Implementation | null;
+  capabilities?: acp.AgentCapabilities;
+  authMethods?: acp.AuthMethod[];
+};
+
+export type SessionMeta = {
+  sessionId: string;
+  agentId: string;
+  cwd: string;
+  title?: string | null;
+  updatedAt?: string | null;
+  /** True when the session lives in this window's memory (not only in the agent's history). */
+  live: boolean;
+};
+
+/** Something the user attached to a prompt. */
+export type Attachment =
+  | { type: "file"; path: string; name: string }
+  | {
+      type: "selection";
+      path: string;
+      name: string;
+      startLine: number;
+      endLine: number;
+      text: string;
+    }
+  | { type: "image"; name: string; mimeType: string; data: string };
+
+export type TerminalSnapshot = {
+  terminalId: string;
+  command: string;
+  output: string;
+  truncated: boolean;
+  exitStatus?: { exitCode?: number | null; signal?: string | null } | null;
+};
+
+export type SessionEventBody =
+  | {
+      type: "ready";
+      modes?: acp.SessionModeState | null;
+      configOptions?: acp.SessionConfigOption[] | null;
+    }
+  | {
+      type: "update";
+      update: acp.SessionUpdate;
+      /** Set when the update belongs to a subagent's own session rather than the chat itself. */
+      subagentId?: string;
+    }
+  | { type: "user_prompt"; messageId: string; text: string; attachments: Attachment[] }
+  | { type: "turn_end"; stopReason: acp.StopReason }
+  | { type: "error"; message: string }
+  | {
+      type: "permission_request";
+      requestId: string;
+      toolCall: acp.ToolCallUpdate;
+      options: acp.PermissionOption[];
+    }
+  | { type: "permission_resolved"; requestId: string }
+  | { type: "terminal"; terminal: TerminalSnapshot };
+
+export type SessionEvent = SessionEventBody & { at: number };
+
+/** Choices that follow the user between chats: starred values and the last value picked per setting. */
+export type Prefs = {
+  /** Keyed by "agentId:configId". */
+  favorites: Record<string, string[]>;
+  /** Keyed by "agentId:configId"; applied to every new chat with that agent. */
+  defaults: Record<string, string | boolean>;
+};
+
+/** The reasoning levels one model offers. Agents only reveal them once that model is selected. */
+export type EffortInfo = {
+  configId: string;
+  name: string;
+  options: { value: string; name: string; description?: string | null }[];
+};
+
+/** By model value; null means the model is known to offer no reasoning levels. */
+export type ModelEfforts = Record<string, EffortInfo | null>;
+
+export const prefKey = (agentId: string, configId: string): string => `${agentId}:${configId}`;
+
+export type FileHit = { path: string; name: string; dir: string };
+
+export type EditorContext = {
+  workspaceName: string | null;
+  folders: string[];
+  /** Absolute path of the folder new sessions start in. */
+  cwd: string;
+};
+
+export type HostToWebview =
+  | {
+      type: "init";
+      agents: AgentState[];
+      sessions: SessionMeta[];
+      context: EditorContext;
+      surface: "sidebar" | "editor";
+      defaultAgentId: string | null;
+      prefs: Prefs;
+      efforts: Record<string, ModelEfforts>;
+      detail: DetailPreset;
+    }
+  | { type: "agent"; agent: AgentState }
+  | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null }
+  | { type: "sessions"; agentId: string; sessions: SessionMeta[] }
+  | { type: "session/meta"; meta: SessionMeta }
+  | { type: "session/snapshot"; meta: SessionMeta; events: SessionEvent[] }
+  | { type: "session/event"; sessionId: string; event: SessionEvent }
+  | { type: "session/removed"; sessionId: string }
+  | { type: "session/focus"; sessionId: string }
+  | { type: "files/results"; reqId: number; files: FileHit[] }
+  | { type: "composer/attach"; attachment: Attachment }
+  | { type: "context"; context: EditorContext }
+  | { type: "prefs"; prefs: Prefs }
+  | { type: "detail"; detail: DetailPreset }
+  | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
+  | { type: "toast"; level: "info" | "error"; message: string };
+
+export type WebviewToHost =
+  | { type: "ready" }
+  | { type: "agent/start"; agentId: string }
+  | { type: "agent/restart"; agentId: string }
+  | { type: "agent/authenticate"; agentId: string; methodId: string }
+  | { type: "agent/default"; agentId: string }
+  | { type: "sessions/list"; agentId: string }
+  | { type: "session/new"; agentId: string }
+  | { type: "session/open"; agentId: string; sessionId: string }
+  | { type: "session/close"; sessionId: string }
+  /** Throw away a chat that was opened but never used. The host only does so if it is still untouched. */
+  | { type: "session/discard"; sessionId: string }
+  | { type: "session/delete"; sessionId: string }
+  | {
+      type: "session/prompt";
+      sessionId: string;
+      messageId: string;
+      text: string;
+      attachments: Attachment[];
+    }
+  | { type: "session/cancel"; sessionId: string; subagentId?: string }
+  | { type: "session/mode"; sessionId: string; modeId: string }
+  | { type: "session/config"; sessionId: string; configId: string; value: string | boolean }
+  | { type: "permission/respond"; sessionId: string; requestId: string; optionId: string | null }
+  | { type: "file/open"; path: string; line?: number }
+  | { type: "diff/open"; path: string; oldText: string | null; newText: string }
+  | { type: "files/search"; reqId: number; query: string }
+  | {
+      type: "prefs/favorite";
+      agentId: string;
+      configId: string;
+      value: string;
+      favorite: boolean;
+    }
+  | { type: "detail/set"; detail: DetailPreset }
+  | { type: "efforts/discover"; agentId: string }
+  | {
+      type: "session/model";
+      sessionId: string;
+      configId: string;
+      value: string;
+      /** Set right after the model changes, if the new model still offers it. */
+      effort?: { configId: string; value: string };
+    }
+  | { type: "settings/open" }
+  | { type: "editor/open" };
