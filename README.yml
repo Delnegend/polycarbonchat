@@ -73,6 +73,8 @@ sections:
 
       Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&detail=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
 
+      Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
+
       `CAIRN_E2E=1 vp test run src/extension` runs the session manager against a real agent (`CAIRN_E2E_COMMAND`, `CAIRN_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
   - title: Releasing
     content: |
