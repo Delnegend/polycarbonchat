@@ -27,6 +27,7 @@ Open the Cairn icon in the activity bar. The look is quiet: neutral colours, hai
 
 - **Any ACP agent.** OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box. Add your own in the `cairn.agents` setting.
 - **A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, and command output with colours.
+- **Diagrams, formulas and HTML.** Mermaid diagrams are drawn in your theme's colours, LaTeX maths is typeset, and the HTML an agent writes (tables, collapsible sections, keys) is shown with anything that could run removed.
 - **Five levels of detail,** from every step down to just your prompt and the answer.
 - **Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own.
 - **Permissions in one place.** When the agent asks, a prompt appears above the input.
@@ -82,7 +83,7 @@ bun run build      # webview (dist/webview) and extension host (dist/extension.c
 bun run package    # cairn.vsix (runs `just package`, so install just)
 ```
 
-Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, plus `&theme=dark` or `&detail=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
+Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&detail=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
 
 `CAIRN_E2E=1 vp test run src/extension` runs the session manager against a real agent (`CAIRN_E2E_COMMAND`, `CAIRN_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
 
