@@ -66,7 +66,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         )}
         <PermissionDock session={session} cwd={cwd} />
         {/* "Messages only" means just the prompt, the answer and one status line. */}
-        {session.plan && detail !== "messages" && <PlanDock plan={session.plan} />}
+        <PlanDock plan={detail === "messages" ? null : session.plan} />
         <Composer sessionId={sessionId} />
       </Dock>
     </>
@@ -76,7 +76,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
 function Dock({ children }: { children: React.ReactNode }) {
   return (
     <div className="shrink-0 px-3 pb-3">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">{children}</div>
+      {/* No gap: each card brings its own spacing inside its slide-open area, so a shut one leaves none behind. */}
+      <div className="mx-auto flex w-full max-w-3xl flex-col">{children}</div>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import type { PermissionRequest, PlanState, SessionState } from "@shared/session";
 
 import { Markdown } from "./markdown";
+import { Reveal, useHeld } from "./reveal";
 
 function asToolItem(request: PermissionRequest, session: SessionState): ToolItem {
   const existing = session.items.find(
@@ -53,8 +54,25 @@ export function PermissionDock({
   session: SessionState;
   cwd: string | undefined;
 }) {
-  const request = session.permissions[0];
-  if (!request) return null;
+  const current = session.permissions[0];
+  // The card slides away with its content still in it instead of emptying first.
+  const request = useHeld(current);
+  return (
+    <Reveal show={!!current}>
+      {request && <PermissionCard session={session} request={request} cwd={cwd} />}
+    </Reveal>
+  );
+}
+
+function PermissionCard({
+  session,
+  request,
+  cwd,
+}: {
+  session: SessionState;
+  request: PermissionRequest;
+  cwd: string | undefined;
+}) {
   const view = toolView(asToolItem(request, session), cwd);
   const more = session.permissions.length - 1;
   const ordered = [...request.options].sort(
@@ -108,10 +126,15 @@ function StatusIcon({ status }: { status: string }) {
   return <CircleDashedIcon className="size-4 text-faint" />;
 }
 
-export function PlanDock({ plan }: { plan: PlanState }) {
+export function PlanDock({ plan }: { plan: PlanState | null }) {
+  const usable = plan && (plan.entries.length > 0 || plan.markdown) ? plan : null;
+  const held = useHeld(usable);
+  return <Reveal show={!!usable}>{held && <PlanCard plan={held} />}</Reveal>;
+}
+
+function PlanCard({ plan }: { plan: PlanState }) {
   const [open, setOpen] = useState(false);
   const { entries, markdown } = plan;
-  if (entries.length === 0 && !markdown) return null;
   const done = entries.filter((e) => e.status === "completed").length;
   const current =
     entries.find((e) => e.status === "in_progress") ?? entries.find((e) => e.status === "pending");
