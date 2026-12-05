@@ -1,0 +1,419 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+
+@custom-variant dark (&:is([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Design tokens. The look follows opencode: a quiet neutral palette where every layer is the
+ * foreground colour at a low alpha over the background, hairline borders, soft elevation.
+ * Inside VS Code the background and foreground come from the active theme, so Cairn blends in.
+ */
+:root {
+  color-scheme: light;
+
+  --radius: 0.5rem;
+  --font-ui: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: var(
+    --vscode-editor-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace
+  );
+
+  --background: var(--vscode-sideBar-background, light-dark(#ffffff, #1b1b1b));
+  --foreground: var(--vscode-foreground, light-dark(#161616, #e6e6e6));
+
+  --layer-1: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --layer-2: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  --layer-3: color-mix(in srgb, var(--foreground) 11%, var(--background));
+  --overlay-hover: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --overlay-pressed: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --text-muted: color-mix(in srgb, var(--foreground) 64%, transparent);
+  --text-faint: color-mix(in srgb, var(--foreground) 46%, transparent);
+  --hairline: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --hairline-strong: color-mix(in srgb, var(--foreground) 20%, transparent);
+
+  --link: light-dark(#3b5cf6, #a2bcff);
+  --ok: light-dark(#2f8a2a, #7add71);
+  --warn: light-dark(#b7791f, #ebb76e);
+  --bad: light-dark(#d93a24, #fc6a52);
+
+  --diff-add: color-mix(in srgb, var(--ok) 13%, transparent);
+  --diff-del: color-mix(in srgb, var(--bad) 13%, transparent);
+
+  /* shadcn/ui tokens */
+  --card: var(--layer-1);
+  --card-foreground: var(--foreground);
+  --popover: light-dark(var(--background), var(--layer-1));
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary: var(--layer-2);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--layer-2);
+  --muted-foreground: var(--text-muted);
+  --accent: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--bad);
+  --border: var(--hairline);
+  --input: var(--hairline-strong);
+  --ring: var(--vscode-focusBorder, light-dark(#7698fd, #a2bcff));
+
+  --shadow-raised:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 14%, transparent),
+    0 1px 2px -1px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.04);
+  --shadow-floating:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 14%, transparent), 0 4px 8px rgb(0 0 0 / 0.08),
+    0 8px 16px rgb(0 0 0 / 0.04);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shadow-raised:
+    0 -0.5px 0 0 color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 16%, transparent), 0 1px 2px rgb(0 0 0 / 0.3),
+    0 2px 4px rgb(0 0 0 / 0.3);
+  --shadow-floating:
+    0 -0.5px 0 0 color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 16%, transparent), 0 4px 8px rgb(0 0 0 / 0.3),
+    0 8px 16px rgb(0 0 0 / 0.3);
+}
+
+/* In an editor tab the chat sits on the editor background instead of the sidebar's. */
+:root[data-surface="editor"] {
+  --background: var(--vscode-editor-background, light-dark(#ffffff, #1e1e1e));
+}
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-layer-1: var(--layer-1);
+  --color-layer-2: var(--layer-2);
+  --color-layer-3: var(--layer-3);
+  --color-faint: var(--text-faint);
+  --color-link: var(--link);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+
+  --animate-collapsible-down: collapsible-down 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-collapsible-up: collapsible-up 160ms cubic-bezier(0.4, 0, 1, 1);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-raised: var(--shadow-raised);
+  --shadow-floating: var(--shadow-floating);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    font-feature-settings: "calt", "cv11";
+    -webkit-font-smoothing: antialiased;
+    text-wrap: pretty;
+  }
+
+  button,
+  [role="button"] {
+    cursor: default;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--link) 28%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--hairline-strong) transparent;
+  }
+}
+
+/* Small shared building blocks. */
+@utility text-ui {
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: -0.04px;
+}
+
+@utility rail {
+  position: relative;
+  padding-inline-start: 14px;
+  &::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 2px;
+    inset-block: 4px;
+    width: 1px;
+    background: var(--hairline);
+  }
+}
+
+/* ---------- Markdown ---------- */
+
+.markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.6;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p {
+  margin: 0 0 0.85em;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  margin: 1.4em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.markdown h1 {
+  font-size: 1.35em;
+}
+.markdown h2 {
+  font-size: 1.2em;
+}
+.markdown h3 {
+  font-size: 1.07em;
+}
+.markdown h4 {
+  font-size: 1em;
+  color: var(--text-muted);
+}
+
+.markdown strong {
+  font-weight: 600;
+}
+
+.markdown a {
+  color: var(--link);
+  text-decoration: none;
+  cursor: pointer;
+}
+.markdown a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 0 0 0.85em;
+  padding-inline-start: 1.5em;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown li {
+  margin: 0.2em 0;
+  padding-inline-start: 0.2em;
+}
+.markdown li::marker {
+  color: var(--text-faint);
+}
+.markdown li > p {
+  margin: 0.3em 0;
+}
+.markdown li > ul,
+.markdown li > ol {
+  margin: 0.2em 0;
+}
+.markdown input[type="checkbox"] {
+  margin-inline-end: 0.5em;
+  accent-color: var(--link);
+}
+
+.markdown blockquote {
+  margin: 0 0 0.85em;
+  padding-inline-start: 0.9em;
+  border-inline-start: 2px solid var(--hairline-strong);
+  color: var(--text-muted);
+}
+
+.markdown hr {
+  margin: 1.4em 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.markdown :not(pre) > code {
+  padding: 0.12em 0.4em;
+  border-radius: 5px;
+  background: var(--layer-2);
+  font-family: var(--font-code);
+  font-size: 0.88em;
+}
+
+.markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 0.85em;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.markdown th,
+.markdown td {
+  padding: 6px 12px;
+  border: 1px solid var(--hairline);
+  text-align: start;
+}
+.markdown th {
+  background: var(--layer-1);
+  font-weight: 600;
+}
+
+.markdown img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+/* Code blocks (highlighted by Shiki, one set of colours per theme). */
+.code-block pre {
+  margin: 0;
+  padding: 2px 12px 10px;
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.55;
+  tab-size: 2;
+}
+.code-block code {
+  font-family: inherit;
+  background: none;
+  padding: 0;
+}
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+}
+:root[data-theme="dark"] .shiki,
+:root[data-theme="dark"] .shiki span {
+  color: var(--shiki-dark);
+}
+
+/* ANSI colours in command output. */
+.ansi-bold {
+  font-weight: 600;
+}
+.ansi-dim {
+  opacity: 0.65;
+}
+
+/*
+ * Opening and closing a collapsible. Radix supplies the content's measured height. The content only clips
+ * while it is moving (overflow is part of the animation), so focus rings and the like are not cut off at rest.
+ */
+@keyframes collapsible-down {
+  from {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+    overflow: hidden;
+  }
+}
+
+@keyframes collapsible-up {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+    overflow: hidden;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+}
+
+/*
+ * While the agent is writing, the chat follows new lines with a glide instead of a jump. The scroller asks for
+ * "auto" scrolling, which the browser resolves to this property, so no scrolling code has to change.
+ */
+[data-slot="message-scroller-viewport"][data-glide="true"] {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="message-scroller-viewport"][data-glide="true"] {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

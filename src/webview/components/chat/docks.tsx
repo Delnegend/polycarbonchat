@@ -1,0 +1,169 @@
+import {
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
+  ListChecksIcon,
+  ShieldQuestionIcon,
+} from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Spinner } from "@/components/ui/spinner";
+import { actions } from "@/lib/store";
+import { toolView, type ToolItem } from "@/lib/tools";
+import { cn } from "@/lib/utils";
+import type { PermissionRequest, PlanState, SessionState } from "@shared/session";
+
+import { Markdown } from "./markdown";
+
+function asToolItem(request: PermissionRequest, session: SessionState): ToolItem {
+  const existing = session.items.find(
+    (i) => i.kind === "tool" && i.id === request.toolCall.toolCallId,
+  );
+  if (existing?.kind === "tool") return existing;
+  const call = request.toolCall;
+  return {
+    kind: "tool",
+    id: call.toolCallId,
+    title: call.title ?? "Tool call",
+    name: call.name ?? undefined,
+    toolKind: call.kind ?? "other",
+    status: "pending",
+    content: call.content ?? [],
+    locations: call.locations ?? [],
+    rawInput: call.rawInput,
+    rawOutput: call.rawOutput,
+    startedAt: 0,
+  };
+}
+
+const VARIANT = {
+  allow_once: "default",
+  allow_always: "outline",
+  reject_once: "ghost",
+  reject_always: "ghost",
+} as const;
+
+/** Sits above the composer while the agent waits for a yes or no. */
+export function PermissionDock({
+  session,
+  cwd,
+}: {
+  session: SessionState;
+  cwd: string | undefined;
+}) {
+  const request = session.permissions[0];
+  if (!request) return null;
+  const view = toolView(asToolItem(request, session), cwd);
+  const more = session.permissions.length - 1;
+  const ordered = [...request.options].sort(
+    (a, b) => Object.keys(VARIANT).indexOf(a.kind) - Object.keys(VARIANT).indexOf(b.kind),
+  );
+
+  return (
+    <div
+      className="overflow-hidden rounded-xl bg-background shadow-raised"
+      role="alertdialog"
+      aria-label="Permission required"
+    >
+      <div className="flex items-start gap-2.5 px-3.5 pt-3 pb-2.5">
+        <ShieldQuestionIcon className="mt-0.5 size-4 shrink-0 text-warn" />
+        <div className="min-w-0 flex-1">
+          <div className="text-ui font-medium">
+            Permission required
+            {more > 0 && <span className="ml-2 font-normal text-faint">+{more} more</span>}
+          </div>
+          <div className="mt-0.5 text-ui text-muted-foreground">
+            <span className="font-medium text-foreground">{view.verb}</span>{" "}
+            <span className={cn("break-all", view.group === "run" && "font-mono text-xs")}>
+              {view.subject}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5 px-3 pb-3">
+        {ordered.map((option, index) => (
+          <Button
+            key={option.optionId}
+            size="sm"
+            variant={VARIANT[option.kind]}
+            autoFocus={index === 0}
+            className={cn(option.kind === "reject_always" && "text-bad hover:text-bad")}
+            onClick={() =>
+              actions.respondPermission(session.id, request.requestId, option.optionId)
+            }
+          >
+            {option.name}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatusIcon({ status }: { status: string }) {
+  if (status === "completed") return <CircleCheckIcon className="size-4 text-ok" />;
+  if (status === "in_progress") return <Spinner className="size-3.5 text-foreground" />;
+  return <CircleDashedIcon className="size-4 text-faint" />;
+}
+
+export function PlanDock({ plan }: { plan: PlanState }) {
+  const [open, setOpen] = useState(false);
+  const { entries, markdown } = plan;
+  if (entries.length === 0 && !markdown) return null;
+  const done = entries.filter((e) => e.status === "completed").length;
+  const current =
+    entries.find((e) => e.status === "in_progress") ?? entries.find((e) => e.status === "pending");
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="overflow-hidden rounded-xl bg-background shadow-raised"
+    >
+      <CollapsibleTrigger className="group/plan flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-ui">
+        <ListChecksIcon className="size-4 shrink-0 text-faint" />
+        <span className="font-medium">Plan</span>
+        {entries.length > 0 && (
+          <span className="shrink-0 text-muted-foreground tabular-nums">
+            {done} of {entries.length}
+          </span>
+        )}
+        {!open && current && (
+          <span className="min-w-0 truncate text-muted-foreground">· {current.content}</span>
+        )}
+        <ChevronRightIcon
+          className={cn(
+            "ml-auto size-3.5 shrink-0 text-faint transition-transform",
+            open && "rotate-90",
+          )}
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="max-h-56 overflow-auto border-t px-3 py-2">
+          {markdown ? (
+            <Markdown text={markdown} className="text-[13px]" />
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {entries.map((entry, index) => (
+                <li key={index} className="flex items-start gap-2 text-ui">
+                  <span className="mt-px flex size-4 shrink-0 items-center justify-center">
+                    <StatusIcon status={entry.status} />
+                  </span>
+                  <span
+                    className={cn(
+                      entry.status === "completed" && "text-muted-foreground line-through",
+                    )}
+                  >
+                    {entry.content}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}

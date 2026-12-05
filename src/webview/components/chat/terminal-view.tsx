@@ -1,0 +1,65 @@
+import { useEffect, useRef } from "react";
+
+import { Spinner } from "@/components/ui/spinner";
+import { parseAnsi } from "@/lib/ansi";
+
+export function TerminalView({
+  command,
+  output,
+  running,
+  exitCode,
+  signal,
+}: {
+  command?: string;
+  output: string;
+  running: boolean;
+  exitCode?: number | null;
+  signal?: string | null;
+}) {
+  const body = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    const el = body.current;
+    if (el && running) el.scrollTop = el.scrollHeight;
+  }, [output, running]);
+
+  const failed = !running && ((exitCode ?? 0) !== 0 || !!signal);
+
+  return (
+    <div className="overflow-hidden rounded-lg border bg-layer-1">
+      {command && (
+        <div className="flex items-center gap-2 border-b px-3 py-1.5 font-mono text-xs">
+          <span className="text-faint select-none">$</span>
+          <span className="min-w-0 break-all whitespace-pre-wrap">{command}</span>
+        </div>
+      )}
+      {output ? (
+        <pre
+          ref={body}
+          className="max-h-60 overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all select-text"
+        >
+          {parseAnsi(output).map((segment, index) => (
+            <span key={index} className={segment.className} style={{ color: segment.color }}>
+              {segment.text}
+            </span>
+          ))}
+        </pre>
+      ) : (
+        !running && <div className="px-3 py-2 text-ui text-muted-foreground">No output</div>
+      )}
+      {(running || failed) && (
+        <div className="flex items-center gap-2 border-t px-3 py-1 text-xs text-muted-foreground">
+          {running ? (
+            <>
+              <Spinner className="size-3" /> Running
+            </>
+          ) : (
+            <span className="text-bad">
+              {signal ? `Stopped by ${signal}` : `Exited with code ${exitCode}`}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

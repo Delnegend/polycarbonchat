@@ -1,0 +1,455 @@
+import type {
+  AgentState,
+  Attachment,
+  EditorContext,
+  HostToWebview,
+  ModelEfforts,
+  Prefs,
+  SessionMeta,
+} from "@shared/protocol";
+import { prefKey } from "@shared/protocol";
+import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
+import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
+import { create } from "zustand";
+
+import { bridge } from "./bridge";
+
+export type Toast = { id: number; level: "info" | "error"; message: string };
+
+type Active = { agentId: string; sessionId: string };
+
+export type Store = {
+  initialized: boolean;
+  surface: "sidebar" | "editor";
+  context: EditorContext | null;
+  agents: AgentState[];
+  defaultAgentId: string | null;
+  /** Sessions this window knows about (open in the extension host). */
+  metas: Record<string, SessionMeta>;
+  /** Sessions the agents listed from their own history. */
+  listed: Record<string, SessionMeta[]>;
+  listing: Record<string, boolean>;
+  states: Record<string, SessionState>;
+  active: Active | null;
+  opening: string | null;
+  creating: boolean;
+  attachments: Attachment[];
+  toasts: Toast[];
+  prefs: Prefs;
+  /** Reasoning levels per model, by agent, as learned by the host. */
+  efforts: Record<string, ModelEfforts>;
+  effortsLoading: Record<string, boolean>;
+  /** How much of the agent's work the timeline shows. */
+  detail: DetailPreset;
+  /** The agent chosen on the start page. */
+  selectedAgentId: string | null;
+  /** A prompt typed on the start page, sent as soon as its new session exists. */
+  pendingPrompt: { text: string; attachments: Attachment[] } | null;
+};
+
+export const useStore = create<Store>(() => ({
+  initialized: false,
+  surface: "sidebar",
+  context: null,
+  agents: [],
+  defaultAgentId: null,
+  metas: {},
+  listed: {},
+  listing: {},
+  states: {},
+  active: null,
+  opening: null,
+  creating: false,
+  attachments: [],
+  toasts: [],
+  prefs: { favorites: {}, defaults: {} },
+  efforts: {},
+  effortsLoading: {},
+  detail: DEFAULT_DETAIL,
+  selectedAgentId: null,
+  pendingPrompt: null,
+}));
+
+const set = useStore.setState;
+const get = useStore.getState;
+
+let toastId = 0;
+
+function toast(level: Toast["level"], message: string): void {
+  const id = ++toastId;
+  set((s) => ({ toasts: [...s.toasts, { id, level, message }] }));
+  setTimeout(() => dismissToast(id), level === "error" ? 8000 : 4000);
+}
+
+export function dismissToast(id: number): void {
+  set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+}
+
+function persistActive(active: Active | null): void {
+  bridge.save("active", active);
+}
+
+type EventMessage = Extract<HostToWebview, { type: "session/event" }>;
+let eventQueue: EventMessage[] = [];
+let flushScheduled = false;
+
+/** Applies queued session events in one store update, so fast streams render once per frame. */
+function flushEvents(): void {
+  flushScheduled = false;
+  const batch = eventQueue;
+  eventQueue = [];
+  if (batch.length === 0) return;
+  set((s) => {
+    let states = s.states;
+    for (const { sessionId, event } of batch) {
+      const state = states[sessionId];
+      if (!state) continue;
+      if (states === s.states) states = { ...states };
+      states[sessionId] = reduceSession(state, event);
+    }
+    return states === s.states ? s : { states };
+  });
+}
+
+export function handleHostMessage(message: HostToWebview): void {
+  if (message.type === "session/event") {
+    eventQueue.push(message);
+    if (!flushScheduled) {
+      flushScheduled = true;
+      requestAnimationFrame(flushEvents);
+    }
+    return;
+  }
+  flushEvents();
+  switch (message.type) {
+    case "init": {
+      const metas = Object.fromEntries(message.sessions.map((s) => [s.sessionId, s]));
+      set({
+        initialized: true,
+        surface: message.surface,
+        context: message.context,
+        agents: message.agents,
+        defaultAgentId: message.defaultAgentId,
+        prefs: message.prefs,
+        efforts: message.efforts,
+        detail: message.detail,
+        selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
+        metas,
+      });
+      const remembered = bridge.load<Active>("active");
+      if (remembered && !get().active) {
+        set({ active: remembered, opening: remembered.sessionId });
+        bridge.post({
+          type: "session/open",
+          agentId: remembered.agentId,
+          sessionId: remembered.sessionId,
+        });
+      }
+      return;
+    }
+    case "agent":
+      set((s) => ({
+        agents: s.agents.some((a) => a.id === message.agent.id)
+          ? s.agents.map((a) => (a.id === message.agent.id ? message.agent : a))
+          : [...s.agents, message.agent],
+      }));
+      return;
+    case "agents":
+      set({ agents: message.agents, defaultAgentId: message.defaultAgentId });
+      return;
+    case "context":
+      set({ context: message.context });
+      return;
+    case "prefs":
+      set({ prefs: message.prefs });
+      return;
+    case "detail":
+      set({ detail: message.detail });
+      return;
+    case "efforts":
+      set((s) => ({
+        efforts: {
+          ...s.efforts,
+          [message.agentId]: { ...s.efforts[message.agentId], ...message.efforts },
+        },
+        effortsLoading: { ...s.effortsLoading, [message.agentId]: !message.done },
+      }));
+      return;
+    case "sessions":
+      set((s) => ({
+        listed: { ...s.listed, [message.agentId]: message.sessions },
+        listing: { ...s.listing, [message.agentId]: false },
+      }));
+      return;
+    case "session/meta":
+      set((s) => ({ metas: { ...s.metas, [message.meta.sessionId]: message.meta } }));
+      return;
+    case "session/snapshot":
+      set((s) => ({
+        metas: { ...s.metas, [message.meta.sessionId]: message.meta },
+        states: {
+          ...s.states,
+          [message.meta.sessionId]: reduceAll(message.meta.sessionId, message.events),
+        },
+        opening: s.opening === message.meta.sessionId ? null : s.opening,
+      }));
+      return;
+    case "session/removed":
+      set((s) => {
+        const { [message.sessionId]: _state, ...states } = s.states;
+        const { [message.sessionId]: _meta, ...metas } = s.metas;
+        const active = s.active?.sessionId === message.sessionId ? null : s.active;
+        if (active !== s.active) persistActive(active);
+        return {
+          states,
+          metas,
+          active,
+          opening: s.opening === message.sessionId ? null : s.opening,
+        };
+      });
+      return;
+    case "session/focus": {
+      const meta = get().metas[message.sessionId];
+      if (!meta) return;
+      const active = { agentId: meta.agentId, sessionId: message.sessionId };
+      // An empty chat is not worth coming back to after a restart; only remember ones with history.
+      persistActive(isEmptySession(get().states[message.sessionId]) ? null : active);
+      set((s) => ({
+        active,
+        selectedAgentId: meta.agentId,
+        creating: false,
+        opening: null,
+        states: s.states[message.sessionId]
+          ? s.states
+          : { ...s.states, [message.sessionId]: createSessionState(message.sessionId) },
+      }));
+      const pending = get().pendingPrompt;
+      if (pending) {
+        set({ pendingPrompt: null });
+        actions.prompt(message.sessionId, pending.text, pending.attachments);
+      }
+      return;
+    }
+    case "composer/attach":
+      set((s) => ({ attachments: addAttachment(s.attachments, message.attachment) }));
+      return;
+    case "toast":
+      toast(message.level, message.message);
+      set((s) => ({
+        creating: false,
+        opening: null,
+        pendingPrompt: null,
+        // A chat that failed to open must not leave the screen waiting for it forever.
+        active: s.active && s.states[s.active.sessionId] ? s.active : null,
+      }));
+      return;
+    case "files/results":
+      return;
+  }
+}
+
+function addAttachment(list: Attachment[], next: Attachment): Attachment[] {
+  const same = (a: Attachment) =>
+    a.type === next.type &&
+    (a.type === "image" || ("path" in a && "path" in next && a.path === next.path)) &&
+    (a.type !== "selection" || (next.type === "selection" && a.startLine === next.startLine));
+  return list.some(same) && next.type !== "image" ? list : [...list, next];
+}
+
+// ---- actions --------------------------------------------------------------
+
+export const actions = {
+  startAgent(agentId: string): void {
+    bridge.post({ type: "agent/start", agentId });
+  },
+  restartAgent(agentId: string): void {
+    bridge.post({ type: "agent/restart", agentId });
+  },
+  authenticate(agentId: string, methodId: string): void {
+    bridge.post({ type: "agent/authenticate", agentId, methodId });
+  },
+  newSession(agentId: string): void {
+    set({ creating: true });
+    bridge.post({ type: "session/new", agentId });
+  },
+  /** Starts a session and sends the first prompt into it once it exists. */
+  startWithPrompt(agentId: string, text: string, attachments: Attachment[]): void {
+    set({ creating: true, pendingPrompt: { text, attachments }, attachments: [] });
+    bridge.post({ type: "session/new", agentId });
+  },
+  selectAgent(agentId: string): void {
+    set({ selectedAgentId: agentId });
+    bridge.post({ type: "agent/default", agentId });
+    actions.newChat();
+  },
+  listSessions(agentId: string): void {
+    set((s) => ({ listing: { ...s.listing, [agentId]: true } }));
+    bridge.post({ type: "sessions/list", agentId });
+  },
+  openSession(meta: Pick<SessionMeta, "agentId" | "sessionId">): void {
+    const known = get().states[meta.sessionId];
+    if (known) {
+      const active = { agentId: meta.agentId, sessionId: meta.sessionId };
+      persistActive(active);
+      set({ active });
+      return;
+    }
+    set({ opening: meta.sessionId, active: { agentId: meta.agentId, sessionId: meta.sessionId } });
+    bridge.post({ type: "session/open", agentId: meta.agentId, sessionId: meta.sessionId });
+  },
+  /**
+   * Shows a fresh chat, like Zed: a real empty session is opened straight away so the model and mode
+   * pickers are there before the first message. An empty chat that is already open is reused.
+   * If the agent is not ready yet, the start page shows why and opens the chat once it is.
+   */
+  newChat(): void {
+    const s = get();
+    const agentId = s.selectedAgentId ?? s.defaultAgentId;
+    if (!agentId) return;
+    const empty = Object.values(s.metas).find(
+      (m) =>
+        m.agentId === agentId && s.opening !== m.sessionId && isEmptySession(s.states[m.sessionId]),
+    );
+    if (empty) {
+      persistActive(null);
+      set({ active: { agentId, sessionId: empty.sessionId } });
+    } else if (s.agents.find((a) => a.id === agentId)?.status === "ready") {
+      if (!s.creating) actions.newSession(agentId);
+    } else {
+      persistActive(null);
+      set({ active: null });
+    }
+  },
+  closeSession(sessionId: string): void {
+    bridge.post({ type: "session/close", sessionId });
+  },
+  deleteSession(sessionId: string): void {
+    bridge.post({ type: "session/delete", sessionId });
+  },
+  prompt(sessionId: string, text: string, attachments: Attachment[]): void {
+    bridge.post({
+      type: "session/prompt",
+      sessionId,
+      messageId: crypto.randomUUID(),
+      text,
+      attachments,
+    });
+    const meta = get().metas[sessionId];
+    if (meta) persistActive({ agentId: meta.agentId, sessionId });
+    set({ attachments: [] });
+  },
+  /** Stops the chat's current turn, or with a subagent id, only that subagent's work. */
+  cancel(sessionId: string, subagentId?: string): void {
+    bridge.post({ type: "session/cancel", sessionId, subagentId });
+  },
+  setMode(sessionId: string, modeId: string): void {
+    bridge.post({ type: "session/mode", sessionId, modeId });
+  },
+  setConfig(sessionId: string, configId: string, value: string | boolean): void {
+    bridge.post({ type: "session/config", sessionId, configId, value });
+  },
+  respondPermission(sessionId: string, requestId: string, optionId: string | null): void {
+    bridge.post({ type: "permission/respond", sessionId, requestId, optionId });
+  },
+  openFile(path: string, line?: number): void {
+    bridge.post({ type: "file/open", path, line });
+  },
+  openDiff(path: string, oldText: string | null, newText: string): void {
+    bridge.post({ type: "diff/open", path, oldText, newText });
+  },
+  addAttachment(attachment: Attachment): void {
+    set((s) => ({ attachments: addAttachment(s.attachments, attachment) }));
+  },
+  removeAttachment(index: number): void {
+    set((s) => ({ attachments: s.attachments.filter((_, i) => i !== index) }));
+  },
+  /** Asks the host to learn each model's reasoning levels (once; later calls are cheap). */
+  discoverEfforts(agentId: string): void {
+    if (get().effortsLoading[agentId]) return;
+    set((s) => ({ effortsLoading: { ...s.effortsLoading, [agentId]: true } }));
+    bridge.post({ type: "efforts/discover", agentId });
+  },
+  setModel(
+    sessionId: string,
+    configId: string,
+    value: string,
+    effort?: { configId: string; value: string },
+  ): void {
+    bridge.post({ type: "session/model", sessionId, configId, value, effort });
+  },
+  setDetail(detail: DetailPreset): void {
+    set({ detail });
+    bridge.post({ type: "detail/set", detail });
+  },
+  toggleFavorite(agentId: string, configId: string, value: string, favorite: boolean): void {
+    const key = prefKey(agentId, configId);
+    set((s) => {
+      const rest = (s.prefs.favorites[key] ?? []).filter((v) => v !== value);
+      return {
+        prefs: {
+          ...s.prefs,
+          favorites: { ...s.prefs.favorites, [key]: favorite ? [...rest, value] : rest },
+        },
+      };
+    });
+    bridge.post({ type: "prefs/favorite", agentId, configId, value, favorite });
+  },
+  notify(level: Toast["level"], message: string): void {
+    toast(level, message);
+  },
+  openSettings(): void {
+    bridge.post({ type: "settings/open" });
+  },
+  openInEditor(): void {
+    bridge.post({ type: "editor/open" });
+  },
+};
+
+// ---- derived helpers ------------------------------------------------------
+
+/** A chat with nothing in it yet: no messages, nothing running, nothing waiting on the user. */
+export function isEmptySession(state: SessionState | undefined): boolean {
+  return !!state && state.items.length === 0 && !state.running && state.permissions.length === 0;
+}
+
+// Leaving an untouched chat behind asks the host to throw it away (it only does so for chats it opened itself).
+useStore.subscribe((now, before) => {
+  const left = before.active?.sessionId;
+  if (!left || left === now.active?.sessionId || before.opening === left) return;
+  if (isEmptySession(before.states[left]) && now.states[left]) {
+    bridge.post({ type: "session/discard", sessionId: left });
+  }
+});
+
+const GENERIC_TITLE = /^(new session|new chat)\b/i;
+
+export function sessionTitle(
+  meta: SessionMeta | undefined,
+  state: SessionState | undefined,
+): string {
+  const fromAgent = state?.title ?? meta?.title;
+  if (fromAgent && !GENERIC_TITLE.test(fromAgent)) return fromAgent;
+  const firstUser = state?.items.find((i) => i.kind === "user");
+  if (firstUser?.kind === "user" && firstUser.text.trim()) {
+    const line = firstUser.text.trim().split("\n")[0]!;
+    return line.length > 70 ? `${line.slice(0, 70)}…` : line;
+  }
+  return "New chat";
+}
+
+export function allSessions(
+  store: Pick<Store, "metas" | "listed"> & { states?: Store["states"] },
+): SessionMeta[] {
+  const merged = new Map<string, SessionMeta>();
+  for (const list of Object.values(store.listed)) {
+    for (const meta of list) merged.set(meta.sessionId, meta);
+  }
+  for (const meta of Object.values(store.metas)) {
+    // A chat that was opened but never used is not history.
+    if (isEmptySession(store.states?.[meta.sessionId])) continue;
+    merged.set(meta.sessionId, { ...merged.get(meta.sessionId), ...meta, live: true });
+  }
+  return [...merged.values()].sort((a, b) =>
+    (b.updatedAt ?? "9").localeCompare(a.updatedAt ?? "9"),
+  );
+}

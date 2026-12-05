@@ -1,0 +1,351 @@
+import type { FileHit } from "@shared/protocol";
+import {
+  ArrowUpIcon,
+  FileTextIcon,
+  SlashIcon,
+  SquareIcon,
+  TextSelectIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
+
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { bridge } from "@/lib/bridge";
+import { actions, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import type { Attachment as AttachmentData } from "@shared/protocol";
+
+import { FilePicker } from "./file-picker";
+import { ConfigPills } from "./pickers";
+import { ContextMeter } from "./context-meter";
+import { Suggestions, type Suggestion } from "./suggestions";
+
+const history: string[] = [];
+
+type Mention = { start: number; end: number; query: string };
+
+function findMention(text: string, caret: number): Mention | null {
+  const before = text.slice(0, caret);
+  const match = /(^|\s)@([^\s@]*)$/.exec(before);
+  if (!match) return null;
+  const query = match[2] ?? "";
+  return { start: caret - query.length - 1, end: caret, query };
+}
+
+function readImage(file: File): Promise<AttachmentData> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const [, data = ""] = (typeof reader.result === "string" ? reader.result : "").split(",");
+      resolve({ type: "image", name: file.name || "image", mimeType: file.type, data });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function AttachmentChips({ attachments }: { attachments: AttachmentData[] }) {
+  if (attachments.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 px-2.5 pt-2.5">
+      {attachments.map((a, index) => (
+        <span
+          key={index}
+          className="group/chip flex h-6 max-w-full items-center gap-1.5 rounded-md bg-muted pr-1 pl-1.5 text-xs"
+        >
+          {a.type === "image" ? (
+            <img
+              alt=""
+              src={`data:${a.mimeType};base64,${a.data}`}
+              className="size-4 rounded-sm object-cover"
+            />
+          ) : a.type === "selection" ? (
+            <TextSelectIcon className="size-3.5 shrink-0 text-faint" />
+          ) : (
+            <FileTextIcon className="size-3.5 shrink-0 text-faint" />
+          )}
+          <span className="min-w-0 truncate">
+            {a.name}
+            {a.type === "selection" && (
+              <span className="text-faint">
+                :{a.startLine}
+                {a.endLine !== a.startLine && `-${a.endLine}`}
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            aria-label={`Remove ${a.name}`}
+            className="flex size-4 shrink-0 items-center justify-center rounded-sm text-faint hover:bg-accent hover:text-foreground"
+            onClick={() => actions.removeAttachment(index)}
+          >
+            <XIcon className="size-3" />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function Composer({ sessionId }: { sessionId: string | null }) {
+  const session = useStore((s) => (sessionId ? s.states[sessionId] : undefined));
+  const attachments = useStore((s) => s.attachments);
+  const creating = useStore((s) => s.creating);
+  const selectedAgentId = useStore((s) => s.selectedAgentId);
+  const agents = useStore((s) => s.agents);
+  const activeAgentId = useStore((s) => (sessionId ? s.metas[sessionId]?.agentId : null));
+  const agent = agents.find((a) => a.id === (activeAgentId ?? selectedAgentId));
+
+  const [text, setText] = useState("");
+  const [caret, setCaret] = useState(0);
+  const [files, setFiles] = useState<FileHit[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const historyIndex = useRef(-1);
+  const searchId = useRef(0);
+
+  const running = session?.running ?? false;
+  const blocked = (session?.permissions.length ?? 0) > 0;
+
+  // Keep the cursor ready: when the chat changes and when a permission prompt is answered.
+  useEffect(() => {
+    if (!blocked) input.current?.focus();
+  }, [sessionId, blocked]);
+
+  const mention = findMention(text, caret);
+  const slash = /^\/(\S*)$/.exec(text);
+  const mentionKey = mention ? `@${mention.start}:${mention.query}` : null;
+
+  // Look up files while an @mention is being typed.
+  useEffect(() => {
+    if (!mention) return;
+    const reqId = ++searchId.current;
+    const timer = setTimeout(
+      () => bridge.post({ type: "files/search", reqId, query: mention.query }),
+      90,
+    );
+    const stop = bridge.listen((message) => {
+      if (message.type === "files/results" && message.reqId === searchId.current) {
+        setFiles(message.files);
+        setActiveIndex(0);
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the mention's text
+  }, [mentionKey]);
+
+  let suggestions: Suggestion[] = [];
+  let suggestionTitle = "";
+  if (slash && session && dismissed !== text) {
+    const query = (slash[1] ?? "").toLowerCase();
+    suggestions = session.commands
+      .filter((c) => c.name.toLowerCase().startsWith(query))
+      .slice(0, 30)
+      .map((c) => ({
+        id: c.name,
+        label: `/${c.name}`,
+        detail: c.description,
+        icon: <SlashIcon className="size-3.5" />,
+      }));
+    suggestionTitle = "Commands";
+  } else if (mention && dismissed !== mentionKey && files.length > 0) {
+    suggestions = files.map((f) => ({
+      id: f.path,
+      label: f.name,
+      detail: f.dir,
+      icon: <FileTextIcon className="size-3.5" />,
+    }));
+    suggestionTitle = mention.query ? "Files" : "Open files";
+  }
+  const suggestionsOpen = suggestions.length > 0;
+  const activeSuggestion = Math.min(activeIndex, Math.max(suggestions.length - 1, 0));
+
+  const pick = (item: Suggestion) => {
+    if (slash) {
+      setText(`/${item.id} `);
+      setCaret(item.id.length + 2);
+    } else if (mention) {
+      const hit = files.find((f) => f.path === item.id);
+      if (hit) actions.addAttachment({ type: "file", path: hit.path, name: hit.name });
+      const next = text.slice(0, mention.start) + text.slice(mention.end).replace(/^ /, "");
+      setText(next);
+      setCaret(mention.start);
+      requestAnimationFrame(() => input.current?.setSelectionRange(mention.start, mention.start));
+    }
+    input.current?.focus();
+  };
+
+  const canSend = (text.trim().length > 0 || attachments.length > 0) && !creating && !blocked;
+
+  const send = () => {
+    if (!canSend || running) return;
+    const body = text.trim();
+    history.push(body);
+    historyIndex.current = -1;
+    if (sessionId) actions.prompt(sessionId, body, attachments);
+    else if (agent) actions.startWithPrompt(agent.id, body, attachments);
+    setText("");
+    setCaret(0);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggestionsOpen) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setActiveIndex((activeSuggestion + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const item = suggestions[activeSuggestion];
+        if (item) pick(item);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDismissed(slash ? text : mentionKey);
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
+      return;
+    }
+    if (e.key === "Escape" && running && sessionId) {
+      e.preventDefault();
+      actions.cancel(sessionId);
+      return;
+    }
+    if (e.key === "ArrowUp" && text === "" && history.length > 0) {
+      e.preventDefault();
+      historyIndex.current = Math.min(historyIndex.current + 1, history.length - 1);
+      setText(history[history.length - 1 - historyIndex.current] ?? "");
+    }
+  };
+
+  const acceptsImages = agent?.capabilities?.promptCapabilities?.image ?? false;
+
+  const addImages = async (list: File[]) => {
+    const images = list.filter((f) => f.type.startsWith("image/"));
+    if (images.length === 0) return false;
+    if (!acceptsImages) {
+      actions.notify("error", `${agent?.name ?? "This agent"} does not accept images.`);
+      return true;
+    }
+    for (const file of images) actions.addAttachment(await readImage(file));
+    return true;
+  };
+
+  const onPaste = (e: ClipboardEvent) => {
+    const files = [...e.clipboardData.files];
+    if (files.length > 0) {
+      e.preventDefault();
+      void addImages(files);
+    }
+  };
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    const uris = e.dataTransfer
+      .getData("text/uri-list")
+      .split(/\r?\n/)
+      .filter((u) => u.startsWith("file://"));
+    for (const uri of uris) {
+      const path = decodeURIComponent(new URL(uri).pathname);
+      actions.addAttachment({ type: "file", path, name: path.split("/").pop() ?? path });
+    }
+    if (uris.length === 0) void addImages([...e.dataTransfer.files]);
+  };
+
+  const placeholder = sessionId
+    ? running
+      ? "The agent is working…"
+      : "Ask anything…  @ to add files, / for commands"
+    : "What should we work on?";
+
+  return (
+    <div className="@container relative" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      {suggestionsOpen && (
+        <Suggestions
+          items={suggestions}
+          active={activeSuggestion}
+          onPick={pick}
+          onHover={setActiveIndex}
+          title={suggestionTitle}
+        />
+      )}
+      <div className="rounded-xl bg-background shadow-raised transition-shadow focus-within:shadow-[0_0_0_1px_var(--ring),var(--shadow-raised)]">
+        <AttachmentChips attachments={attachments} />
+        <textarea
+          ref={input}
+          value={text}
+          rows={1}
+          placeholder={placeholder}
+          aria-label="Message"
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+            historyIndex.current = -1;
+            setActiveIndex(0);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          className="block max-h-56 min-h-[44px] w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-sm leading-6 field-sizing-content outline-none placeholder:text-faint"
+        />
+        <div className="flex items-center justify-between gap-0.5 px-1.5 pb-1.5">
+          <FilePicker onDone={() => input.current?.focus()} />
+          <div className="flex items-center gap-0.5">
+            {session && <ContextMeter usage={session.usage} />}
+            {running && sessionId ? (
+              <Button
+                size="icon-sm"
+                variant="secondary"
+                className="rounded-full"
+                aria-label="Stop"
+                onClick={() => actions.cancel(sessionId)}
+              >
+                <SquareIcon className="size-3 fill-current" />
+              </Button>
+            ) : (
+              <Button
+                size="icon-sm"
+                className={cn("rounded-full transition-opacity", !canSend && "opacity-30")}
+                aria-label="Send"
+                disabled={!canSend}
+                onClick={send}
+              >
+                {creating ? <Spinner className="size-3.5" /> : <ArrowUpIcon />}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+      {/* Mode, model and reasoning sit below the box, so the box itself stays uncluttered. */}
+      <div className="flex min-w-0 items-center gap-0.5 px-1 pt-1.5 empty:hidden">
+        {sessionId && session && (
+          <ConfigPills
+            sessionId={sessionId}
+            agentId={activeAgentId ?? ""}
+            modes={session.modes}
+            configOptions={session.configOptions}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

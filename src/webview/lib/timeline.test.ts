@@ -1,0 +1,188 @@
+import { detailOf, type DetailPreset } from "@shared/detail";
+import type { TimelineItem } from "@shared/session";
+import { describe, expect, it } from "vite-plus/test";
+
+import { projectTimeline } from "./timeline";
+
+let n = 0;
+const id = () => `i${++n}`;
+const user = (text = "go"): TimelineItem => ({ kind: "user", id: id(), text, attachments: [] });
+const say = (text: string): TimelineItem => ({
+  kind: "assistant",
+  id: id(),
+  text,
+  images: [],
+  startedAt: 0,
+});
+const think = (): TimelineItem => ({
+  kind: "thought",
+  id: id(),
+  text: "hmm",
+  startedAt: 0,
+  endedAt: 1,
+});
+const tool = (
+  toolKind: Extract<TimelineItem, { kind: "tool" }>["toolKind"],
+  status = "completed" as const,
+): TimelineItem => ({
+  kind: "tool",
+  id: id(),
+  title: toolKind,
+  toolKind,
+  status,
+  content: [],
+  locations: [],
+  startedAt: 0,
+});
+
+function kinds(preset: DetailPreset, items: TimelineItem[], running = false) {
+  return projectTimeline(items, detailOf(preset), running).map((b) =>
+    b.type === "group" ? `group(${b.items.map((i) => i.kind).join("+")})` : b.item.kind,
+  );
+}
+
+const turn = () => [
+  user("fix it"),
+  think(),
+  say("I'll look at the file first."),
+  tool("read"),
+  tool("search"),
+  tool("execute"),
+  tool("edit"),
+  say("Done. It now returns a string."),
+];
+
+describe("projectTimeline", () => {
+  it("shows every step separately in Everything, with details open", () => {
+    const blocks = projectTimeline(turn(), detailOf("everything"), false);
+    expect(blocks.map((b) => (b.type === "item" ? b.item.kind : "group"))).toEqual([
+      "user",
+      "thought",
+      "assistant",
+      "tool",
+      "tool",
+      "tool",
+      "tool",
+      "assistant",
+    ]);
+    const shell = blocks.find(
+      (b) => b.type === "item" && b.item.kind === "tool" && b.item.toolKind === "execute",
+    );
+    expect(shell?.type === "item" && shell.open).toBe(true);
+  });
+
+  it("folds reads, searches and thinking into groups in Detailed, keeping commands and edits", () => {
+    expect(kinds("detailed", turn())).toEqual([
+      "user",
+      "thought", // a lone grouped item stays a plain row, not a group of one
+      "assistant",
+      "group(tool+tool)",
+      "tool",
+      "tool",
+      "assistant",
+    ]);
+  });
+
+  it("folds all activity into one group in Compact", () => {
+    expect(kinds("compact", turn())).toEqual([
+      "user",
+      "thought",
+      "assistant",
+      "group(tool+tool+tool+tool)",
+      "assistant",
+    ]);
+  });
+
+  it("hides most activity in Quiet but keeps edits and the narration", () => {
+    expect(kinds("quiet", turn())).toEqual(["user", "assistant", "tool", "assistant"]);
+  });
+
+  it("shows only the prompt and the final answer in Messages only", () => {
+    expect(kinds("messages", turn())).toEqual(["user", "assistant"]);
+    const answer = projectTimeline(turn(), detailOf("messages"), false).at(-1);
+    expect(answer?.type === "item" && answer.item.kind === "assistant" && answer.item.text).toBe(
+      "Done. It now returns a string.",
+    );
+  });
+
+  it("never hides errors, interruptions or warnings", () => {
+    const items: TimelineItem[] = [
+      user(),
+      tool("execute"),
+      { kind: "notice", id: id(), severity: "warning", title: "Output limit" },
+      { kind: "notice", id: id(), severity: "info", title: "FYI" },
+      { kind: "error", id: id(), message: "boom" },
+      { kind: "interrupted", id: id() },
+    ];
+    expect(kinds("messages", items)).toEqual(["user", "notice", "error", "interrupted"]);
+  });
+
+  it("keeps the last text of a finished turn that ended on a tool call", () => {
+    const items = [
+      user(),
+      say("Let me check."),
+      tool("read"),
+      say("Still checking."),
+      tool("execute"),
+    ];
+    expect(kinds("messages", items, false)).toEqual(["user", "assistant"]);
+  });
+
+  it("while a turn is running, shows text after the last tool call so far", () => {
+    const items = [user(), say("Plan: do X."), tool("read"), say("Found it, now")];
+    expect(kinds("messages", items, true)).toEqual(["user", "assistant"]);
+  });
+
+  it("treats each turn on its own", () => {
+    const items = [...turn(), ...turn()];
+    expect(kinds("messages", items)).toEqual(["user", "assistant", "user", "assistant"]);
+  });
+});
+
+describe("projectTimeline with subagents", () => {
+  const delegating = (sessionId: string): TimelineItem => ({
+    ...(tool("other") as Extract<TimelineItem, { kind: "tool" }>),
+    content: [{ type: "session", sessionId }],
+  });
+  const announced = (sessionId: string): TimelineItem => ({
+    kind: "subagent",
+    id: `subagent-${sessionId}`,
+    sessionId,
+  });
+
+  it("shows a subagent once, as the tool call that started it", () => {
+    const items = [user(), announced("c1"), delegating("c1"), say("done")];
+    expect(kinds("detailed", items)).toEqual(["user", "tool", "assistant"]);
+  });
+
+  it("shows an announced subagent that no tool call points at", () => {
+    expect(kinds("detailed", [user(), announced("c1"), say("done")])).toEqual([
+      "user",
+      "subagent",
+      "assistant",
+    ]);
+  });
+
+  it("keeps subagents out of the read and search group in Detailed, and folds them in Compact", () => {
+    const items = [user(), tool("read"), delegating("c1"), tool("search"), say("done")];
+    // The read and the search are folded into groups of their own; the subagent stands apart between them.
+    expect(kinds("detailed", items)).toEqual(["user", "tool", "tool", "tool", "assistant"]);
+    expect(kinds("compact", items)).toEqual(["user", "group(tool+tool+tool)", "assistant"]);
+  });
+
+  it("hides subagents in Quiet and Messages only", () => {
+    const items = [user(), announced("c1"), delegating("c1"), say("done")];
+    expect(kinds("quiet", items)).toEqual(["user", "assistant"]);
+    expect(kinds("messages", items)).toEqual(["user", "assistant"]);
+  });
+
+  it("opens a subagent from the start in Everything only", () => {
+    const items = [user(), delegating("c1"), say("done")];
+    const open = (preset: DetailPreset) =>
+      projectTimeline(items, detailOf(preset), false).find(
+        (b) => b.type === "item" && b.item.kind === "tool",
+      );
+    expect(open("everything")).toMatchObject({ open: true });
+    expect(open("detailed")).toMatchObject({ open: false });
+  });
+});
