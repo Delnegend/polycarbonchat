@@ -49,6 +49,8 @@ export default defineConfig({
       "src/webview/components/ui/**",
       "README.md",
       "LICENSE*",
+      // Written to exercise odd markdown (trailing spaces, mixed bullets), so it must not be tidied.
+      "src/webview/dev/markdown-sample.md",
     ],
     sortPackageJson: true,
   },

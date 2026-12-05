@@ -1,7 +1,8 @@
 /**
  * A fake extension host for developing the chat UI in a plain browser (`vp dev`).
  * It answers the same messages the real host does and plays back scripted conversations.
- * Add `?scenario=rich`, `permission`, `running` or `subagents` to the URL to open a ready-made chat.
+ * Add `?scenario=rich`, `permission`, `running`, `subagents`, `markdown` or `mermaid` to the URL to open a
+ * ready-made chat. The last two are showcases: every kind of markdown, and one of every Mermaid diagram.
  * In any chat, any prompt plays one live run that shows everything: plan, helpers, permission questions. Only
  * a prompt containing "burst" does something else (one big chunk of text, to try the streaming pace).
  */
@@ -19,6 +20,9 @@ import type {
   SessionMeta,
   WebviewToHost,
 } from "@shared/protocol";
+
+import MARKDOWN_SAMPLE from "./markdown-sample.md?raw";
+import { MERMAID_SAMPLES } from "./mermaid-samples";
 
 const CWD = "/home/dev/projects/acme-app";
 
@@ -501,6 +505,47 @@ function subagentsScript(): SessionEventBody[] {
       },
     },
   ];
+}
+
+/** A chat whose answers are all showcase material, so every kind of formatting can be looked at in one place. */
+function showcaseScript(
+  title: string,
+  prompt: string,
+  answers: { id: string; text: string }[],
+): SessionEventBody[] {
+  return [
+    READY,
+    { type: "user_prompt", messageId: "m1", text: prompt, attachments: [] },
+    { type: "update", update: { sessionUpdate: "session_info_update", title } },
+    ...answers.map(({ id, text }): SessionEventBody => ({
+      type: "update",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        messageId: id,
+        content: { type: "text", text },
+      },
+    })),
+    { type: "turn_end", stopReason: "end_turn" },
+  ];
+}
+
+/** Every kind of markdown in one answer. */
+function markdownScript(): SessionEventBody[] {
+  return showcaseScript("Every kind of markdown", "Show me every kind of markdown you can write.", [
+    { id: "md", text: MARKDOWN_SAMPLE },
+  ]);
+}
+
+/** One answer per Mermaid diagram type, each a fenced `mermaid` block under a heading. */
+function mermaidScript(): SessionEventBody[] {
+  return showcaseScript(
+    "Every kind of Mermaid chart",
+    "Draw one of every kind of Mermaid diagram.",
+    MERMAID_SAMPLES.map(({ name, code }, index) => ({
+      id: `mermaid-${index}`,
+      text: `### ${name}\n\n\`\`\`mermaid\n${code}\n\`\`\``,
+    })),
+  );
 }
 
 /** Like opencode: only some models offer a reasoning level, and the agent only reveals it once selected. */
@@ -1083,7 +1128,11 @@ export function createMockHost(
             ? runningScript()
             : scenario === "subagents"
               ? subagentsScript()
-              : richScript();
+              : scenario === "markdown"
+                ? markdownScript()
+                : scenario === "mermaid"
+                  ? mermaidScript()
+                  : richScript();
       const id = create("opencode", script);
       emit({ type: "session/focus", sessionId: id });
     }
