@@ -489,6 +489,17 @@
   scroll-behavior: smooth;
 }
 
+/*
+ * A slider's handle and its filled part glide to the step they land on instead of jumping, whether it was
+ * dragged, clicked or moved with the keys. The handle sits in an unnamed wrapper that Radix positions.
+ */
+[data-slot="slider"] > span:has(> [data-slot="slider-thumb"]) {
+  transition: left 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-slot="slider-range"] {
+  transition: right 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-slot="message-scroller-viewport"][data-glide="true"] {
     scroll-behavior: auto;
