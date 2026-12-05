@@ -1,0 +1,295 @@
+import { randomBytes } from "node:crypto";
+
+import * as vscode from "vscode";
+
+import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
+import type { Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
+import { AgentManager, errorMessage } from "./agent-manager";
+import { openFile, DiffContent, FileIndex, getContext } from "./workspace";
+
+type Client = {
+  webview: vscode.Webview;
+  surface: "sidebar" | "editor";
+  ready: boolean;
+};
+
+/** Owns the chat webviews (sidebar and editor tab) and routes their messages to the agent manager. */
+export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
+  static readonly viewType = "cairn.chat";
+
+  private readonly clients = new Set<Client>();
+  private readonly queued: Attachment[] = [];
+  private view: vscode.WebviewView | undefined;
+  private panel: vscode.WebviewPanel | undefined;
+  private readonly subscription: vscode.Disposable;
+
+  constructor(
+    private readonly extensionUri: vscode.Uri,
+    private readonly manager: AgentManager,
+    private readonly files: FileIndex,
+    private readonly diffs: DiffContent,
+  ) {
+    const forward = manager.onMessage((message) => {
+      for (const client of this.clients) if (client.ready) void client.webview.postMessage(message);
+    });
+    const settings = vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration("cairn.detail")) return;
+      const message: HostToWebview = { type: "detail", detail: this.detail() };
+      for (const client of this.clients) if (client.ready) void client.webview.postMessage(message);
+    });
+    this.subscription = vscode.Disposable.from(forward, settings);
+  }
+
+  /** How much of the agent's work the chat shows (the `cairn.detail` setting). */
+  private detail(): DetailPreset {
+    const value = vscode.workspace.getConfiguration("cairn").get<string>("detail");
+    return isDetailPreset(value) ? value : DEFAULT_DETAIL;
+  }
+
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    const attached = this.attach(view.webview, "sidebar");
+    view.onDidDispose(() => {
+      attached.dispose();
+      if (this.view === view) this.view = undefined;
+    });
+  }
+
+  openPanel(): void {
+    if (this.panel) {
+      this.panel.reveal();
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(
+      "cairn.panel",
+      "Cairn",
+      vscode.ViewColumn.Beside,
+      this.webviewOptions(),
+    );
+    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, "media", "cairn.svg");
+    this.panel = panel;
+    const attached = this.attach(panel.webview, "editor");
+    panel.onDidDispose(() => {
+      attached.dispose();
+      this.panel = undefined;
+    });
+  }
+
+  /** Brings a chat into view: the editor tab if one is open, otherwise the sidebar. */
+  async reveal(): Promise<void> {
+    if (this.panel) this.panel.reveal(undefined, true);
+    else await vscode.commands.executeCommand("cairn.chat.focus");
+  }
+
+  /** Hands an attachment to the composer, waiting for the chat to load if it is not open yet. */
+  async attachToComposer(attachment: Attachment): Promise<void> {
+    await this.reveal();
+    const ready = [...this.clients].filter((c) => c.ready);
+    if (ready.length === 0) {
+      this.queued.push(attachment);
+      return;
+    }
+    for (const client of ready) {
+      void client.webview.postMessage({
+        type: "composer/attach",
+        attachment,
+      } satisfies HostToWebview);
+    }
+  }
+
+  focusSession(sessionId: string): void {
+    for (const client of this.clients) {
+      if (client.ready) {
+        void client.webview.postMessage({
+          type: "session/focus",
+          sessionId,
+        } satisfies HostToWebview);
+      }
+    }
+  }
+
+  private webviewOptions(): vscode.WebviewOptions & vscode.WebviewPanelOptions {
+    return {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview")],
+      retainContextWhenHidden: false,
+    };
+  }
+
+  private attach(webview: vscode.Webview, surface: Client["surface"]): vscode.Disposable {
+    webview.options = this.webviewOptions();
+    webview.html = this.html(webview, surface);
+    const client: Client = { webview, surface, ready: false };
+    this.clients.add(client);
+    const listener = webview.onDidReceiveMessage((message: WebviewToHost) => {
+      void this.handle(client, message).catch((error) => {
+        void webview.postMessage({
+          type: "toast",
+          level: "error",
+          message: errorMessage(error),
+        } satisfies HostToWebview);
+      });
+    });
+    return new vscode.Disposable(() => {
+      listener.dispose();
+      this.clients.delete(client);
+    });
+  }
+
+  private post(client: Client, message: HostToWebview): void {
+    void client.webview.postMessage(message);
+  }
+
+  private async handle(client: Client, message: WebviewToHost): Promise<void> {
+    switch (message.type) {
+      case "ready": {
+        client.ready = true;
+        this.post(client, {
+          type: "init",
+          ...this.manager.getInit(),
+          surface: client.surface,
+          detail: this.detail(),
+        });
+        for (const attachment of this.queued.splice(0)) {
+          this.post(client, { type: "composer/attach", attachment });
+        }
+        return;
+      }
+      case "agent/start":
+        // A failure is already shown on the start page from the agent's status, so no popup.
+        await this.manager.start(message.agentId).catch(() => undefined);
+        return;
+      case "agent/restart":
+        await this.manager.restart(message.agentId);
+        return;
+      case "agent/authenticate":
+        await this.manager.authenticate(message.agentId, message.methodId);
+        return;
+      case "agent/default":
+        this.manager.setDefaultAgent(message.agentId);
+        return;
+      case "sessions/list":
+        await this.manager.listSessions(message.agentId);
+        return;
+      case "session/new": {
+        const sessionId = await this.manager.newSession(message.agentId);
+        this.post(client, { type: "context", context: getContext() });
+        this.post(client, { type: "session/focus", sessionId });
+        return;
+      }
+      case "session/open": {
+        await this.manager.openSession(message.agentId, message.sessionId);
+        const snapshot = this.manager.snapshot(message.sessionId);
+        if (snapshot) this.post(client, { type: "session/snapshot", ...snapshot });
+        this.post(client, { type: "session/focus", sessionId: message.sessionId });
+        return;
+      }
+      case "session/close":
+        await this.manager.closeSession(message.sessionId);
+        return;
+      case "session/discard":
+        await this.manager.discardIfEmpty(message.sessionId);
+        return;
+      case "session/delete": {
+        const meta = this.manager.snapshot(message.sessionId)?.meta;
+        await this.manager.deleteSession(meta?.agentId ?? "", message.sessionId);
+        return;
+      }
+      case "session/prompt":
+        await this.manager.prompt(
+          message.sessionId,
+          message.messageId,
+          message.text,
+          message.attachments,
+        );
+        return;
+      case "session/cancel":
+        await this.manager.cancel(message.sessionId, message.subagentId);
+        return;
+      case "session/mode":
+        await this.manager.setMode(message.sessionId, message.modeId);
+        return;
+      case "session/config":
+        await this.manager.setConfig(message.sessionId, message.configId, message.value);
+        return;
+      case "permission/respond":
+        this.manager.respondPermission(message.sessionId, message.requestId, message.optionId);
+        return;
+      case "file/open":
+        await openFile(message.path, message.line);
+        return;
+      case "diff/open":
+        await this.diffs.open(message.path, message.oldText, message.newText);
+        return;
+      case "files/search": {
+        const files = await this.files.search(message.query);
+        this.post(client, { type: "files/results", reqId: message.reqId, files });
+        return;
+      }
+      case "detail/set":
+        await vscode.workspace
+          .getConfiguration("cairn")
+          .update("detail", message.detail, vscode.ConfigurationTarget.Global);
+        return;
+      case "efforts/discover":
+        // Runs in the background; the answer arrives as "efforts" messages.
+        void this.manager.discoverEfforts(message.agentId);
+        return;
+      case "session/model":
+        await this.manager.setModel(
+          message.sessionId,
+          message.configId,
+          message.value,
+          message.effort,
+        );
+        return;
+      case "prefs/favorite":
+        this.manager.setFavorite(
+          message.agentId,
+          message.configId,
+          message.value,
+          message.favorite,
+        );
+        return;
+      case "settings/open":
+        await vscode.commands.executeCommand("workbench.action.openSettings", "cairn.agents");
+        return;
+      case "editor/open":
+        this.openPanel();
+        return;
+    }
+  }
+
+  private html(webview: vscode.Webview, surface: Client["surface"]): string {
+    const nonce = randomBytes(16).toString("base64");
+    const dist = vscode.Uri.joinPath(this.extensionUri, "dist", "webview");
+    const script = webview.asWebviewUri(vscode.Uri.joinPath(dist, "main.js"));
+    const style = webview.asWebviewUri(vscode.Uri.joinPath(dist, "style.css"));
+    const csp = [
+      "default-src 'none'",
+      `img-src ${webview.cspSource} data: https:`,
+      `style-src ${webview.cspSource} 'unsafe-inline'`,
+      `font-src ${webview.cspSource}`,
+      `script-src 'nonce-${nonce}' ${webview.cspSource}`,
+    ].join("; ");
+    return `<!doctype html>
+<html lang="en" data-surface="${surface}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="${csp}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="${style.toString()}" />
+    <title>Cairn</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script nonce="${nonce}" type="module" src="${script.toString()}"></script>
+  </body>
+</html>`;
+  }
+
+  dispose(): void {
+    this.subscription.dispose();
+    this.panel?.dispose();
+  }
+}

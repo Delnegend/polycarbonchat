@@ -1,0 +1,166 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { Readable, Writable } from "node:stream";
+
+import * as acp from "@agentclientprotocol/sdk";
+
+import type { AgentConfig } from "../shared/protocol";
+
+export type ClientHandlers = {
+  onUpdate(sessionId: string, update: acp.SessionUpdate): void;
+  requestPermission(
+    request: acp.RequestPermissionRequest,
+    signal: AbortSignal,
+  ): Promise<acp.RequestPermissionResponse>;
+  readTextFile(request: acp.ReadTextFileRequest): Promise<acp.ReadTextFileResponse>;
+  writeTextFile(request: acp.WriteTextFileRequest): Promise<void>;
+  createTerminal(request: acp.CreateTerminalRequest): Promise<acp.CreateTerminalResponse>;
+  terminalOutput(request: acp.TerminalOutputRequest): Promise<acp.TerminalOutputResponse>;
+  releaseTerminal(request: acp.ReleaseTerminalRequest): Promise<void>;
+  waitForTerminalExit(
+    request: acp.WaitForTerminalExitRequest,
+  ): Promise<acp.WaitForTerminalExitResponse>;
+  killTerminal(request: acp.KillTerminalRequest): Promise<void>;
+  /** Called once if the agent process ends on its own. */
+  onExit(reason: string): void;
+  log(line: string): void;
+};
+
+export class AgentStartError extends Error {}
+
+export class AgentConnection {
+  private constructor(
+    readonly config: AgentConfig,
+    private readonly child: ChildProcess,
+    private readonly connection: acp.ClientConnection,
+    readonly init: acp.InitializeResponse,
+  ) {}
+
+  get agent(): acp.ClientContext {
+    return this.connection.agent;
+  }
+
+  get capabilities(): acp.AgentCapabilities {
+    return this.init.agentCapabilities ?? {};
+  }
+
+  static async start(
+    config: AgentConfig,
+    cwd: string,
+    handlers: ClientHandlers,
+    version: string,
+  ): Promise<AgentConnection> {
+    const child = spawn(config.command, config.args ?? [], {
+      cwd,
+      env: { ...process.env, ...config.env },
+      stdio: ["pipe", "pipe", "pipe"],
+      shell: process.platform === "win32",
+      windowsHide: true,
+    });
+
+    let stderrTail = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      stderrTail = (stderrTail + chunk).slice(-4000);
+      handlers.log(chunk.trimEnd());
+    });
+
+    const spawned = new Promise<void>((resolve, reject) => {
+      child.once("spawn", resolve);
+      child.once("error", (error: NodeJS.ErrnoException) => {
+        reject(
+          new AgentStartError(
+            error.code === "ENOENT"
+              ? `Could not find "${config.command}". Install it, or fix the command in the cairn.agents setting.`
+              : `Could not start "${config.command}": ${error.message}`,
+          ),
+        );
+      });
+    });
+
+    let started = false;
+    let exited = false;
+    child.once("exit", (code, signal) => {
+      exited = true;
+      if (!started) return;
+      const detail = stderrTail.trim().split("\n").slice(-3).join("\n");
+      handlers.onExit(
+        `The agent process ended (${signal ?? `exit code ${code ?? "unknown"}`}).${detail ? `\n${detail}` : ""}`,
+      );
+    });
+
+    try {
+      await spawned;
+
+      const stream = acp.ndJsonStream(
+        Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+        Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+      );
+
+      const app = acp
+        .client({ name: "cairn" })
+        .onNotification(acp.methods.client.session.update, ({ params }) => {
+          handlers.onUpdate(params.sessionId, params.update);
+        })
+        .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) =>
+          handlers.requestPermission(params, signal),
+        )
+        .onRequest(acp.methods.client.fs.readTextFile, ({ params }) =>
+          handlers.readTextFile(params),
+        )
+        .onRequest(acp.methods.client.fs.writeTextFile, ({ params }) =>
+          handlers.writeTextFile(params),
+        )
+        .onRequest(acp.methods.client.terminal.create, ({ params }) =>
+          handlers.createTerminal(params),
+        )
+        .onRequest(acp.methods.client.terminal.output, ({ params }) =>
+          handlers.terminalOutput(params),
+        )
+        .onRequest(acp.methods.client.terminal.release, ({ params }) =>
+          handlers.releaseTerminal(params),
+        )
+        .onRequest(acp.methods.client.terminal.waitForExit, ({ params }) =>
+          handlers.waitForTerminalExit(params),
+        )
+        .onRequest(acp.methods.client.terminal.kill, ({ params }) => handlers.killTerminal(params));
+
+      const connection = app.connect(stream);
+
+      const init = await Promise.race([
+        connection.agent.request(acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: {
+            fs: { readTextFile: true, writeTextFile: true },
+            terminal: true,
+            // Lets the agent show the work of subagents it starts, instead of hiding it.
+            subagents: {},
+          },
+          clientInfo: { name: "cairn", title: "Cairn", version },
+        }),
+        new Promise<never>((_, reject) => {
+          child.once("exit", (code) => {
+            if (started) return;
+            const detail = stderrTail.trim().split("\n").slice(-3).join("\n");
+            reject(
+              new AgentStartError(
+                `"${config.command}" exited before it was ready (code ${code ?? "unknown"}).${detail ? `\n${detail}` : ""}`,
+              ),
+            );
+          });
+        }),
+      ]);
+
+      started = true;
+      if (exited) throw new AgentStartError("The agent process ended during startup.");
+      return new AgentConnection(config, child, connection, init);
+    } catch (error) {
+      child.kill();
+      throw error;
+    }
+  }
+
+  dispose(): void {
+    this.connection.close();
+    this.child.kill();
+  }
+}
