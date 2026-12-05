@@ -1,6 +1,7 @@
 /**
- * How much of the agent's work the chat shows, modelled on opencode's "Timeline detail".
- * Each kind of activity is shown on its own line, folded into one group, or hidden.
+ * How much of the agent's work the chat shows: the "Verbosity" setting, a slider of five levels like the one in
+ * opencode. Each kind of activity is shown on its own line, folded into one group, or hidden. (The code calls a
+ * level a "detail preset"; people see it as verbosity.)
  */
 
 export const detailCategories = [
@@ -36,6 +37,9 @@ export const detailPresetIds = ["everything", "detailed", "compact", "quiet", "m
 export type DetailPreset = (typeof detailPresetIds)[number];
 
 export const DEFAULT_DETAIL: DetailPreset = "detailed";
+
+/** The levels from showing the least to showing the most, which is the order of the slider. */
+export const VERBOSITY_SCALE: readonly DetailPreset[] = [...detailPresetIds].reverse();
 
 export const detailPresets: Record<
   DetailPreset,

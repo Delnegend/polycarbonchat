@@ -586,7 +586,7 @@ function optionsFor(
 }
 
 function detailParam(): DetailPreset {
-  const value = new URLSearchParams(location.search).get("detail");
+  const value = new URLSearchParams(location.search).get("verbosity");
   return isDetailPreset(value) ? value : DEFAULT_DETAIL;
 }
 

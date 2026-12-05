@@ -5,18 +5,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { detailPresetIds, detailPresets, isDetailPreset } from "@shared/detail";
+import { VERBOSITY_SCALE } from "@shared/detail";
 import { actions, sessionTitle, useStore } from "@/lib/store";
 
 import { AgentIcon } from "./agent-icon";
 import { NewChatButton } from "./new-chat-button";
 import { SessionPicker } from "./session-picker";
+import { VerbosityControl } from "./verbosity-control";
 
 export function Header() {
   const active = useStore((s) => s.active);
@@ -51,7 +49,7 @@ export function Header() {
             <EllipsisIcon />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuContent align="end" className="w-60">
           {surface === "sidebar" && (
             <DropdownMenuItem onSelect={() => actions.openInEditor()}>
               <ExternalLinkIcon /> Open in editor
@@ -68,19 +66,24 @@ export function Header() {
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs font-medium text-faint">
-            Timeline detail
-          </DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={detail}
-            onValueChange={(value) => isDetailPreset(value) && actions.setDetail(value)}
+          {/* The slider lives in a menu item so the keyboard can reach it: arrow keys move through the menu to
+              it, and left and right change the level. The menu stays open while it is used. */}
+          <DropdownMenuItem
+            className="h-auto cursor-default flex-col items-stretch gap-0 py-2 focus:bg-transparent"
+            onSelect={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+              if (!step) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const at = VERBOSITY_SCALE.indexOf(detail);
+              const next =
+                VERBOSITY_SCALE[Math.min(VERBOSITY_SCALE.length - 1, Math.max(0, at + step))];
+              if (next) actions.setDetail(next);
+            }}
           >
-            {detailPresetIds.map((id) => (
-              <DropdownMenuRadioItem key={id} value={id} title={detailPresets[id].description}>
-                {detailPresets[id].label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
+            <VerbosityControl />
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => actions.openSettings()}>
             <SettingsIcon /> Agent settings

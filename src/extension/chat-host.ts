@@ -36,16 +36,16 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     const settings = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (!e.affectsConfiguration("cairn.detail")) return;
+      if (!e.affectsConfiguration("cairn.verbosity")) return;
       const message: HostToWebview = { type: "detail", detail: this.detail() };
       for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     this.subscription = vscode.Disposable.from(forward, settings);
   }
 
-  /** How much of the agent's work the chat shows (the `cairn.detail` setting). */
+  /** How much of the agent's work the chat shows (the `cairn.verbosity` setting). */
   private detail(): DetailPreset {
-    const value = vscode.workspace.getConfiguration("cairn").get<string>("detail");
+    const value = vscode.workspace.getConfiguration("cairn").get<string>("verbosity");
     return isDetailPreset(value) ? value : DEFAULT_DETAIL;
   }
 
@@ -225,7 +225,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "detail/set":
         await vscode.workspace
           .getConfiguration("cairn")
-          .update("detail", message.detail, vscode.ConfigurationTarget.Global);
+          .update("verbosity", message.detail, vscode.ConfigurationTarget.Global);
         return;
       case "efforts/discover":
         // Runs in the background; the answer arrives as "efforts" messages.

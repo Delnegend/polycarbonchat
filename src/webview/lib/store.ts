@@ -378,6 +378,10 @@ export const actions = {
   ): void {
     bridge.post({ type: "session/model", sessionId, configId, value, effort });
   },
+  /** Shows a verbosity level in the chat without saving it, while the slider is still being dragged. */
+  previewDetail(detail: DetailPreset): void {
+    set({ detail });
+  },
   setDetail(detail: DetailPreset): void {
     set({ detail });
     bridge.post({ type: "detail/set", detail });

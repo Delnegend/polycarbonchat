@@ -18,7 +18,7 @@ highlights:
   - "**Any ACP agent.** OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box. Add your own in the `cairn.agents` setting."
   - "**A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, and command output with colours."
   - "**Diagrams, formulas and HTML.** Mermaid diagrams are drawn in your theme's colours, LaTeX maths is typeset, and the HTML an agent writes (tables, collapsible sections, keys) is shown with anything that could run removed."
-  - "**Five levels of detail,** from every step down to just your prompt and the answer."
+  - "**A verbosity slider** with five levels, from every step down to just your prompt and the answer."
   - "**Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own."
   - "**Permissions in one place.** When the agent asks, a prompt appears above the input."
   - "**Context from your editor.** Type `@` to attach files, `/` for the agent's commands, paste images, or use Add Selection to Chat (`Ctrl+Alt+/`, `Cmd+Alt+/` on macOS) and the Explorer menu."
@@ -45,17 +45,17 @@ sections:
       The built-in logos are drawn in each brand's own colours where it has any, and in one colour that follows your theme where it does not. They come from the [ACP agent registry](https://github.com/agentclientprotocol/registry) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT), and Oh My Pi's is the one from [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) (MIT). All logos belong to their owners.
 
       The command must be on the `PATH` VS Code sees. If an agent needs a login, Cairn shows the sign-in options the agent offers.
-  - title: Timeline detail
+  - title: Verbosity
     content: |
-      How much of the agent's work you see. Change it from the `...` menu in the chat header, or set `cairn.detail`:
+      How much of the agent's work you see. Drag the Verbosity slider in the `...` menu of the chat header, from less to more, or set `cairn.verbosity`:
 
       | Level        | What shows                                                                           |
       | ------------ | ------------------------------------------------------------------------------------ |
-      | `everything` | Every step on its own line, with command output, edits and thinking open             |
-      | `detailed`   | Commands and edits on their own lines. Reads, searches and thinking fold into groups |
-      | `compact`    | All activity folds into one collapsed group between messages                         |
-      | `quiet`      | Only edits, folded into a group. Everything else is hidden                           |
       | `messages`   | Your prompt and the final answer, plus one live status line ("Running git log")      |
+      | `quiet`      | Only edits, folded into a group. Everything else is hidden                           |
+      | `compact`    | All activity folds into one collapsed group between messages                         |
+      | `detailed`   | Commands and edits on their own lines. Reads, searches and thinking fold into groups |
+      | `everything` | Every step on its own line, with command output, edits and thinking open             |
 
       Errors, warnings, interruptions and permission prompts always show, whatever the level.
   - title: Development
@@ -71,7 +71,7 @@ sections:
       bun run package    # cairn.vsix (runs `just package`, so install just)
       ```
 
-      Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&detail=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
+      Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&verbosity=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
 
       Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
 

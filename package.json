@@ -343,7 +343,7 @@
           "default": "",
           "markdownDescription": "The `id` of the agent used for new chats. Leave empty to use the agent you used last."
         },
-        "cairn.detail": {
+        "cairn.verbosity": {
           "type": "string",
           "default": "detailed",
           "enum": [
@@ -367,7 +367,7 @@
             "Only edits show, folded into a group. Everything else is hidden.",
             "Your prompt and the agent's final answer. While it works, one status line says what it is doing."
           ],
-          "markdownDescription": "How much of the agent's work the chat shows. Errors, warnings and permission prompts always show."
+          "markdownDescription": "How much of the agent's work the chat shows, from `messages` (least) to `everything` (most). Also a slider in the chat's `...` menu. Errors, warnings and permission prompts always show."
         }
       }
     }
