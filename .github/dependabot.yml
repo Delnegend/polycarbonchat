@@ -1,0 +1,17 @@
+# Dependabot only keeps the GitHub Actions in .github/workflows/ current.
+# Code dependencies are upgraded by deps.yml through Bun, behind its 7-day cooldown.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+    # Supply chain security: quarantine newly published versions for 7 days.
+    cooldown:
+      default-days: 7
