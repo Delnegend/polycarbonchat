@@ -290,26 +290,39 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       )}
       <div className="rounded-xl bg-background shadow-raised transition-shadow focus-within:shadow-[0_0_0_1px_var(--ring),var(--shadow-raised)]">
         <AttachmentChips attachments={attachments} />
-        <textarea
-          ref={input}
-          value={text}
-          rows={1}
-          placeholder={placeholder}
-          aria-label="Message"
-          onChange={(e) => {
-            setText(e.target.value);
-            setCaret(e.target.selectionStart);
-            historyIndex.current = -1;
-            setActiveIndex(0);
-          }}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          className="block max-h-56 min-h-[44px] w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-sm leading-6 field-sizing-content outline-none placeholder:text-faint"
-        />
-        <div className="flex items-center justify-between gap-0.5 px-1.5 pb-1.5">
+        {/* One row: add files, the text, send. The buttons stay level with the last line as the text grows. */}
+        <div className="flex items-end gap-0.5 p-1.5">
           <FilePicker onDone={() => input.current?.focus()} />
-          <div className="flex items-center gap-0.5">
+          <div className="relative min-w-0 flex-1">
+            {/* The hint is drawn here rather than as the textarea's own placeholder: that one wraps when the panel
+                is narrow, which made the whole box taller. This one stays on a single line and ends in "…". */}
+            {!text && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 top-0 truncate px-1.5 py-1 text-sm leading-6 text-faint"
+              >
+                {placeholder}
+              </span>
+            )}
+            <textarea
+              ref={input}
+              value={text}
+              rows={1}
+              aria-placeholder={placeholder}
+              aria-label="Message"
+              onChange={(e) => {
+                setText(e.target.value);
+                setCaret(e.target.selectionStart);
+                historyIndex.current = -1;
+                setActiveIndex(0);
+              }}
+              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+              onKeyDown={onKeyDown}
+              onPaste={onPaste}
+              className="block max-h-56 w-full resize-none bg-transparent px-1.5 py-1 text-sm leading-6 field-sizing-content outline-none"
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
             {session && <ContextMeter usage={session.usage} />}
             {running && sessionId ? (
               <Button
