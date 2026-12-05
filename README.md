@@ -1,0 +1,112 @@
+<div align="center">
+
+# Cairn
+
+**A clean chat client for any Agent Client Protocol (ACP) coding agent, inside VS Code.**
+
+[![CI](https://badgers.space/github/checks/Delnegend/cairn/main?corner_radius=0&label=build)](https://github.com/Delnegend/cairn/actions)
+[![License](https://badgers.space/badge/license/MIT/007ec6?corner_radius=0)](LICENSE-MIT)
+
+</div>
+
+---
+
+## Quick Start
+
+Build the extension, then install it:
+
+```bash
+bun install
+bun run package
+code --install-extension cairn.vsix
+```
+
+Open the Cairn icon in the activity bar. The look is quiet: neutral colours, hairline borders, and tool calls that stay out of your way. It adopts your VS Code theme.
+
+## Highlights
+
+- **Any ACP agent.** OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box. Add your own in the `cairn.agents` setting.
+- **A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, and command output with colours.
+- **Five levels of detail,** from every step down to just your prompt and the answer.
+- **Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own.
+- **Permissions in one place.** When the agent asks, a prompt appears above the input.
+- **Context from your editor.** Type `@` to attach files, `/` for the agent's commands, paste images, or use Add Selection to Chat (`Ctrl+Alt+/`, `Cmd+Alt+/` on macOS) and the Explorer menu.
+- **Model, mode and reasoning pickers** for whatever the agent exposes, with search, favourites, and each model's reasoning levels, plus a context meter.
+- **Chat history** from the agent's own saved sessions, in the sidebar or an editor tab.
+
+## Agents
+
+Set `cairn.agents` in your settings. Only `id` and `command` are required:
+
+```json
+[
+  { "id": "claude", "command": "npx", "args": ["-y", "@agentclientprotocol/claude-agent-acp"] },
+  { "id": "my-agent", "name": "My agent", "icon": "https://example.com/logo.svg", "command": "my-agent", "args": ["--acp"], "env": { "KEY": "value" } }
+]
+```
+
+- `id` is the agent's key. Your favourite models, last-used model and chats are filed under it, so keep it stable.
+- `name` is what the chat shows. Leave it out and it is worked out from the id: `claude` becomes "Claude Code", `my-agent` becomes "My Agent".
+- `icon` is the logo shown beside the chat title and in the new chat menu. Leave it out and it is picked from the id (or from the command) when that is a known agent. Otherwise use a built-in one (`claude`, `codex`, `opencode`, `omp`, `agy`, `copilot`, `goose`, `cursor`, `qwen`, `kimi`, `mistral`, `amp`, `droid`, `cline`, `kilo`, `junie`, `auggie`, `kiro`, `grok`, `devin`, `codebuddy`, `qoder`) or a link to an image (`https://` or `data:image/`). Set it to `null` for no icon, and the agent's name is shown instead.
+
+The **+** button in the chat header starts a new chat, and with more than one agent it asks which one.
+
+The built-in logos are drawn in each brand's own colours where it has any, and in one colour that follows your theme where it does not. They come from the [ACP agent registry](https://github.com/agentclientprotocol/registry) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT), and Oh My Pi's is the one from [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) (MIT). All logos belong to their owners.
+
+The command must be on the `PATH` VS Code sees. If an agent needs a login, Cairn shows the sign-in options the agent offers.
+
+## Timeline detail
+
+How much of the agent's work you see. Change it from the `...` menu in the chat header, or set `cairn.detail`:
+
+| Level        | What shows                                                                           |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `everything` | Every step on its own line, with command output, edits and thinking open             |
+| `detailed`   | Commands and edits on their own lines. Reads, searches and thinking fold into groups |
+| `compact`    | All activity folds into one collapsed group between messages                         |
+| `quiet`      | Only edits, folded into a group. Everything else is hidden                           |
+| `messages`   | Your prompt and the final answer, plus one live status line ("Running git log")      |
+
+Errors, warnings, interruptions and permission prompts always show, whatever the level.
+
+## Development
+
+Built with Bun and Vite+ (`vp`), React with the React Compiler, Tailwind v4 and shadcn/ui.
+
+```bash
+bun install
+bun run dev        # the chat UI in a browser, with a scripted fake agent
+bun run check      # format, lint (type-aware) and type check
+bun run test       # unit tests
+bun run build      # webview (dist/webview) and extension host (dist/extension.cjs)
+bun run package    # cairn.vsix (runs `just package`, so install just)
+```
+
+Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, plus `&theme=dark` or `&detail=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
+
+`CAIRN_E2E=1 vp test run src/extension` runs the session manager against a real agent (`CAIRN_E2E_COMMAND`, `CAIRN_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
+
+## Releasing
+
+CI runs `just check` and the shared repository scans on every pull request and push to `main`. Dependencies are upgraded daily behind a 7-day cooldown, and GitHub Actions weekly.
+
+To release, open **Actions > Release / Build Artifacts > Run workflow**. Leave `ref` empty to ship: the next version comes from the Conventional Commits since the last tag, the workflow bumps `package.json`, tags, builds `cairn-<version>.vsix`, attaches it to a GitHub release and publishes it to the VS Code Marketplace. Tick `dry-run` to preview, give a commit SHA to test-build without publishing, or give a tag to rebuild it.
+
+One-time setup on GitHub:
+
+- Add a repository secret `VSCE_PAT`: a Marketplace token for the `delnegend` publisher.
+- Create the first tag on the root commit: `git tag -a v0.0.0 "$(git rev-list --max-parents=0 HEAD)"`, then push it.
+- Branch protection on `main`: no force-push, no deletion, linear history, and no required status checks, so the release can push its version commit.
+
+## Layout
+
+| Path              | What lives there                                                     |
+| ----------------- | -------------------------------------------------------------------- |
+| `src/extension`   | Runs in VS Code: starts agents, speaks ACP, files, terminals, views  |
+| `src/shared`      | The message contract and the pure session logic used by both sides   |
+| `src/webview`     | The React chat UI                                                    |
+| `src/webview/dev` | The fake host used by `bun run dev`                                  |
+
+## License
+
+[MIT](LICENSE-MIT)
