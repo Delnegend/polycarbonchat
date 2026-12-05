@@ -1,19 +1,48 @@
 /**
  * A minimal ACP agent for tests. FAKE_MODE=auth refuses to open sessions until "signed in";
- * any other mode opens them and can delete them. It reports what it did on stderr.
+ * FAKE_MODE=persist behaves like Oh My Pi: every session is written to FAKE_STORE the moment it is created,
+ * sessions can be listed, reopened and closed but never deleted, so an unused one stays in the list for good;
+ * FAKE_MODE=persist-delete is the same but it can list and delete sessions and cannot reopen them;
+ * any other mode opens sessions and can delete them. It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
  * "fast" has none.
  */
+import { readFileSync, writeFileSync } from "node:fs";
 import { Readable, Writable } from "node:stream";
 
 import * as acp from "@agentclientprotocol/sdk";
 
 const signedOut = process.env.FAKE_MODE === "auth";
 
+const persistent =
+  process.env.FAKE_MODE === "persist" || process.env.FAKE_MODE === "persist-delete";
+const deletable = process.env.FAKE_MODE === "persist-delete";
+
 type State = { model: string; effort: string };
 const sessions = new Map<string, State>();
 let counter = 0;
+
+/** What the persistent mode keeps on disk for each session. */
+type Saved = { id: string; state: State; used: boolean };
+function saved(): Saved[] {
+  try {
+    return JSON.parse(readFileSync(process.env.FAKE_STORE!, "utf8")) as Saved[];
+  } catch {
+    return [];
+  }
+}
+function keep(all: Saved[]): void {
+  writeFileSync(process.env.FAKE_STORE!, JSON.stringify(all));
+}
+/** The state of a session, wherever this mode keeps it. */
+function stateOf(id: string): State | undefined {
+  return persistent ? saved().find((s) => s.id === id)?.state : sessions.get(id);
+}
+function save(id: string, state: State): void {
+  if (!persistent) return;
+  keep(saved().map((s) => (s.id === id ? { ...s, state } : s)));
+}
 
 function options(state: State): acp.SessionConfigOption[] {
   const list: acp.SessionConfigOption[] = [
@@ -103,11 +132,19 @@ connection = acp
     subagentsOffered = Boolean(params.clientCapabilities?.subagents);
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
-      agentCapabilities: { sessionCapabilities: { delete: {} } },
+      agentCapabilities: {
+        sessionCapabilities: deletable
+          ? { list: {}, delete: {} }
+          : persistent
+            ? { list: {}, resume: {}, close: {} }
+            : { delete: {} },
+      },
       authMethods: [{ id: "login", name: "Sign in" }],
     };
   })
   .onRequest(acp.methods.agent.session.prompt, async ({ params }) => {
+    if (persistent)
+      keep(saved().map((s) => (s.id === params.sessionId ? { ...s, used: true } : s)));
     if (process.env.FAKE_MODE === "subagent") await runWithSubagent(params.sessionId);
     return { stopReason: "end_turn" };
   })
@@ -116,21 +153,49 @@ connection = acp
   })
   .onRequest(acp.methods.agent.session.new, () => {
     if (signedOut) throw acp.RequestError.authRequired();
-    const sessionId = `fake-${++counter}`;
     const state = { model: "fast", effort: "low" };
-    sessions.set(sessionId, state);
+    let sessionId: string;
+    if (persistent) {
+      // Written at once, as Oh My Pi does, so an unused session is already in the agent's history.
+      const all = saved();
+      sessionId = `fake-${all.length + 1}`;
+      keep([...all, { id: sessionId, state, used: false }]);
+    } else {
+      sessionId = `fake-${++counter}`;
+      sessions.set(sessionId, state);
+    }
     console.error("session-created");
     return { sessionId, configOptions: options(state) };
   })
+  .onRequest(acp.methods.agent.session.list, () => ({
+    sessions: saved().map((s) => ({
+      sessionId: s.id,
+      cwd: process.cwd(),
+      title: s.used ? `Chat ${s.id}` : null,
+      updatedAt: new Date().toISOString(),
+    })),
+  }))
+  .onRequest(acp.methods.agent.session.resume, ({ params }) => {
+    const state = stateOf(params.sessionId);
+    if (!state) throw acp.RequestError.invalidParams(undefined, "unknown session");
+    console.error(`session-resumed ${params.sessionId}`);
+    return { configOptions: options(state) };
+  })
+  .onRequest(acp.methods.agent.session.close, ({ params }) => {
+    console.error(`session-closed ${params.sessionId}`);
+    return {};
+  })
   .onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {
-    const state = sessions.get(params.sessionId);
+    const state = stateOf(params.sessionId);
     if (!state) throw acp.RequestError.invalidParams(undefined, "unknown session");
     if (params.configId === "model") state.model = String(params.value);
     if (params.configId === "effort") state.effort = String(params.value);
+    save(params.sessionId, state);
     console.error(`set ${params.configId}=${String(params.value)}`);
     return { configOptions: options(state) };
   })
-  .onRequest(acp.methods.agent.session.delete, () => {
+  .onRequest(acp.methods.agent.session.delete, ({ params }) => {
+    if (deletable) keep(saved().filter((s) => s.id !== params.sessionId));
     console.error("session-deleted");
     return {};
   })

@@ -30,10 +30,16 @@ describe("agent status after starting", () => {
     const created = () => lines.filter((l) => l.includes("session-created")).length;
     expect(created()).toBe(1);
 
-    await manager.newSession("signed-in");
+    const first = await manager.newSession("signed-in");
     expect(created()).toBe(1); // no second session was opened
 
-    await manager.newSession("signed-in");
+    // Asking again while that chat is still empty gives the same chat: there is no use for a second empty one.
+    expect(await manager.newSession("signed-in")).toBe(first);
+    expect(created()).toBe(1);
+
+    // Once it has been used, a new chat is a new session.
+    await manager.prompt(first, "m1", "hello", []);
+    expect(await manager.newSession("signed-in")).not.toBe(first);
     expect(created()).toBe(2);
     manager.dispose();
   });
@@ -59,9 +65,9 @@ describe("agent status after starting", () => {
     await manager.start("signed-in"); // leaves the sign-in check session waiting for a first chat
     const deleted = () => lines.filter((l) => l.includes("session-deleted")).length;
 
-    await manager.newSession("signed-in"); // takes over that session, still untouched
-    const used = await manager.newSession("signed-in");
+    const used = await manager.newSession("signed-in"); // takes over that session
     await manager.prompt(used, "m1", "hello", []);
+    await manager.newSession("signed-in"); // a fresh one, still untouched
 
     await manager.shutdown();
     expect(deleted()).toBe(1); // only the untouched one
