@@ -618,7 +618,7 @@ export function createMockHost(
     if (!session) return;
     const event: SessionEvent = { ...body, at: Date.now() };
     session.events.push(event);
-    emit({ type: "session/event", sessionId, event });
+    emit({ type: "session/events", sessionId, events: [event] });
   };
 
   const create = (agentId: string, script: SessionEventBody[]): string => {

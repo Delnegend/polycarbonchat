@@ -412,7 +412,7 @@ export class AgentManager implements vscode.Disposable {
       body.type === "update" && sessionId !== chatId ? { ...body, subagentId: sessionId } : body;
     const event = { ...tagged, at: Date.now() } as SessionEvent;
     appendEvent(record.events, event);
-    this.emitter.fire({ type: "session/event", sessionId: chatId, event });
+    this.emitter.fire({ type: "session/events", sessionId: chatId, events: [event] });
   }
 
   snapshot(sessionId: string): { meta: SessionMeta; events: SessionEvent[] } | null {

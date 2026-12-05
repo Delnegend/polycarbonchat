@@ -5,12 +5,15 @@ import * as vscode from "vscode";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
 import { AgentManager, errorMessage } from "./agent-manager";
+import { MessageBatcher } from "./message-batcher";
 import { openFile, DiffContent, FileIndex, getContext } from "./workspace";
 
 type Client = {
   webview: vscode.Webview;
   surface: "sidebar" | "editor";
   ready: boolean;
+  /** Everything sent to this webview goes through here, so streamed events travel in batches and in order. */
+  out: MessageBatcher;
 };
 
 /** Owns the chat webviews (sidebar and editor tab) and routes their messages to the agent manager. */
@@ -30,12 +33,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
     private readonly diffs: DiffContent,
   ) {
     const forward = manager.onMessage((message) => {
-      for (const client of this.clients) if (client.ready) void client.webview.postMessage(message);
+      for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     const settings = vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration("cairn.detail")) return;
       const message: HostToWebview = { type: "detail", detail: this.detail() };
-      for (const client of this.clients) if (client.ready) void client.webview.postMessage(message);
+      for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     this.subscription = vscode.Disposable.from(forward, settings);
   }
@@ -89,22 +92,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       this.queued.push(attachment);
       return;
     }
-    for (const client of ready) {
-      void client.webview.postMessage({
-        type: "composer/attach",
-        attachment,
-      } satisfies HostToWebview);
-    }
+    for (const client of ready) this.post(client, { type: "composer/attach", attachment });
   }
 
   focusSession(sessionId: string): void {
     for (const client of this.clients) {
-      if (client.ready) {
-        void client.webview.postMessage({
-          type: "session/focus",
-          sessionId,
-        } satisfies HostToWebview);
-      }
+      if (client.ready) this.post(client, { type: "session/focus", sessionId });
     }
   }
 
@@ -119,25 +112,27 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   private attach(webview: vscode.Webview, surface: Client["surface"]): vscode.Disposable {
     webview.options = this.webviewOptions();
     webview.html = this.html(webview, surface);
-    const client: Client = { webview, surface, ready: false };
+    const client: Client = {
+      webview,
+      surface,
+      ready: false,
+      out: new MessageBatcher((message) => void webview.postMessage(message)),
+    };
     this.clients.add(client);
     const listener = webview.onDidReceiveMessage((message: WebviewToHost) => {
       void this.handle(client, message).catch((error) => {
-        void webview.postMessage({
-          type: "toast",
-          level: "error",
-          message: errorMessage(error),
-        } satisfies HostToWebview);
+        this.post(client, { type: "toast", level: "error", message: errorMessage(error) });
       });
     });
     return new vscode.Disposable(() => {
       listener.dispose();
+      client.out.dispose();
       this.clients.delete(client);
     });
   }
 
   private post(client: Client, message: HostToWebview): void {
-    void client.webview.postMessage(message);
+    client.out.push(message);
   }
 
   private async handle(client: Client, message: WebviewToHost): Promise<void> {

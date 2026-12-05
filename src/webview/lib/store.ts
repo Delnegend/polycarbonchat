@@ -5,6 +5,7 @@ import type {
   HostToWebview,
   ModelEfforts,
   Prefs,
+  SessionEvent,
   SessionMeta,
 } from "@shared/protocol";
 import { prefKey } from "@shared/protocol";
@@ -89,8 +90,8 @@ function persistActive(active: Active | null): void {
   bridge.save("active", active);
 }
 
-type EventMessage = Extract<HostToWebview, { type: "session/event" }>;
-let eventQueue: EventMessage[] = [];
+type QueuedEvent = { sessionId: string; event: SessionEvent };
+let eventQueue: QueuedEvent[] = [];
 let flushScheduled = false;
 
 /** Applies queued session events in one store update, so fast streams render once per frame. */
@@ -112,8 +113,8 @@ function flushEvents(): void {
 }
 
 export function handleHostMessage(message: HostToWebview): void {
-  if (message.type === "session/event") {
-    eventQueue.push(message);
+  if (message.type === "session/events") {
+    for (const event of message.events) eventQueue.push({ sessionId: message.sessionId, event });
     if (!flushScheduled) {
       flushScheduled = true;
       requestAnimationFrame(flushEvents);

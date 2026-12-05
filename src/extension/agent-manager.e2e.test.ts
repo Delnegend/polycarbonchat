@@ -48,7 +48,7 @@ describe.runIf(process.env.CAIRN_E2E === "1")("AgentManager against a real agent
     await manager.prompt(sessionId, "m1", "Reply with exactly the single word: pong", []);
     await waitFor(
       messages,
-      (m) => m.type === "session/event" && m.event.type === "turn_end",
+      (m) => m.type === "session/events" && m.events.some((e) => e.type === "turn_end"),
       120_000,
     );
 

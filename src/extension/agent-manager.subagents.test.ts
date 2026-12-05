@@ -45,7 +45,7 @@ describe("subagents", () => {
     expect(done.items.some((i) => i.kind === "assistant")).toBe(false);
     expect(lines).toContain("[fake] permission=selected");
     // No session of its own is shown for the subagent.
-    expect(messages.filter((m) => m.type === "session/event" && m.sessionId !== id)).toHaveLength(
+    expect(messages.filter((m) => m.type === "session/events" && m.sessionId !== id)).toHaveLength(
       0,
     );
     manager.dispose();

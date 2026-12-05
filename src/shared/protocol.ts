@@ -142,7 +142,8 @@ export type HostToWebview =
   | { type: "sessions"; agentId: string; sessions: SessionMeta[] }
   | { type: "session/meta"; meta: SessionMeta }
   | { type: "session/snapshot"; meta: SessionMeta; events: SessionEvent[] }
-  | { type: "session/event"; sessionId: string; event: SessionEvent }
+  /** Several events of one chat in a single message, so a fast stream crosses to the webview in few trips. */
+  | { type: "session/events"; sessionId: string; events: SessionEvent[] }
   | { type: "session/removed"; sessionId: string }
   | { type: "session/focus"; sessionId: string }
   | { type: "files/results"; reqId: number; files: FileHit[] }
