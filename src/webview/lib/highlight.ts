@@ -93,6 +93,21 @@ function getHighlighter(): Promise<HighlighterCore> {
   return highlighter;
 }
 
+/**
+ * The most often a block is highlighted while it is still being written. Highlighting reads the whole block, so
+ * doing it for every new word made a long block slower with every line, and froze the page.
+ */
+export const HIGHLIGHT_EVERY_MS = 200;
+
+/**
+ * How long to wait before highlighting a block, given how long ago the last highlight started. The first one is
+ * at once. After that the next is due a fixed time after the last, however often the text changes in between, so
+ * a fast stream is highlighted regularly and never put off.
+ */
+export function highlightWait(hasHighlighted: boolean, sinceLastRunMs: number): number {
+  return hasHighlighted ? Math.max(0, HIGHLIGHT_EVERY_MS - sinceLastRunMs) : 0;
+}
+
 const cache = new Map<string, string>();
 
 /** Returns highlighted HTML, or null when the language is unknown (callers fall back to plain text). */
