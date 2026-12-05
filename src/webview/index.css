@@ -302,6 +302,18 @@
   border-top: 1px solid var(--hairline);
 }
 
+/*
+ * VS Code gives every <code> in a webview its own colour ("preformatted text"), and its rule is not in a layer, so it
+ * beats ours. In the high contrast light theme that colour is almost white. Saying the colour here keeps code as
+ * readable as the text around it in every theme.
+ */
+.markdown code {
+  color: inherit;
+}
+.markdown code[role="link"] {
+  color: var(--link);
+}
+
 .markdown :not(pre) > code {
   padding: 0.12em 0.4em;
   border-radius: 5px;
@@ -347,8 +359,11 @@
 }
 .code-block code {
   font-family: inherit;
+  font-size: inherit;
+  color: inherit;
   background: none;
   padding: 0;
+  border-radius: 0;
 }
 .shiki,
 .shiki span {
