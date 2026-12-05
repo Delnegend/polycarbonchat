@@ -1,0 +1,7 @@
+node_modules
+dist
+*.vsix
+.vite
+.DS_Store
+# borrowed from LICENSE-MIT while packaging (see .justfile)
+LICENSE
