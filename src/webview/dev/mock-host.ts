@@ -2,7 +2,8 @@
  * A fake extension host for developing the chat UI in a plain browser (`vp dev`).
  * It answers the same messages the real host does and plays back scripted conversations.
  * Add `?scenario=rich`, `permission`, `running` or `subagents` to the URL to open a ready-made chat.
- * In any chat, a prompt that says "subagents" plays a live run with two helpers.
+ * In any chat, any prompt plays one live run that shows everything: plan, helpers, permission questions. Only
+ * a prompt containing "burst" does something else (one big chunk of text, to try the streaming pace).
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detail";
@@ -607,18 +608,32 @@ export function createMockHost(
   };
 
   /**
-   * A live run with two subagents, started by a prompt that mentions "subagent", "helper" or "parallel".
-   * One helper reads code and finishes; the other asks before running a command, so the permission
-   * prompt, the stop button on a single subagent and the wrap-up can all be tried.
+   * The mock agent's answer to any prompt, so there is no trigger word to remember. It plays the lot: a plan,
+   * thinking, a read, two helpers (one reads code and finishes; the other asks before running a command and can be
+   * stopped on its own), then the agent's own edit, which asks for permission too, and a streamed final answer.
    */
   type Run = {
     timers: Map<string, Set<ReturnType<typeof setTimeout>>>;
     working: Set<string>;
-    asking: { requestId: string; child: string } | null;
+    /** The question waiting for the user, and who asked: a helper, or (null) the chat's own agent. */
+    asking: { requestId: string; child: string | null } | null;
+    /** Streams words from the chat's own agent, then carries on. */
+    say: (text: string, then: () => void) => void;
+    /** What the chat's own agent does once every helper has finished or been stopped. */
+    afterHelpers: () => void;
+    /** Moves the plan along: this many steps done, the next one in progress. */
+    setPlan: (done: number) => void;
     /** A helper was stopped before it finished, so the wrap-up cannot claim its work was done. */
     stopped: boolean;
     /** Ids are new for every run, as a real agent's are, so one run never overwrites another's rows. */
-    ids: { explore: string; tests: string; task1: string; task2: string; bash: string };
+    ids: {
+      explore: string;
+      tests: string;
+      task1: string;
+      task2: string;
+      bash: string;
+      edit: string;
+    };
   };
   let runCounter = 0;
   const runs = new Map<string, Run>();
@@ -631,8 +646,18 @@ export function createMockHost(
       task1: `task-${n}-1`,
       task2: `task-${n}-2`,
       bash: `bash-${n}`,
+      edit: `edit-${n}`,
     };
-    const run: Run = { timers: new Map(), working: new Set(), asking: null, stopped: false, ids };
+    const run: Run = {
+      timers: new Map(),
+      working: new Set(),
+      asking: null,
+      stopped: false,
+      ids,
+      say: () => {},
+      afterHelpers: () => {},
+      setPlan: () => {},
+    };
     runs.set(sessionId, run);
     const MAIN = "main";
     const EXPLORE = ids.explore;
@@ -682,17 +707,62 @@ export function createMockHost(
         upd({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }, subagentId),
       );
 
-    const wrapUp = () => {
+    const planSteps = ["Read the API layer", "Run the tests", "Fix `greet`", "Verify the change"];
+    run.setPlan = (done) =>
+      upd({
+        sessionUpdate: "plan",
+        entries: planSteps.map((content, i) => ({
+          content,
+          priority: "medium" as const,
+          status:
+            i < done
+              ? ("completed" as const)
+              : i === done
+                ? ("in_progress" as const)
+                : ("pending" as const),
+        })),
+      });
+    run.say = (text, then) => {
+      const end = words(MAIN, 100, text);
+      at(MAIN, end + 150, then);
+    };
+    run.afterHelpers = () => {
+      run.setPlan(2);
       const end = words(
         MAIN,
         300,
         run.stopped
-          ? "The explorer is done: errors are caught in `request()` and rethrown as `ApiError`. The tests were not run, because that helper was stopped."
-          : "Both helpers are done. Errors are caught in `request()` and rethrown as `ApiError`, and the tests pass.",
+          ? "The explorer is done: errors are caught in `request()` and rethrown as `ApiError`. The tests were not run, because that helper was stopped. Next I'll fix `greet`."
+          : "Both helpers are done. Errors are caught in `request()` and rethrown as `ApiError`, and the tests pass. Next I'll fix `greet`.",
       );
-      at(MAIN, end + 100, () => {
-        runs.delete(sessionId);
-        push(sessionId, { type: "turn_end", stopReason: "end_turn" });
+      at(MAIN, end + 300, () => {
+        upd({
+          sessionUpdate: "tool_call",
+          toolCallId: ids.edit,
+          title: "edit",
+          kind: "edit",
+          status: "pending",
+          locations: [{ path: `${CWD}/src/greet.ts` }],
+          content: [
+            { type: "diff", path: `${CWD}/src/greet.ts`, oldText: OLD_CODE, newText: NEW_CODE },
+          ],
+        });
+        const requestId = `perm-${Date.now()}`;
+        run.asking = { requestId, child: null };
+        push(sessionId, {
+          type: "permission_request",
+          requestId,
+          toolCall: {
+            toolCallId: ids.edit,
+            title: "edit",
+            kind: "edit",
+            locations: [{ path: `${CWD}/src/greet.ts` }],
+          },
+          options: [
+            { optionId: "once", name: "Allow once", kind: "allow_once" },
+            { optionId: "reject", name: "Reject", kind: "reject_once" },
+          ],
+        });
       });
     };
     const finishChild = (child: string, taskId: string, stopReason: string, failed = false) => {
@@ -707,7 +777,7 @@ export function createMockHost(
         toolCallId: taskId,
         status: failed ? "failed" : "completed",
       });
-      if (run.working.size === 0) wrapUp();
+      if (run.working.size === 0) run.afterHelpers();
     };
     const announce = (
       child: string,
@@ -857,8 +927,37 @@ export function createMockHost(
     push(sessionId, { type: "permission_resolved", requestId });
     const upd = (update: SessionUpdate, subagentId?: string) =>
       push(sessionId, { type: "update", update, subagentId });
+    const allowed = !!optionId && optionId !== "reject";
+
+    // The chat's own agent asked to edit a file.
+    if (child === null) {
+      const finishTurn = () => {
+        run.setPlan(4);
+        runs.delete(sessionId);
+        push(sessionId, { type: "turn_end", stopReason: "end_turn" });
+      };
+      if (!allowed) {
+        upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.edit, status: "failed" });
+        run.say("Okay, I left the file alone.", finishTurn);
+        return true;
+      }
+      upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.edit, status: "in_progress" });
+      setTimeout(() => {
+        if (!sessions.has(sessionId)) return;
+        upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.edit, status: "completed" });
+        run.setPlan(3);
+        run.say(
+          "Done. `src/greet.ts` now takes and returns a string, and the tests still pass.",
+          finishTurn,
+        );
+      }, 900);
+      return true;
+    }
+
+    // A helper asked to run a command.
     const finish = (stopReason: string, failed: boolean) => {
       run.working.delete(child);
+      run.stopped = run.stopped || failed;
       upd({
         sessionUpdate: "subagent_update",
         sessionId: child,
@@ -869,27 +968,10 @@ export function createMockHost(
         toolCallId: run.ids.task2,
         status: failed ? "failed" : "completed",
       });
-      if (run.working.size > 0) return;
-      setTimeout(() => {
-        if (!sessions.has(sessionId)) return;
-        push(sessionId, {
-          type: "update",
-          update: {
-            sessionUpdate: "agent_message_chunk",
-            messageId: `wrap-${Date.now()}`,
-            content: {
-              type: "text",
-              text: failed
-                ? "The explorer is done: errors are rethrown as `ApiError`. The tests were not run."
-                : "Both helpers are done. Errors are rethrown as `ApiError`, and the tests pass.",
-            },
-          },
-        });
-        runs.delete(sessionId);
-        push(sessionId, { type: "turn_end", stopReason: "end_turn" });
-      }, 400);
+      if (run.working.size === 0)
+        setTimeout(() => sessions.has(sessionId) && run.afterHelpers(), 400);
     };
-    if (!optionId || optionId === "reject") {
+    if (!allowed) {
       upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.bash, status: "failed" }, child);
       finish("end_turn", true);
       return true;
@@ -955,32 +1037,12 @@ export function createMockHost(
       type: "update",
       update: { sessionUpdate: "tool_call_update", toolCallId: taskId, status: "failed" },
     });
-    if (run.working.size === 0) {
-      setTimeout(() => {
-        if (!sessions.has(sessionId)) return;
-        push(sessionId, {
-          type: "update",
-          update: {
-            sessionUpdate: "agent_message_chunk",
-            messageId: `wrap-${Date.now()}`,
-            content: {
-              type: "text",
-              text: "A helper was stopped, so I'm wrapping up with what I have.",
-            },
-          },
-        });
-        runs.delete(sessionId);
-        push(sessionId, { type: "turn_end", stopReason: "end_turn" });
-      }, 300);
-    }
+    if (run.working.size === 0)
+      setTimeout(() => sessions.has(sessionId) && run.afterHelpers(), 300);
     return true;
   };
 
   const reply = (sessionId: string, text: string) => {
-    if (/subagent|helper|parallel/i.test(text)) {
-      playSubagents(sessionId);
-      return;
-    }
     // A prompt containing "burst" gets the whole answer in one lump, to see how a sudden big chunk is paced.
     if (/burst/i.test(text)) {
       const paragraph =
@@ -996,46 +1058,7 @@ export function createMockHost(
       push(sessionId, { type: "turn_end", stopReason: "end_turn" });
       return;
     }
-    const words =
-      `Sure. I looked at **${text.slice(0, 40)}** and here is what I would do:\n\n1. Check the current behaviour\n2. Make the change\n3. Run the tests\n\nWant me to go ahead?`.split(
-        /(?=\s)/,
-      );
-    push(sessionId, {
-      type: "update",
-      update: {
-        sessionUpdate: "agent_thought_chunk",
-        content: { type: "text", text: "Thinking about the request." },
-      },
-    });
-    let i = 0;
-    const timer = setInterval(() => {
-      if (!sessions.has(sessionId)) return clearInterval(timer);
-      if (i === 0) {
-        push(sessionId, {
-          type: "update",
-          update: {
-            sessionUpdate: "tool_call",
-            toolCallId: `c${counter}-${Date.now()}`,
-            title: "read",
-            kind: "read",
-            status: "completed",
-            locations: [{ path: `${CWD}/README.md` }],
-          },
-        });
-      }
-      push(sessionId, {
-        type: "update",
-        update: {
-          sessionUpdate: "agent_message_chunk",
-          messageId: `r-${sessionId}-${text.length}`,
-          content: { type: "text", text: words[i] ?? "" },
-        },
-      });
-      if (++i >= words.length) {
-        clearInterval(timer);
-        push(sessionId, { type: "turn_end", stopReason: "end_turn" });
-      }
-    }, 35);
+    playSubagents(sessionId);
   };
 
   const init = () => {
