@@ -218,7 +218,8 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         return;
       case "files/search": {
         const files = await this.files.search(message.query);
-        this.post(client, { type: "files/results", reqId: message.reqId, files });
+        // Null means a newer search replaced this one, and the chat only reads the newest answer anyway.
+        if (files) this.post(client, { type: "files/results", reqId: message.reqId, files });
         return;
       }
       case "detail/set":

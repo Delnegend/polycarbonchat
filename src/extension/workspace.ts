@@ -4,10 +4,43 @@ import * as path from "node:path";
 import type * as acp from "@agentclientprotocol/sdk";
 import * as vscode from "vscode";
 
-import { fuzzyScore } from "../shared/fuzzy";
+import { rankFiles } from "../shared/fuzzy";
 import type { EditorContext, FileHit } from "../shared/protocol";
 
-const EXCLUDE = "**/{node_modules,.git,dist,out,build,target,.next,.venv,__pycache__,coverage}/**";
+/** Folders that are never worth searching, whatever the user's settings say. */
+const ALWAYS_EXCLUDED = [
+  "node_modules",
+  ".git",
+  "dist",
+  "out",
+  "build",
+  "target",
+  ".next",
+  ".venv",
+  "__pycache__",
+  "coverage",
+].map((folder) => `**/${folder}/**`);
+
+/** How many files the `@` search can hold. Ranking 50,000 of them takes a few milliseconds. */
+const MAX_FILES = 50_000;
+
+/** How old the list of files may get before a fresh one is gathered in the background. */
+const REFRESH_AFTER_MS = 15_000;
+
+/**
+ * One glob that skips the usual build folders and whatever the user has hidden in `files.exclude` and
+ * `search.exclude`. Only plain on/off entries count; a pattern with braces or commas of its own cannot be placed
+ * inside the list.
+ */
+export function excludeGlob(...settings: (Record<string, unknown> | undefined)[]): string {
+  const patterns = new Set(ALWAYS_EXCLUDED);
+  for (const setting of settings) {
+    for (const [pattern, on] of Object.entries(setting ?? {})) {
+      if (on === true && !/[{},]/.test(pattern)) patterns.add(pattern);
+    }
+  }
+  return `{${[...patterns].join(",")}}`;
+}
 
 export function getContext(): EditorContext {
   const folders = vscode.workspace.workspaceFolders ?? [];
@@ -92,16 +125,40 @@ function openTabPaths(): string[] {
 
 export class FileIndex {
   private cache: { at: number; files: string[] } | null = null;
+  private scan: Promise<string[]> | null = null;
+  private latest = 0;
 
-  private async files(): Promise<string[]> {
-    if (this.cache && Date.now() - this.cache.at < 15_000) return this.cache.files;
-    const uris = await vscode.workspace.findFiles("**/*", EXCLUDE, 10_000);
-    const files = uris.map((u) => u.fsPath);
-    this.cache = { at: Date.now(), files };
-    return files;
+  /** Gathers the files. Only one scan runs at a time, however many searches are waiting for it. */
+  private refresh(): Promise<string[]> {
+    this.scan ??= (async () => {
+      const config = vscode.workspace.getConfiguration();
+      const uris = await vscode.workspace.findFiles(
+        "**/*",
+        excludeGlob(config.get("files.exclude"), config.get("search.exclude")),
+        MAX_FILES,
+      );
+      const files = uris.map((u) => u.fsPath);
+      this.cache = { at: Date.now(), files };
+      return files;
+    })().finally(() => {
+      this.scan = null;
+    });
+    return this.scan;
   }
 
-  async search(query: string, limit = 30): Promise<FileHit[]> {
+  /**
+   * The files to search. Once there is a list it is used at once, even a stale one, while a fresh one is gathered
+   * in the background, so a search never waits for a scan of the whole workspace except the very first.
+   */
+  private files(): Promise<string[]> | string[] {
+    if (!this.cache) return this.refresh();
+    if (Date.now() - this.cache.at > REFRESH_AFTER_MS) void this.refresh().catch(() => undefined);
+    return this.cache.files;
+  }
+
+  /** The best matches, or null if a newer search has started meanwhile (its answer is the one wanted). */
+  async search(query: string, limit = 30): Promise<FileHit[] | null> {
+    const mine = ++this.latest;
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const trimmed = query.trim();
     if (!trimmed)
@@ -109,15 +166,13 @@ export class FileIndex {
         .slice(0, limit)
         .map((f) => toHit(f, root));
     const files = await this.files();
-    return files
-      .map((file) => ({
-        file,
-        score: fuzzyScore(trimmed, root ? path.relative(root, file) : file),
-      }))
-      .filter((entry) => entry.score >= 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit)
-      .map((entry) => toHit(entry.file, root));
+    if (mine !== this.latest) return null;
+    return rankFiles(
+      files,
+      trimmed,
+      (file) => (root ? path.relative(root, file) : file),
+      limit,
+    ).map((file) => toHit(file, root));
   }
 }
 
