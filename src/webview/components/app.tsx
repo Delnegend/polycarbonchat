@@ -2,8 +2,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useTheme } from "@/hooks/use-theme";
 import { actions, useStore } from "@/lib/store";
-import { currentActivity } from "@/lib/tools";
-import { hidesActivity, detailOf } from "@shared/detail";
+import { hiddenActivity } from "@/lib/tools";
+import { detailOf } from "@shared/detail";
 
 import { Composer } from "./chat/composer";
 import { PermissionDock, PlanDock } from "./chat/docks";
@@ -30,10 +30,14 @@ function SessionView({ sessionId }: { sessionId: string }) {
   }
 
   const showingChat = !(session.items.length === 0 && !session.running && !opening);
-  // When the steps themselves are hidden or folded away, the status line says what the agent is doing.
-  const activity = hidesActivity(detailOf(detail))
-    ? currentActivity(session.items, cwd, session.subagents)
-    : null;
+  // The status line names what the agent is doing only when the chat itself does not (the step is hidden).
+  const activity = hiddenActivity(
+    session.items,
+    detailOf(detail),
+    session.running,
+    cwd,
+    session.subagents,
+  );
 
   return (
     <>

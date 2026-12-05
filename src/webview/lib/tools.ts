@@ -1,7 +1,9 @@
 import type * as acp from "@agentclientprotocol/sdk";
+import type { Detail } from "@shared/detail";
 import { subagentIdsOf, type SubagentState, type TimelineItem } from "@shared/session";
 
 import { basename, relativePath } from "./format";
+import { projectTimeline } from "./timeline";
 
 export type ToolItem = Extract<TimelineItem, { kind: "tool" }>;
 
@@ -189,22 +191,22 @@ function subagentActivity(
 }
 
 /** What the agent is doing right now ("Running git log", "Thinking"), or null if nothing is in progress. */
-export function currentActivity(
+function findActivity(
   items: readonly TimelineItem[],
   cwd: string | undefined,
-  subagents: Record<string, SubagentState> = {},
-): string | null {
+  subagents: Record<string, SubagentState>,
+): { label: string; item: TimelineItem } | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!;
     if (item.kind === "user") return null;
-    if (item.kind === "thought" && item.endedAt === undefined) return "Thinking";
+    if (item.kind === "thought" && item.endedAt === undefined) return { label: "Thinking", item };
     if (item.kind === "subagent") {
       const sub = subagents[item.sessionId];
-      if (sub?.work === "running") return subagentActivity(sub, cwd, subagents);
+      if (sub?.work === "running") return { label: subagentActivity(sub, cwd, subagents), item };
     }
     if (item.kind === "tool" && (item.status === "pending" || item.status === "in_progress")) {
       const sub = subagents[subagentIdsOf(item)[0] ?? ""];
-      if (sub) return subagentActivity(sub, cwd, subagents);
+      if (sub) return { label: subagentActivity(sub, cwd, subagents), item };
       const view = toolView(item, cwd);
       const verb =
         view.verb === "Run"
@@ -216,8 +218,36 @@ export function currentActivity(
               : view.verb === "Search"
                 ? "Searching"
                 : view.verb;
-      return `${verb}${view.subject ? ` ${view.subject}` : ""}`;
+      return { label: `${verb}${view.subject ? ` ${view.subject}` : ""}`, item };
     }
   }
   return null;
+}
+
+export function currentActivity(
+  items: readonly TimelineItem[],
+  cwd: string | undefined,
+  subagents: Record<string, SubagentState> = {},
+): string | null {
+  return findActivity(items, cwd, subagents)?.label ?? null;
+}
+
+/**
+ * What the agent is doing, but only when the chat does not already say so. A step that shows on its own line or
+ * in a group has its own spinner and label, so repeating it in the status line would be the same words twice.
+ * When the step is hidden (the quieter detail levels), the status line is the only place that tells you.
+ */
+export function hiddenActivity(
+  items: readonly TimelineItem[],
+  detail: Detail,
+  running: boolean,
+  cwd: string | undefined,
+  subagents: Record<string, SubagentState> = {},
+): string | null {
+  const found = findActivity(items, cwd, subagents);
+  if (!found) return null;
+  const shown = projectTimeline(items, detail, running).some((block) =>
+    block.type === "group" ? block.items.includes(found.item) : block.item === found.item,
+  );
+  return shown ? null : found.label;
 }
