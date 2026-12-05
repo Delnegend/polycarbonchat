@@ -8,9 +8,23 @@ const DEFAULT_LIMIT = 1_000_000;
 
 type Exit = { exitCode?: number | null; signal?: string | null };
 
+/** The last `limit` bytes of `text`, never cutting a character in half. */
+export function lastBytes(text: string, limit: number): string {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.length <= limit) return text;
+  let start = bytes.length - limit;
+  // Bytes of the form 10xxxxxx continue a character that began before the cut.
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+  return bytes.subarray(start).toString("utf8");
+}
+
 class ManagedTerminal {
-  output = "";
-  truncated = false;
+  /** Everything printed, up to twice the limit: it is cut back to the limit only now and then, not on every chunk. */
+  private output = "";
+  private bytes = 0;
+  /** Printed since the last update sent to the chat. */
+  private pending = "";
+  private truncated = false;
   exit: Exit | null = null;
   private readonly proc: ChildProcess;
   private readonly waiters: ((exit: Exit) => void)[] = [];
@@ -23,7 +37,7 @@ class ManagedTerminal {
     params: acp.CreateTerminalRequest,
     fallbackCwd: string,
     private readonly limit: number,
-    private readonly onChange: (snapshot: TerminalSnapshot) => void,
+    private readonly onChange: (snapshot: TerminalSnapshot, append: boolean) => void,
   ) {
     const env = { ...process.env };
     for (const { name, value } of params.env ?? []) env[name] = value;
@@ -45,22 +59,35 @@ class ManagedTerminal {
     this.proc.once("close", (code, signal) => this.finish({ exitCode: code, signal }));
   }
 
-  snapshot(): TerminalSnapshot {
+  /** What the chat is first told: the command, with nothing printed yet. */
+  initial(): TerminalSnapshot {
     return {
       terminalId: this.id,
       command: this.command,
-      output: this.output,
-      truncated: this.truncated,
+      output: "",
+      truncated: false,
       exitStatus: this.exit,
+    };
+  }
+
+  /** What the agent asked for: the output, within the limit it set. */
+  read(): { output: string; truncated: boolean; exit: Exit | null } {
+    const over = this.bytes > this.limit;
+    return {
+      output: over ? lastBytes(this.output, this.limit) : this.output,
+      truncated: this.truncated || over,
+      exit: this.exit,
     };
   }
 
   private append(text: string): void {
     this.output += text;
-    if (Buffer.byteLength(this.output) > this.limit) {
+    this.pending += text;
+    this.bytes += Buffer.byteLength(text);
+    if (this.bytes > this.limit * 2) {
+      this.output = lastBytes(this.output, this.limit);
+      this.bytes = Buffer.byteLength(this.output);
       this.truncated = true;
-      this.output = this.output.slice(-this.limit);
-      while (Buffer.byteLength(this.output) > this.limit) this.output = this.output.slice(1);
     }
     this.schedule();
   }
@@ -79,7 +106,19 @@ class ManagedTerminal {
   private flush(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    this.onChange(this.snapshot());
+    // Only what is new goes to the chat, which adds it to what it already shows.
+    const output = this.pending;
+    this.pending = "";
+    this.onChange(
+      {
+        terminalId: this.id,
+        command: this.command,
+        output,
+        truncated: this.truncated,
+        exitStatus: this.exit,
+      },
+      true,
+    );
   }
 
   waitForExit(): Promise<Exit> {
@@ -100,7 +139,11 @@ export class TerminalManager {
 
   constructor(
     private readonly fallbackCwd: () => string,
-    private readonly onChange: (sessionId: string, snapshot: TerminalSnapshot) => void,
+    private readonly onChange: (
+      sessionId: string,
+      snapshot: TerminalSnapshot,
+      append: boolean,
+    ) => void,
   ) {}
 
   create(params: acp.CreateTerminalRequest): acp.CreateTerminalResponse {
@@ -113,10 +156,10 @@ export class TerminalManager {
       params,
       this.fallbackCwd(),
       params.outputByteLimit ?? DEFAULT_LIMIT,
-      (snapshot) => this.onChange(params.sessionId, snapshot),
+      (snapshot, append) => this.onChange(params.sessionId, snapshot, append),
     );
     this.terminals.set(id, terminal);
-    this.onChange(params.sessionId, terminal.snapshot());
+    this.onChange(params.sessionId, terminal.initial(), false);
     return { terminalId: id };
   }
 
@@ -127,8 +170,8 @@ export class TerminalManager {
   }
 
   output(id: string): acp.TerminalOutputResponse {
-    const t = this.get(id);
-    return { output: t.output, truncated: t.truncated, exitStatus: t.exit };
+    const { output, truncated, exit } = this.get(id).read();
+    return { output, truncated, exitStatus: exit };
   }
 
   waitForExit(id: string): Promise<Exit> {

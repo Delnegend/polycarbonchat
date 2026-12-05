@@ -9,9 +9,12 @@ export function TerminalView({
   running,
   exitCode,
   signal,
+  truncated,
 }: {
   command?: string;
   output: string;
+  /** Earlier output was left out because it was too long to keep. */
+  truncated?: boolean;
   running: boolean;
   exitCode?: number | null;
   signal?: string | null;
@@ -32,6 +35,9 @@ export function TerminalView({
           <span className="text-faint select-none">$</span>
           <span className="min-w-0 break-all whitespace-pre-wrap">{command}</span>
         </div>
+      )}
+      {truncated && (
+        <div className="border-b px-3 py-1 text-xs text-faint">Earlier output is not shown.</div>
       )}
       {output ? (
         <pre

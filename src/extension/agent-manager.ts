@@ -73,7 +73,7 @@ export class AgentManager implements vscode.Disposable {
   ) {
     this.terminals = new TerminalManager(
       () => getContext().cwd,
-      (sessionId, terminal) => this.push(sessionId, { type: "terminal", terminal }),
+      (sessionId, terminal, append) => this.push(sessionId, { type: "terminal", terminal, append }),
     );
     this.syncAgents();
     this.disposables.push(

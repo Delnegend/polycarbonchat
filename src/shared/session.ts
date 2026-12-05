@@ -5,6 +5,7 @@
 import type * as acp from "@agentclientprotocol/sdk";
 
 import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
+import { mergeTerminal } from "./terminal";
 
 export type ToolStatus = acp.ToolCallStatus | "cancelled";
 
@@ -622,7 +623,14 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
     case "terminal":
       return {
         ...state,
-        terminals: { ...state.terminals, [event.terminal.terminalId]: event.terminal },
+        terminals: {
+          ...state.terminals,
+          [event.terminal.terminalId]: mergeTerminal(
+            state.terminals[event.terminal.terminalId],
+            event.terminal,
+            event.append,
+          ),
+        },
       };
   }
 }
@@ -672,8 +680,14 @@ export function appendEvent(log: SessionEvent[], event: SessionEvent): void {
     const index = log.findLastIndex(
       (e) => e.type === "terminal" && e.terminal.terminalId === event.terminal.terminalId,
     );
-    if (index >= 0) {
-      log[index] = event;
+    const held = log[index];
+    if (held?.type === "terminal") {
+      // Keep one entry per terminal holding what the chat would show, so a long command does not grow the log.
+      log[index] = {
+        ...event,
+        terminal: mergeTerminal(held.terminal, event.terminal, event.append),
+        append: event.append ? held.append : false,
+      };
       return;
     }
   }

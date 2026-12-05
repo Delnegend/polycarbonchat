@@ -87,7 +87,12 @@ export type SessionEventBody =
       options: acp.PermissionOption[];
     }
   | { type: "permission_resolved"; requestId: string }
-  | { type: "terminal"; terminal: TerminalSnapshot };
+  | {
+      type: "terminal";
+      terminal: TerminalSnapshot;
+      /** The `output` is only what was printed since the last update, to be added to what is held. */
+      append?: boolean;
+    };
 
 export type SessionEvent = SessionEventBody & { at: number };
 

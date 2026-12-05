@@ -166,6 +166,7 @@ export function ToolRow({
             <TerminalView
               command={terminal?.command ?? view.command}
               output={outputText}
+              truncated={terminal?.truncated}
               running={running && !exit}
               exitCode={exit?.exitCode}
               signal={exit?.signal}
