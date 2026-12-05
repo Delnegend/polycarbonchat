@@ -19,9 +19,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Kbd } from "@/components/ui/kbd";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNarrow } from "@/hooks/use-narrow";
 import {
@@ -120,14 +119,24 @@ function PickerRow({
         </span>
       )}
       {sub && (
-        <ChevronRightIcon
+        <button
+          type="button"
+          data-flyout-toggle
+          aria-label={`${sub.title} for ${entry.option.name}`}
+          aria-haspopup="menu"
+          aria-expanded={flyout?.key === entry.key}
+          onClick={(e) => {
+            // Opening the levels is its own action: it must not pick the model and close the list.
+            e.stopPropagation();
+            onFlyout(flyout?.key === entry.key ? null : { key: entry.key, keyboard: false });
+          }}
           className={cn(
-            "mt-0.5 size-3.5 shrink-0 text-faint",
-            flyout?.key === entry.key
-              ? "opacity-100"
-              : "opacity-0 group-hover/row:opacity-100 group-data-[selected=true]/row:opacity-100",
+            "-my-0.5 flex size-5 shrink-0 items-center justify-center rounded text-faint hover:bg-accent hover:text-foreground",
+            flyout?.key === entry.key && "bg-accent text-foreground",
           )}
-        />
+        >
+          <ChevronRightIcon className="size-3.5" />
+        </button>
       )}
       <CheckIcon
         className={cn("mt-0.5 size-3.5 shrink-0", selected ? "opacity-100" : "opacity-0")}
@@ -139,17 +148,15 @@ function PickerRow({
   const focusables = (from: HTMLElement) => [...from.querySelectorAll<HTMLElement>("button")];
 
   return (
-    <HoverCard
-      openDelay={120}
-      closeDelay={160}
+    <Popover
+      modal={false}
       open={flyout?.key === entry.key}
       onOpenChange={(open) => {
-        if (open) onFlyout({ key: entry.key, keyboard: false });
-        else if (flyout?.key === entry.key) onFlyout(null);
+        if (!open && flyout?.key === entry.key) onFlyout(null);
       }}
     >
-      <HoverCardTrigger asChild>{row}</HoverCardTrigger>
-      <HoverCardContent
+      <PopoverAnchor asChild>{row}</PopoverAnchor>
+      <PopoverContent
         side={narrow ? "bottom" : "right"}
         align={narrow ? "end" : "start"}
         sideOffset={narrow ? 2 : 6}
@@ -157,6 +164,13 @@ function PickerRow({
         className="w-52 rounded-xl p-1 shadow-floating"
         role="menu"
         aria-label={sub.title}
+        // Only the keyboard moves focus into the levels (the first one takes it); a click leaves it where it was.
+        onOpenAutoFocus={(e) => !flyout?.keyboard && e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        // The chevron toggles the levels itself, so pressing it must not also count as a click outside.
+        onInteractOutside={(e) => {
+          if ((e.target as HTMLElement).closest("[data-flyout-toggle]")) e.preventDefault();
+        }}
         onKeyDown={(e) => {
           const buttons = focusables(e.currentTarget);
           const at = buttons.indexOf(document.activeElement as HTMLElement);
@@ -198,8 +212,8 @@ function PickerRow({
             />
           </button>
         ))}
-      </HoverCardContent>
-    </HoverCard>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -257,7 +271,7 @@ export function OptionPicker({
   flexible?: boolean;
   /** Part of a joined control: the group supplies the background and the outer corners. */
   segment?: "first" | "last" | "only";
-  /** Shown beside a row on hover (or with the right arrow key). Return null for rows without one. */
+  /** Opened beside a row by its arrow button or the right arrow key. Return null for rows without one. */
   submenu?: (option: PickerOption) => Submenu | null;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
