@@ -7,8 +7,21 @@ import { defineConfig } from "vite-plus";
 
 const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
 
+/** KaTeX lists every font three times (woff2, woff, ttf) and the bundler would ship all of them. VS Code's webview only needs woff2. */
+const katexWoff2Only = {
+  name: "katex-woff2-only",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (!/katex[\\/].*\.css$/.test(id)) return null;
+    return code.replace(
+      /,url\([^)]*\.woff\) format\("woff"\),url\([^)]*\.ttf\) format\("truetype"\)/g,
+      "",
+    );
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), katexWoff2Only],
   resolve: {
     alias: {
       "@shared": src("shared"),

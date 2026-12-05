@@ -1,12 +1,18 @@
 import type { ComponentProps, ReactNode } from "react";
 import { isValidElement } from "react";
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 
+import { rehypeLiteralUnknownHtml, schema, urlTransform } from "@/lib/markdown-html";
 import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 import { CodeBlock } from "./code-block";
+import { Math } from "./math";
+import { MermaidDiagram } from "./mermaid-diagram";
 
 const FILE_EXTENSIONS =
   /\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|md|css|scss|html|py|rs|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php|toml|ya?ml|lock|sh|txt|sql|vue|svelte)$/i;
@@ -60,6 +66,14 @@ function Code({ className, children, ...props }: ComponentProps<"code">) {
   const resolve = useResolve();
   const lang = /language-([\w+#-]+)/.exec(className ?? "")?.[1];
   const text = textOf(children);
+  if (lang === "math") {
+    const display = /\bmath-display\b/.test(className ?? "");
+    const tex = text.replace(/\n$/, "");
+    // A dollar sign next to a space is money, not maths ("costs $5 and $10"), so it stays as it was written.
+    if (!display && (!tex || /^\s|\s$/.test(tex))) return <>{`$${text}$`}</>;
+    return <Math tex={tex} display={display} />;
+  }
+  if (lang === "mermaid") return <MermaidDiagram code={text.replace(/\n$/, "")} />;
   if (lang || text.includes("\n")) {
     return <CodeBlock code={text.replace(/\n$/, "")} lang={lang} />;
   }
@@ -88,7 +102,9 @@ function Code({ className, children, ...props }: ComponentProps<"code">) {
 
 function Link({ href, children, ...props }: ComponentProps<"a">) {
   const resolve = useResolve();
-  const ref = href ? parsePathRef(href) : null;
+  // An address that was refused (a `javascript:` link, say) leaves nothing to click, so it reads as plain text.
+  if (!href) return <span>{children}</span>;
+  const ref = parsePathRef(href);
   if (ref) {
     const target = resolve(ref);
     return (
@@ -118,15 +134,18 @@ const components = {
   a: Link,
 };
 
+// Formulas (`$x$`, `$$x$$`), and HTML only as far as the allowed list in `markdown-html.ts`.
+const remarkPlugins = [remarkGfm, remarkMath];
+const rehypePlugins = [rehypeLiteralUnknownHtml, rehypeRaw, [rehypeSanitize, schema]] as never;
+
 export function Markdown({ text, className }: { text: string; className?: string }) {
   return (
     <div className={cn("markdown", className)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
         components={components}
-        urlTransform={(url) =>
-          /^(https?:|mailto:|file:)/i.test(url) || !/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : ""
-        }
+        urlTransform={urlTransform}
       >
         {text}
       </ReactMarkdown>

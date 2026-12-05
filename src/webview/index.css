@@ -361,6 +361,61 @@
   border-radius: 8px;
 }
 
+/* HTML an agent may write (see `lib/markdown-html.ts`). */
+.markdown details {
+  margin: 0 0 0.85em;
+  padding: 0.35em 0.8em;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+}
+.markdown summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.markdown details[open] > summary {
+  margin-bottom: 0.4em;
+}
+.markdown kbd {
+  padding: 0.08em 0.4em;
+  border: 1px solid var(--hairline-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--layer-1);
+  font-family: var(--font-code);
+  font-size: 0.85em;
+}
+.markdown mark {
+  padding: 0.05em 0.25em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+  color: inherit;
+}
+.markdown ins {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown sub,
+.markdown sup {
+  line-height: 0;
+}
+.markdown dt {
+  margin-top: 0.6em;
+  font-weight: 600;
+}
+.markdown dd {
+  margin: 0.2em 0 0 1.5em;
+}
+
+/* Formulas keep the text colour; a long one scrolls instead of widening the chat. */
+.markdown .katex {
+  color: inherit;
+  font-size: 1.05em;
+}
+.markdown .katex-display {
+  margin: 0;
+  padding: 0.25em 0;
+}
+
 /* Code blocks (highlighted by Shiki, one set of colours per theme). */
 .code-block pre {
   margin: 0;
