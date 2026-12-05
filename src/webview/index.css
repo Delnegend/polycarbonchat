@@ -244,6 +244,16 @@
   font-size: 1em;
   color: var(--text-muted);
 }
+.markdown h5 {
+  font-size: 0.93em;
+  color: var(--text-muted);
+}
+.markdown h6 {
+  font-size: 0.8em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
 
 .markdown strong {
   font-weight: 600;
@@ -330,6 +340,10 @@
   overflow-x: auto;
   border-collapse: collapse;
   font-size: 13px;
+  /* The page breaks words anywhere to stop long strings overflowing. Inside a table that squeezed every column
+     to a letter or two, so a wide table breaks only between words and scrolls sideways instead. */
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .markdown th,
 .markdown td {
