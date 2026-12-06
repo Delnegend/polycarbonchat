@@ -53,7 +53,7 @@ sections:
 
       Over Remote SSH, in a dev container or in WSL, PolycarbonChat runs on the other machine, out of reach of your speakers. It then tries two things in turn:
 
-      1. The **PolycarbonChat Sounds** companion extension, which VS Code always runs on your own computer. Install it there (`just build` makes `polycarbonchat-sounds.vsix`); run **PolycarbonChat Sounds: Test the sounds** to check it.
+      1. The **PolycarbonChat Sounds** companion extension, which VS Code always runs on your own computer. Install it there (`just build` makes `polycarbonchat-sounds.vsix`, and each release attaches it and publishes it to the Marketplace next to PolycarbonChat); run **PolycarbonChat Sounds: Test the sounds** to check it.
       2. Failing that, the PolycarbonChat chat view, which also runs on your computer. It can only play while it is open, so in a remote window PolycarbonChat keeps it alive in the background, which uses more memory. Changing `polycarbonchat.sounds` takes a window reload to apply there.
   - title: Verbosity
     content: |

@@ -67,7 +67,7 @@ jobs:
           semver-next-strict: ${{ steps.semver.outputs.nextStrict }}
 
   build:
-    name: Build extension (.vsix)
+    name: Build extensions (.vsix)
     needs: prepare
     if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
@@ -85,23 +85,28 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Build and package the extension
+      - name: Build and package both extensions
         shell: bash
         run: just build
 
       # A .vsix is already the distributable and has to stay a plain .vsix to be installable, so it is
       # uploaded as is instead of going through package-artifact (which always wraps in a tar.xz).
-      - name: Name the package after the version
+      # Both go in one artifact, so the release and the Marketplace job each pick up the pair together.
+      - name: Name the packages after the version
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: mv polycarbonchat.vsix "polycarbonchat-${VERSION}.vsix"
+        run: |
+          mv polycarbonchat.vsix "polycarbonchat-${VERSION}.vsix"
+          mv polycarbonchat-sounds.vsix "polycarbonchat-sounds-${VERSION}.vsix"
 
-      - name: Upload package
+      - name: Upload packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: polycarbonchat-${{ needs.prepare.outputs.version }}
-          path: polycarbonchat-${{ needs.prepare.outputs.version }}.vsix
+          path: |
+            polycarbonchat-${{ needs.prepare.outputs.version }}.vsix
+            polycarbonchat-sounds-${{ needs.prepare.outputs.version }}.vsix
           if-no-files-found: error
 
   publish:
@@ -135,7 +140,7 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
-      - name: Download package
+      - name: Download packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: polycarbonchat-${{ needs.prepare.outputs.version }}
@@ -146,10 +151,18 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
-      # --skip-duplicate makes a rebuild of an already published tag a no-op instead of a failure.
-      - name: Publish
+      # --skip-duplicate makes a rebuild of an already published tag a no-op instead of a failure. The companion
+      # goes second, so if it fails the main extension is already out, and running the job again only retries it.
+      - name: Publish PolycarbonChat
         shell: bash
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: bunx vsce publish --packagePath "artifacts/polycarbonchat-${VERSION}.vsix" --skip-duplicate
+
+      - name: Publish PolycarbonChat Sounds
+        shell: bash
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bunx vsce publish --packagePath "artifacts/polycarbonchat-sounds-${VERSION}.vsix" --skip-duplicate
