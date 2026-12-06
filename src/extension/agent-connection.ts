@@ -20,7 +20,7 @@ export type ClientHandlers = {
     request: acp.WaitForTerminalExitRequest,
   ): Promise<acp.WaitForTerminalExitResponse>;
   killTerminal(request: acp.KillTerminalRequest): Promise<void>;
-  /** Called once if the agent process ends on its own. */
+  /** Called once if the agent process ends on its own. Not called when it is stopped with `dispose`. */
   onExit(reason: string): void;
   log(line: string): void;
 };
@@ -33,6 +33,8 @@ export class AgentConnection {
     private readonly child: ChildProcess,
     private readonly connection: acp.ClientConnection,
     readonly init: acp.InitializeResponse,
+    /** Set by `dispose`, so the process ending afterwards is known to be on purpose, not a crash. */
+    private readonly closing: { disposed: boolean },
   ) {}
 
   get agent(): acp.ClientContext {
@@ -79,9 +81,12 @@ export class AgentConnection {
 
     let started = false;
     let exited = false;
+    const closing = { disposed: false };
     child.once("exit", (code, signal) => {
       exited = true;
-      if (!started) return;
+      // A process that was stopped on purpose (a restart, a removed agent, closing VS Code) ends a moment later,
+      // by which time a new one may be running: reporting it would blame the new one for the old one's end.
+      if (!started || closing.disposed) return;
       const detail = stderrTail.trim().split("\n").slice(-3).join("\n");
       handlers.onExit(
         `The agent process ended (${signal ?? `exit code ${code ?? "unknown"}`}).${detail ? `\n${detail}` : ""}`,
@@ -152,7 +157,7 @@ export class AgentConnection {
 
       started = true;
       if (exited) throw new AgentStartError("The agent process ended during startup.");
-      return new AgentConnection(config, child, connection, init);
+      return new AgentConnection(config, child, connection, init, closing);
     } catch (error) {
       child.kill();
       throw error;
@@ -160,6 +165,7 @@ export class AgentConnection {
   }
 
   dispose(): void {
+    this.closing.disposed = true;
     this.connection.close();
     this.child.kill();
   }
