@@ -1,4 +1,5 @@
 import { Spinner } from "@/components/ui/spinner";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useBionicWeights } from "@/hooks/use-bionic-weights";
 import { useTheme } from "@/hooks/use-theme";
@@ -11,7 +12,6 @@ import { PermissionDock, PlanDock } from "./chat/docks";
 import { Header } from "./chat/header";
 import { Home } from "./chat/home";
 import { Timeline } from "./chat/timeline";
-import { Toaster } from "./chat/toaster";
 import { WorkingIndicator } from "./chat/working-indicator";
 
 function SessionView({ sessionId }: { sessionId: string }) {

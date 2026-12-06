@@ -12,13 +12,13 @@ import { prefKey } from "@shared/protocol";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
+import { toast as sonner } from "sonner";
 import { create } from "zustand";
 
 import { bridge } from "./bridge";
 import { playSound } from "./sound";
-import { TOAST_EXIT_MS, closeToast, removeToast, type Toast } from "./toasts";
 
-export type { Toast };
+type ToastLevel = "info" | "error";
 
 type Active = { agentId: string; sessionId: string };
 
@@ -38,7 +38,6 @@ export type Store = {
   opening: string | null;
   creating: boolean;
   attachments: Attachment[];
-  toasts: Toast[];
   prefs: Prefs;
   /** Reasoning levels per model, by agent, as learned by the host. */
   efforts: Record<string, ModelEfforts>;
@@ -69,7 +68,6 @@ export const useStore = create<Store>(() => ({
   opening: null,
   creating: false,
   attachments: [],
-  toasts: [],
   prefs: { favorites: {}, defaults: {} },
   efforts: {},
   effortsLoading: {},
@@ -83,20 +81,10 @@ export const useStore = create<Store>(() => ({
 const set = useStore.setState;
 const get = useStore.getState;
 
-let toastId = 0;
-
-function toast(level: Toast["level"], message: string): void {
-  const id = ++toastId;
-  set((s) => ({ toasts: [...s.toasts, { id, level, message }] }));
-  setTimeout(() => dismissToast(id), level === "error" ? 8000 : 4000);
-}
-
-/** Dismisses a toast: it slides away first (see `Toaster`), and is taken out of the list once it has gone. */
-export function dismissToast(id: number): void {
-  const toast = get().toasts.find((t) => t.id === id);
-  if (!toast || toast.closing) return;
-  set((s) => ({ toasts: closeToast(s.toasts, id) }));
-  setTimeout(() => set((s) => ({ toasts: removeToast(s.toasts, id) })), TOAST_EXIT_MS);
+/** A short notice at the top of the chat (shadcn's toast, Sonner): it goes away by itself, sooner than an error. */
+function toast(level: ToastLevel, message: string): void {
+  if (level === "error") sonner.error(message, { duration: 8000 });
+  else sonner.info(message);
 }
 
 function persistActive(active: Active | null): void {
@@ -439,7 +427,7 @@ export const actions = {
     });
     bridge.post({ type: "prefs/favorite", agentId, configId, value, favorite });
   },
-  notify(level: Toast["level"], message: string): void {
+  notify(level: ToastLevel, message: string): void {
     toast(level, message);
   },
   openSettings(): void {
