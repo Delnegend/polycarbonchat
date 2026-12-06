@@ -16,8 +16,9 @@ import { create } from "zustand";
 
 import { bridge } from "./bridge";
 import { playSound } from "./sound";
+import { TOAST_EXIT_MS, closeToast, removeToast, type Toast } from "./toasts";
 
-export type Toast = { id: number; level: "info" | "error"; message: string };
+export type { Toast };
 
 type Active = { agentId: string; sessionId: string };
 
@@ -90,8 +91,12 @@ function toast(level: Toast["level"], message: string): void {
   setTimeout(() => dismissToast(id), level === "error" ? 8000 : 4000);
 }
 
+/** Dismisses a toast: it slides away first (see `Toaster`), and is taken out of the list once it has gone. */
 export function dismissToast(id: number): void {
-  set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+  const toast = get().toasts.find((t) => t.id === id);
+  if (!toast || toast.closing) return;
+  set((s) => ({ toasts: closeToast(s.toasts, id) }));
+  setTimeout(() => set((s) => ({ toasts: removeToast(s.toasts, id) })), TOAST_EXIT_MS);
 }
 
 function persistActive(active: Active | null): void {
