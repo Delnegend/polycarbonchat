@@ -4,6 +4,7 @@
  * sessions can be listed, loaded (which replays what is in them), resumed and closed but never deleted, so an
  * unused one stays in the list for good, and the list never gives a session a title;
  * FAKE_MODE=persist-resume is the same but it can only resume sessions, and it titles the ones that were used;
+ * FAKE_NAME is the name it gives itself when it starts (default "fake");
  * any other mode opens sessions and can delete them. It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
@@ -134,6 +135,7 @@ connection = acp
     subagentsOffered = Boolean(params.clientCapabilities?.subagents);
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
+      agentInfo: { name: process.env.FAKE_NAME ?? "fake", version: "0.0.0" },
       agentCapabilities: {
         loadSession: loadable,
         sessionCapabilities: persistent ? { list: {}, resume: {}, close: {} } : { delete: {} },

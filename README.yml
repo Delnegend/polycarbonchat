@@ -23,7 +23,7 @@ highlights:
   - "**Permissions in one place.** When the agent asks, a prompt appears above the input."
   - "**Context from your editor.** Type `@` to attach files, `/` for the agent's commands, paste images, or use Add Selection to Chat (`Ctrl+Alt+/`, `Cmd+Alt+/` on macOS) and the Explorer menu."
   - "**Model, mode and reasoning pickers** for whatever the agent exposes, with search, favourites, and each model's reasoning levels, plus a context meter."
-  - "**Chat history** from the agent's own saved sessions, in the sidebar or an editor tab."
+  - "**Chat history** from the agent's own saved sessions, in the sidebar or an editor tab. For Oh My Pi, which saves a chat the moment it is opened, chats nobody wrote in are left out."
 sections:
   - title: Agents
     content: |
@@ -92,6 +92,7 @@ sections:
       | Path              | What lives there                                                     |
       | ----------------- | -------------------------------------------------------------------- |
       | `src/extension`   | Runs in VS Code: starts agents, speaks ACP, files, terminals, views  |
+      | `src/extension/harnesses` | Special treatment for one agent where ACP has no way to say it (Oh My Pi's history) |
       | `src/shared`      | The message contract and the pure session logic used by both sides   |
       | `src/webview`     | The React chat UI                                                    |
       | `src/webview/dev` | The fake host used by `bun run dev`                                  |

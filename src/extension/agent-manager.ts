@@ -21,6 +21,7 @@ import { effortInfoOf, modelOptionOf, selectValues } from "../shared/efforts";
 import { prefKey } from "../shared/protocol";
 import { appendEvent } from "../shared/session";
 import { AgentConnection, AgentStartError, type ClientHandlers } from "./agent-connection";
+import { harnessFor } from "./harnesses";
 import { TerminalManager } from "./terminals";
 import { getContext, readTextFile, writeTextFile } from "./workspace";
 
@@ -664,7 +665,7 @@ export class AgentManager implements vscode.Disposable {
     const conn = runtime.conn;
     const none = () => this.emitter.fire({ type: "sessions", agentId, sessions: [] });
     if (!conn?.capabilities.sessionCapabilities?.list) return none();
-    const all: SessionMeta[] = [];
+    let all: SessionMeta[] = [];
     try {
       let cursor: string | null | undefined;
       for (let page = 0; page < 5; page++) {
@@ -692,6 +693,9 @@ export class AgentManager implements vscode.Disposable {
       this.log.warn(`Could not list sessions for ${agentId}: ${errorMessage(error)}`);
       return none();
     }
+    // Some agents list chats nobody wrote in, and have no way to delete them; see `harnesses`.
+    const identity = { config: runtime.config, info: conn.init.agentInfo };
+    all = (await harnessFor(identity)?.filterHistory?.(all, identity)) ?? all;
     all.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
     this.remote.set(agentId, all);
     this.emitter.fire({ type: "sessions", agentId, sessions: all });
