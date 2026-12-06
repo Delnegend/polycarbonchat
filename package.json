@@ -343,6 +343,26 @@
           "default": "",
           "markdownDescription": "The `id` of the agent used for new chats. Leave empty to use the agent you used last."
         },
+        "cairn.sounds": {
+          "type": "string",
+          "default": "always",
+          "enum": [
+            "always",
+            "unfocused",
+            "off"
+          ],
+          "enumItemLabels": [
+            "Always",
+            "Only when VS Code is in the background",
+            "Off"
+          ],
+          "enumDescriptions": [
+            "Play a sound whenever the agent finishes, needs your answer, or hits an error.",
+            "Play it only while another window is in front, because you are not watching the chat.",
+            "Never play a sound."
+          ],
+          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. The sound plays on the machine VS Code's extensions run on, so over SSH it plays on the remote machine."
+        },
         "cairn.verbosity": {
           "type": "string",
           "default": "detailed",

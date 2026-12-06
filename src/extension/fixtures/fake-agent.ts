@@ -5,6 +5,8 @@
  * unused one stays in the list for good, and the list never gives a session a title;
  * FAKE_MODE=persist-resume is the same but it can only resume sessions, and it titles the ones that were used;
  * FAKE_NAME is the name it gives itself when it starts (default "fake");
+ * FAKE_PROMPT is what happens when it is prompted: "error" fails, "refusal", "max_tokens" and "cancelled" end the turn
+ * that way, "ask" asks for permission first, "die" exits the process; anything else just finishes the turn;
  * any other mode opens sessions and can delete them. It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
@@ -147,6 +149,24 @@ connection = acp
     if (persistent)
       keep(saved().map((s) => (s.id === params.sessionId ? { ...s, used: true } : s)));
     if (process.env.FAKE_MODE === "subagent") await runWithSubagent(params.sessionId);
+    switch (process.env.FAKE_PROMPT) {
+      case "error":
+        throw acp.RequestError.invalidParams(undefined, "the model fell over");
+      case "refusal":
+      case "max_tokens":
+      case "cancelled":
+        return { stopReason: process.env.FAKE_PROMPT };
+      case "die":
+        process.exit(1);
+        break;
+      case "ask":
+        await connection!.client.request(acp.methods.client.session.requestPermission, {
+          sessionId: params.sessionId,
+          toolCall: { toolCallId: "ask-1", title: "Run ls", kind: "execute" },
+          options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+        });
+        break;
+    }
     return { stopReason: "end_turn" };
   })
   .onNotification(acp.methods.agent.session.cancel, ({ params }) => {

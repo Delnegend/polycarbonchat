@@ -21,6 +21,7 @@ highlights:
   - "**A verbosity slider** with five levels, from every step down to just your prompt and the answer."
   - "**Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own."
   - "**Permissions in one place.** When the agent asks, a prompt appears above the input."
+  - "**A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Turns you stop yourself are silent. Set `cairn.sounds` to `unfocused` to hear them only while VS Code is in the background, or `off`."
   - "**Context from your editor.** Type `@` to attach files, `/` for the agent's commands, paste images, or use Add Selection to Chat (`Ctrl+Alt+/`, `Cmd+Alt+/` on macOS) and the Explorer menu."
   - "**Model, mode and reasoning pickers** for whatever the agent exposes, with search, favourites, and each model's reasoning levels, plus a context meter."
   - "**Chat history** from the agent's own saved sessions, in the sidebar or an editor tab. For Oh My Pi, which saves a chat the moment it is opened, chats nobody wrote in are left out."
@@ -73,7 +74,7 @@ sections:
 
       Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&verbosity=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
 
-      Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
+      The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
 
       `CAIRN_E2E=1 vp test run src/extension` runs the session manager against a real agent (`CAIRN_E2E_COMMAND`, `CAIRN_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
   - title: Releasing

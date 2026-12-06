@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import type { Attachment } from "../shared/protocol";
 import { AgentManager } from "./agent-manager";
 import { ChatHost } from "./chat-host";
+import { SoundPlayer, soundMode } from "./sounds";
 import { DiffContent, FileIndex } from "./workspace";
 
 function selectionAttachment(editor: vscode.TextEditor): Attachment {
@@ -35,6 +36,15 @@ export function activate(context: vscode.ExtensionContext): void {
   const diffs = new DiffContent();
   const host = new ChatHost(context.extensionUri, manager, new FileIndex(), diffs);
   manager.onAttention = () => void host.reveal();
+  const sounds = new SoundPlayer({
+    file: (kind) =>
+      vscode.Uri.joinPath(context.extensionUri, "media", "sounds", `${kind}.wav`).fsPath,
+    // Read each time, so changing the setting takes effect at once.
+    mode: () => soundMode(vscode.workspace.getConfiguration("cairn").get("sounds")),
+    focused: () => vscode.window.state.focused,
+    log: (line) => log.info(line),
+  });
+  manager.onSound = (kind) => sounds.play(kind);
 
   context.subscriptions.push(
     log,

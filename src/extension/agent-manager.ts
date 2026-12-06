@@ -21,6 +21,7 @@ import { effortInfoOf, modelOptionOf, selectValues } from "../shared/efforts";
 import { prefKey } from "../shared/protocol";
 import { appendEvent } from "../shared/session";
 import { AgentConnection, AgentStartError, type ClientHandlers } from "./agent-connection";
+import { attentionSound, type SoundKind } from "../shared/attention";
 import { harnessFor } from "./harnesses";
 import { TerminalManager } from "./terminals";
 import { getContext, readTextFile, writeTextFile } from "./workspace";
@@ -83,6 +84,8 @@ export class AgentManager implements vscode.Disposable {
   readonly onMessage = this.emitter.event;
   /** Called when the agent needs the user, so the chat can be brought into view. */
   onAttention: (() => void) | undefined;
+  /** Called at the moments a user is probably waiting for: a turn is over, an answer is needed, something broke. */
+  onSound: ((kind: SoundKind) => void) | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -584,6 +587,9 @@ export class AgentManager implements vscode.Disposable {
     const event = { ...tagged, at: Date.now() } as SessionEvent;
     appendEvent(record.events, event);
     this.emitter.fire({ type: "session/events", sessionId: chatId, events: [event] });
+    // An unused chat has nobody waiting on it.
+    const sound = record.fresh ? null : attentionSound(body);
+    if (sound) this.onSound?.(sound);
   }
 
   snapshot(sessionId: string): { meta: SessionMeta; events: SessionEvent[] } | null {
