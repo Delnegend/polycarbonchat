@@ -32,13 +32,6 @@
   "publisher": "Delnegend",
   "type": "module",
   "main": "./dist/extension.cjs",
-  "scripts": {
-    "dev": "vp dev",
-    "build": "vp build && vp pack",
-    "check": "vp check",
-    "test": "vp test",
-    "package": "just package"
-  },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.12.1",
     "@shadcn/react": "^0.3.1",

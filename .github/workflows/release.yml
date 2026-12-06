@@ -85,9 +85,9 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Package extension
+      - name: Build and package the extension
         shell: bash
-        run: just package
+        run: just build
 
       # A .vsix is already the distributable and has to stay a plain .vsix to be installable, so it is
       # uploaded as is instead of going through package-artifact (which always wraps in a tar.xz).

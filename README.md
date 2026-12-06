@@ -13,11 +13,11 @@
 
 ## Quick Start
 
-Build the extension, then install it:
+Build the extension (you need Bun and [just](https://just.systems)), then install it:
 
 ```bash
 bun install
-bun run package
+just build
 code --install-extension polycarbonchat.vsix
 ```
 
@@ -64,7 +64,7 @@ VS Code has no way for an extension to play a sound, so PolycarbonChat plays the
 
 Over Remote SSH, in a dev container or in WSL, PolycarbonChat runs on the other machine, out of reach of your speakers. It then tries two things in turn:
 
-1. The **PolycarbonChat Sounds** companion extension, which VS Code always runs on your own computer. Install it there (`just package-companion` builds `polycarbonchat-sounds.vsix`); run **PolycarbonChat Sounds: Test the sounds** to check it.
+1. The **PolycarbonChat Sounds** companion extension, which VS Code always runs on your own computer. Install it there (`just build` makes `polycarbonchat-sounds.vsix`); run **PolycarbonChat Sounds: Test the sounds** to check it.
 2. Failing that, the PolycarbonChat chat view, which also runs on your computer. It can only play while it is open, so in a remote window PolycarbonChat keeps it alive in the background, which uses more memory. Changing `polycarbonchat.sounds` takes a window reload to apply there.
 
 ## Verbosity
@@ -102,16 +102,15 @@ Built with Bun and Vite+ (`vp`), React with the React Compiler, Tailwind v4 and 
 
 ```bash
 bun install
-bun run dev        # the chat UI in a browser, with a scripted fake agent
-bun run check      # format, lint (type-aware) and type check
-bun run test       # unit tests
-bun run build      # webview (dist/webview) and extension host (dist/extension.cjs)
-bun run package    # polycarbonchat.vsix (runs `just package`, so install just)
+just dev      # the chat UI in a browser, with a scripted fake agent
+just check    # format, lint (type-aware), type check and tests, without changing any file
+just test     # unit tests, watching for changes
+just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-sounds.vsix
 ```
 
-Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&verbosity=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
+Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&verbosity=messages`) for ready-made chats. To press F5 in VS Code, run `just build` first.
 
-The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. `just package-companion` builds the PolycarbonChat Sounds companion in `companion/` as `polycarbonchat-sounds.vsix`. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
+The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. `just build` also builds the PolycarbonChat Sounds companion in `companion/` as `polycarbonchat-sounds.vsix`. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
 
 `POLYCARBONCHAT_E2E=1 vp test run src/extension` runs the session manager against a real agent (`POLYCARBONCHAT_E2E_COMMAND`, `POLYCARBONCHAT_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
 
@@ -135,7 +134,7 @@ One-time setup on GitHub:
 | `src/extension/harnesses` | Special treatment for one agent where ACP has no way to say it (Oh My Pi's history) |
 | `src/shared`      | The message contract and the pure session logic used by both sides   |
 | `src/webview`     | The React chat UI                                                    |
-| `src/webview/dev` | The fake host used by `bun run dev`                                  |
+| `src/webview/dev` | The fake host used by `just dev`                                       |
 
 ## License
 

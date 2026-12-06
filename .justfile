@@ -1,10 +1,18 @@
 @default:
     just --list
 
+# The chat in a browser with a scripted fake agent (Vite's dev server; extra arguments go to it).
+dev *args:
+    bunx vp dev {{args}}
+
 # The CI gate. Only verifies, never rewrites files.
 check:
     bunx vp check
     bunx vp test run
+
+# The unit tests, watching for changes (extra arguments go to the runner).
+test *args:
+    bunx vp test {{args}}
 
 version action ver="":
     #!/usr/bin/env bash
@@ -20,26 +28,23 @@ version action ver="":
       *) echo "usage: just version get|set X.Y.Z" >&2; exit 1 ;;
     esac
 
-# Build the extension and package it as polycarbonchat.vsix.
-package:
+# Build the webview and both extensions, then package them as polycarbonchat.vsix and polycarbonchat-sounds.vsix.
+build:
     #!/usr/bin/env bash
     set -euo pipefail
     # vsce only recognises a license file named LICENSE, but stencil generates LICENSE-MIT.
     # Borrow a copy for the build, and always remove it again, even if packaging fails.
     [ ! -e LICENSE ] || { echo "LICENSE already exists; refusing to overwrite or delete it" >&2; exit 1; }
     trap 'rm -f LICENSE' EXIT
-    bun run build
-    # The package ships only dist/extension.cjs, so it must not need another file (the build once split shared code out).
-    ! grep -q 'require("\./' dist/extension.cjs || { echo "dist/extension.cjs needs another file and would not start" >&2; exit 1; }
+    bunx vp build
+    bunx vp pack
+    # Each package ships a single bundle, so it must not need another file (the build once split shared code out).
+    for bundle in extension companion; do
+      ! grep -q 'require("\./' "dist/$bundle.cjs" || { echo "dist/$bundle.cjs needs another file and would not start" >&2; exit 1; }
+    done
     cp LICENSE-MIT LICENSE
     bunx vsce package --no-dependencies --out polycarbonchat.vsix
-
-# Build the PolycarbonChat Sounds companion and package it as polycarbonchat-sounds.vsix.
-package-companion:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    bun run build
-    ! grep -q 'require("\./' dist/companion.cjs || { echo "dist/companion.cjs needs another file and would not start" >&2; exit 1; }
+    # The PolycarbonChat Sounds companion is staged in its own folder: its manifest and bundle, and the sounds.
     stage=dist/companion-package
     rm -rf "$stage"
     mkdir -p "$stage/media"
@@ -47,6 +52,5 @@ package-companion:
     cp dist/companion.cjs "$stage/extension.cjs"
     cp -r media/sounds "$stage/media/sounds"
     cp media/icon.png "$stage/media/icon.png"
-    # As above, vsce wants the license file to be called LICENSE.
-    cp LICENSE-MIT "$stage/LICENSE"
+    cp LICENSE "$stage/LICENSE"
     (cd "$stage" && bunx vsce package --no-dependencies --out ../../polycarbonchat-sounds.vsix)
