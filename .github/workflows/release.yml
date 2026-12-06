@@ -95,13 +95,13 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: mv cairn.vsix "cairn-${VERSION}.vsix"
+        run: mv polycarbonchat.vsix "polycarbonchat-${VERSION}.vsix"
 
       - name: Upload package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: cairn-${{ needs.prepare.outputs.version }}
-          path: cairn-${{ needs.prepare.outputs.version }}.vsix
+          name: polycarbonchat-${{ needs.prepare.outputs.version }}
+          path: polycarbonchat-${{ needs.prepare.outputs.version }}.vsix
           if-no-files-found: error
 
   publish:
@@ -138,7 +138,7 @@ jobs:
       - name: Download package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: cairn-${{ needs.prepare.outputs.version }}
+          name: polycarbonchat-${{ needs.prepare.outputs.version }}
           path: artifacts
 
       # vsce comes from the locked dev dependencies, behind the same 7-day cooldown as the rest.
@@ -152,4 +152,4 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: bunx vsce publish --packagePath "artifacts/cairn-${VERSION}.vsix" --skip-duplicate
+        run: bunx vsce publish --packagePath "artifacts/polycarbonchat-${VERSION}.vsix" --skip-duplicate

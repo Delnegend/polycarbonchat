@@ -122,7 +122,7 @@ describe("the settings schema and the defaults", () => {
     };
   };
   const manifest = JSON.parse(readFileSync("package.json", "utf8")) as Manifest;
-  const agents = manifest.contributes.configuration.properties["cairn.agents"]!;
+  const agents = manifest.contributes.configuration.properties["polycarbonchat.agents"]!;
 
   it("only requires an id and a command", () => {
     expect(agents.items.required.toSorted()).toEqual(["command", "id"]);

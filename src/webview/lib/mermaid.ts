@@ -71,7 +71,7 @@ async function draw(code: string, palette: Palette): Promise<MermaidResult> {
     fontFamily: palette.font,
     themeVariables: { ...vars, xyChart: { plotColorPalette: plot } },
   });
-  const id = `cairn-mermaid-${++counter}`;
+  const id = `polycarbonchat-mermaid-${++counter}`;
   try {
     await mermaid.parse(code);
     const { svg } = await mermaid.render(id, code);

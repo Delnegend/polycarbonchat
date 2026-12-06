@@ -26,7 +26,7 @@ import { MERMAID_SAMPLES } from "./mermaid-samples";
 
 const CWD = "/home/dev/projects/acme-app";
 
-// What a user would write in `cairn.agents`. The names and icons are worked out by the same function the
+// What a user would write in `polycarbonchat.agents`. The names and icons are worked out by the same function the
 // real extension uses, so this harness shows exactly what the real chat would.
 const AGENT_SETTINGS: AgentConfig[] = [
   { id: "opencode", command: "opencode", args: ["acp"] },
@@ -639,7 +639,7 @@ export function createMockHost(
         setAgent(agentId, {
           status: "error",
           error:
-            'Could not find "npx". Install it, or fix the command in the cairn.agents setting.',
+            'Could not find "npx". Install it, or fix the command in the polycarbonchat.agents setting.',
         });
       } else if (agentId === "aider") {
         setAgent(agentId, {

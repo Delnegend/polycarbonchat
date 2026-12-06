@@ -43,7 +43,7 @@ function start() {
   activate({ extensionUri: {}, subscriptions: [] } as never);
 }
 
-describe("the Cairn Sounds companion", () => {
+describe("the PolycarbonChat Sounds companion", () => {
   beforeEach(() => {
     played.length = 0;
     warnings.length = 0;
@@ -51,9 +51,9 @@ describe("the Cairn Sounds companion", () => {
     start();
   });
 
-  it("answers the command Cairn runs, and nothing else answers it", () => {
+  it("answers the command PolycarbonChat runs, and nothing else answers it", () => {
     expect([...handlers.keys()].sort()).toEqual(
-      [COMPANION_PLAY_COMMAND, "cairnSounds.test"].sort(),
+      [COMPANION_PLAY_COMMAND, "polycarbonchatSounds.test"].sort(),
     );
   });
 
@@ -68,7 +68,7 @@ describe("the Cairn Sounds companion", () => {
     ]);
   });
 
-  it("says it did not, so Cairn can try something else, when the computer cannot play a sound", async () => {
+  it("says it did not, so PolycarbonChat can try something else, when the computer cannot play a sound", async () => {
     canPlay = false;
     expect(await handlers.get(COMPANION_PLAY_COMMAND)!("done")).toBe(false);
   });
@@ -90,13 +90,13 @@ describe("the Cairn Sounds companion", () => {
   });
 
   it("plays all three for the test command, and warns if it cannot", async () => {
-    await handlers.get("cairnSounds.test")!();
+    await handlers.get("polycarbonchatSounds.test")!();
     expect(played).toHaveLength(3);
     expect(warnings).toEqual([]);
 
     played.length = 0;
     canPlay = false;
-    await handlers.get("cairnSounds.test")!();
+    await handlers.get("polycarbonchatSounds.test")!();
     expect(played).toHaveLength(1); // it stops at the first that fails
     expect(warnings).toHaveLength(1);
   });

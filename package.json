@@ -1,6 +1,6 @@
 {
-  "name": "cairn",
-  "displayName": "Cairn",
+  "name": "polycarbonchat",
+  "displayName": "PolycarbonChat",
   "version": "0.1.0",
   "private": true,
   "description": "A clean, fast chat client for any Agent Client Protocol (ACP) coding agent, inside VS Code.",
@@ -27,7 +27,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Delnegend/cairn.git"
+    "url": "https://github.com/Delnegend/polycarbonchat.git"
   },
   "publisher": "Delnegend",
   "type": "module",
@@ -91,113 +91,113 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "cairn",
-          "title": "Cairn",
-          "icon": "media/cairn.svg"
+          "id": "polycarbonchat",
+          "title": "PolycarbonChat",
+          "icon": "media/polycarbonchat.svg"
         }
       ]
     },
     "views": {
-      "cairn": [
+      "polycarbonchat": [
         {
           "type": "webview",
-          "id": "cairn.chat",
+          "id": "polycarbonchat.chat",
           "name": "Chat"
         }
       ]
     },
     "commands": [
       {
-        "command": "cairn.newChat",
+        "command": "polycarbonchat.newChat",
         "title": "New Chat",
-        "category": "Cairn",
+        "category": "PolycarbonChat",
         "icon": "$(add)"
       },
       {
-        "command": "cairn.openInEditor",
+        "command": "polycarbonchat.openInEditor",
         "title": "Open Chat in Editor",
-        "category": "Cairn",
+        "category": "PolycarbonChat",
         "icon": "$(link-external)"
       },
       {
-        "command": "cairn.focus",
+        "command": "polycarbonchat.focus",
         "title": "Focus Chat",
-        "category": "Cairn"
+        "category": "PolycarbonChat"
       },
       {
-        "command": "cairn.addSelection",
+        "command": "polycarbonchat.addSelection",
         "title": "Add Selection to Chat",
-        "category": "Cairn"
+        "category": "PolycarbonChat"
       },
       {
-        "command": "cairn.addFile",
+        "command": "polycarbonchat.addFile",
         "title": "Add File to Chat",
-        "category": "Cairn"
+        "category": "PolycarbonChat"
       },
       {
-        "command": "cairn.openSettings",
+        "command": "polycarbonchat.openSettings",
         "title": "Open Settings",
-        "category": "Cairn",
+        "category": "PolycarbonChat",
         "icon": "$(gear)"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "cairn.newChat",
-          "when": "view == cairn.chat",
+          "command": "polycarbonchat.newChat",
+          "when": "view == polycarbonchat.chat",
           "group": "navigation@1"
         },
         {
-          "command": "cairn.openInEditor",
-          "when": "view == cairn.chat",
+          "command": "polycarbonchat.openInEditor",
+          "when": "view == polycarbonchat.chat",
           "group": "navigation@2"
         },
         {
-          "command": "cairn.openSettings",
-          "when": "view == cairn.chat",
+          "command": "polycarbonchat.openSettings",
+          "when": "view == polycarbonchat.chat",
           "group": "overflow@1"
         }
       ],
       "editor/context": [
         {
-          "command": "cairn.addSelection",
+          "command": "polycarbonchat.addSelection",
           "when": "editorHasSelection",
-          "group": "9_cairn@1"
+          "group": "9_polycarbonchat@1"
         }
       ],
       "explorer/context": [
         {
-          "command": "cairn.addFile",
-          "group": "9_cairn@1"
+          "command": "polycarbonchat.addFile",
+          "group": "9_polycarbonchat@1"
         }
       ],
       "editor/title/context": [
         {
-          "command": "cairn.addFile",
-          "group": "9_cairn@1"
+          "command": "polycarbonchat.addFile",
+          "group": "9_polycarbonchat@1"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "cairn.addSelection",
+        "command": "polycarbonchat.addSelection",
         "key": "ctrl+alt+/",
         "mac": "cmd+alt+/",
         "when": "editorTextFocus"
       },
       {
-        "command": "cairn.focus",
+        "command": "polycarbonchat.focus",
         "key": "ctrl+alt+.",
         "mac": "cmd+alt+."
       }
     ],
     "configuration": {
-      "title": "Cairn",
+      "title": "PolycarbonChat",
       "properties": {
-        "cairn.agents": {
+        "polycarbonchat.agents": {
           "type": "array",
-          "markdownDescription": "The ACP agents Cairn can talk to. Each agent is a program that speaks the Agent Client Protocol over stdin/stdout.",
+          "markdownDescription": "The ACP agents PolycarbonChat can talk to. Each agent is a program that speaks the Agent Client Protocol over stdin/stdout.",
           "default": [
             {
               "id": "opencode",
@@ -338,12 +338,12 @@
             }
           }
         },
-        "cairn.defaultAgent": {
+        "polycarbonchat.defaultAgent": {
           "type": "string",
           "default": "",
           "markdownDescription": "The `id` of the agent used for new chats. Leave empty to use the agent you used last."
         },
-        "cairn.sounds": {
+        "polycarbonchat.sounds": {
           "type": "string",
           "default": "always",
           "enum": [
@@ -361,9 +361,9 @@
             "Play it only while another window is in front, because you are not watching the chat.",
             "Never play a sound."
           ],
-          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. Over Remote SSH, in a dev container or in WSL the sound plays on your own computer: through the Cairn Sounds companion extension if it is installed there, otherwise in the Cairn chat view while it is open (which is then kept alive in the background, using more memory; changing this setting takes a window reload to apply there)."
+          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. Over Remote SSH, in a dev container or in WSL the sound plays on your own computer: through the PolycarbonChat Sounds companion extension if it is installed there, otherwise in the PolycarbonChat chat view while it is open (which is then kept alive in the background, using more memory; changing this setting takes a window reload to apply there)."
         },
-        "cairn.verbosity": {
+        "polycarbonchat.verbosity": {
           "type": "string",
           "default": "detailed",
           "enum": [

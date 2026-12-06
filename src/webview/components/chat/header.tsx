@@ -25,7 +25,7 @@ export function Header() {
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
-  const title = active ? sessionTitle(meta, state) : "Cairn";
+  const title = active ? sessionTitle(meta, state) : "PolycarbonChat";
 
   return (
     <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">

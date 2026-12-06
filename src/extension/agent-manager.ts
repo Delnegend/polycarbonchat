@@ -99,7 +99,7 @@ export class AgentManager implements vscode.Disposable {
     this.disposables.push(
       this.emitter,
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("cairn")) {
+        if (e.affectsConfiguration("polycarbonchat")) {
           this.syncAgents();
           this.emitter.fire({
             type: "agents",
@@ -115,7 +115,9 @@ export class AgentManager implements vscode.Disposable {
 
   /** The agents from the settings (or the defaults), with the name and icon filled in where left out. */
   private configuredAgents(): ResolvedAgent[] {
-    const configured = vscode.workspace.getConfiguration("cairn").get<AgentConfig[]>("agents");
+    const configured = vscode.workspace
+      .getConfiguration("polycarbonchat")
+      .get<AgentConfig[]>("agents");
     const valid = (configured ?? []).filter((a) => a?.id && a.command);
     return (valid.length > 0 ? valid : DEFAULT_AGENTS).map(resolveAgent);
   }
@@ -157,7 +159,7 @@ export class AgentManager implements vscode.Disposable {
 
   defaultAgentId(): string | null {
     const wanted =
-      vscode.workspace.getConfiguration("cairn").get<string>("defaultAgent") ||
+      vscode.workspace.getConfiguration("polycarbonchat").get<string>("defaultAgent") ||
       this.context.globalState.get<string>("lastAgent");
     if (wanted && this.runtimes.has(wanted)) return wanted;
     return this.runtimes.keys().next().value ?? null;
@@ -169,7 +171,8 @@ export class AgentManager implements vscode.Disposable {
 
   private runtime(agentId: string): Runtime {
     const runtime = this.runtimes.get(agentId);
-    if (!runtime) throw new Error(`Unknown agent "${agentId}". Check the cairn.agents setting.`);
+    if (!runtime)
+      throw new Error(`Unknown agent "${agentId}". Check the polycarbonchat.agents setting.`);
     return runtime;
   }
 
@@ -436,7 +439,7 @@ export class AgentManager implements vscode.Disposable {
   }
 
   /**
-   * Reopens a chat Cairn kept empty, and says whether it has been written in since (in another tool). Loading a
+   * Reopens a chat PolycarbonChat kept empty, and says whether it has been written in since (in another tool). Loading a
    * chat makes the agent replay what is in it, so an empty one replays nothing: that is a sure sign. An agent that
    * can only resume cannot tell us, and a title is the only hint. Null if it cannot be reopened.
    */
@@ -680,7 +683,7 @@ export class AgentManager implements vscode.Disposable {
           cursor,
         });
         for (const s of response.sessions) {
-          // The empty chat Cairn keeps ready is not history: nothing was ever said in it.
+          // The empty chat PolycarbonChat keeps ready is not history: nothing was ever said in it.
           if (this.isBlank(s.sessionId)) continue;
           all.push({
             sessionId: s.sessionId,

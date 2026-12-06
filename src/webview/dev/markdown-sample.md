@@ -34,7 +34,7 @@ Special characters: © ® ™ – … → ← ↑ ↓ ✓ ✗ « » “curly quo
 - A link with formatting: [**bold** and `code` inside](https://example.com)
 - A blocked scheme (shown without a link target): [click me](javascript:alert(1))
 
-![The Cairn icon](media/icon.png "An image")
+![The PolycarbonChat icon](media/icon.png "An image")
 
 [acp]: https://agentclientprotocol.com "Agent Client Protocol"
 
@@ -156,7 +156,7 @@ echo "done" | tee build.log
 ```
 
 ```json
-{ "name": "cairn", "version": "0.1.0", "contributes": { "commands": [] }, "enabled": true, "count": 3, "empty": null }
+{ "name": "polycarbonchat", "version": "0.1.0", "contributes": { "commands": [] }, "enabled": true, "count": 3, "empty": null }
 ```
 
 ```diff

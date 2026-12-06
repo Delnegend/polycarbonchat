@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "cairn",
+      "name": "polycarbonchat",
       "dependencies": {
         "@agentclientprotocol/sdk": "^2.12.1",
         "@shadcn/react": "^0.3.1",

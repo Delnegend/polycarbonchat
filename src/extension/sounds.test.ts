@@ -242,7 +242,7 @@ describe("companionOutput", () => {
   it("notes that the companion is missing once, and stops asking for a minute", async () => {
     let time = 0;
     const execute = vi.fn(async () => {
-      throw new Error("command 'cairnSounds.play' not found");
+      throw new Error("command 'polycarbonchatSounds.play' not found");
     });
     const logs: string[] = [];
     const output = companionOutput(execute, { now: () => time, log: (line) => logs.push(line) });

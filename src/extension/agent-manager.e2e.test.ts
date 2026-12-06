@@ -1,7 +1,7 @@
 /**
  * Runs the real session manager against a real ACP agent, with a tiny stand-in for the `vscode` API.
- * Skipped unless CAIRN_E2E=1, because it talks to a live agent (and so to a model).
- *   CAIRN_E2E=1 CAIRN_E2E_COMMAND=opencode CAIRN_E2E_ARGS=acp vp test src/extension
+ * Skipped unless POLYCARBONCHAT_E2E=1, because it talks to a live agent (and so to a model).
+ *   POLYCARBONCHAT_E2E=1 POLYCARBONCHAT_E2E_COMMAND=opencode POLYCARBONCHAT_E2E_ARGS=acp vp test src/extension
  */
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -14,8 +14,8 @@ testAgents.current = [
   {
     id: "agent",
     name: "Agent",
-    command: process.env.CAIRN_E2E_COMMAND ?? "opencode",
-    args: (process.env.CAIRN_E2E_ARGS ?? "acp").split(" "),
+    command: process.env.POLYCARBONCHAT_E2E_COMMAND ?? "opencode",
+    args: (process.env.POLYCARBONCHAT_E2E_ARGS ?? "acp").split(" "),
   },
 ];
 
@@ -36,7 +36,7 @@ function waitFor(events: HostToWebview[], predicate: (m: HostToWebview) => boole
   });
 }
 
-describe.runIf(process.env.CAIRN_E2E === "1")("AgentManager against a real agent", () => {
+describe.runIf(process.env.POLYCARBONCHAT_E2E === "1")("AgentManager against a real agent", () => {
   it("starts, chats, lists, closes and reopens a session", async () => {
     const manager = new AgentManager(createContext(), createLog().log);
     const messages: HostToWebview[] = [];

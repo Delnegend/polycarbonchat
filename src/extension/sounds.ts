@@ -146,15 +146,15 @@ export class SoundPlayer {
   }
 }
 
-/** The command the companion extension ("Cairn Sounds") answers to. */
-export const COMPANION_PLAY_COMMAND = "cairnSounds.play";
+/** The command the companion extension ("PolycarbonChat Sounds") answers to. */
+export const COMPANION_PLAY_COMMAND = "polycarbonchatSounds.play";
 
 /** How long to wait before looking again for a companion that was not there. */
 const COMPANION_RETRY_MS = 60_000;
 
 /**
  * Asks the companion extension, which VS Code runs on the user's own machine, to play the sound. Over Remote SSH
- * and in dev containers Cairn runs on the other machine, and the companion is the only part that can reach the
+ * and in dev containers PolycarbonChat runs on the other machine, and the companion is the only part that can reach the
  * user's speakers. VS Code routes a command to whichever machine has it, so this is just running a command; if
  * nobody has it, the companion is not installed.
  */
@@ -174,7 +174,7 @@ export function companionOutput(
       if (!told) {
         told = true;
         log?.(
-          "The Cairn Sounds companion is not installed on your computer; falling back to the chat view.",
+          "The PolycarbonChat Sounds companion is not installed on your computer; falling back to the chat view.",
         );
       }
       return false;

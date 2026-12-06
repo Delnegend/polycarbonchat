@@ -31,7 +31,7 @@ function selectionAttachment(editor: vscode.TextEditor): Attachment {
 let activeManager: AgentManager | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
-  const log = vscode.window.createOutputChannel("Cairn", { log: true });
+  const log = vscode.window.createOutputChannel("PolycarbonChat", { log: true });
   const manager = new AgentManager(context, log);
   activeManager = manager;
   const diffs = new DiffContent();
@@ -39,7 +39,8 @@ export function activate(context: vscode.ExtensionContext): void {
     context.extension.extensionKind === vscode.ExtensionKind.Workspace ||
     vscode.env.uiKind === vscode.UIKind.Web;
   const osPlayer = new OsSoundPlayer({ log: (line) => log.info(line) });
-  const soundsOn = soundMode(vscode.workspace.getConfiguration("cairn").get("sounds")) !== "off";
+  const soundsOn =
+    soundMode(vscode.workspace.getConfiguration("polycarbonchat").get("sounds")) !== "off";
   // The chat is kept alive in the background only where it has to play the sounds, because that costs memory. This
   // is read once, when the view is made, so changing the setting takes a reload to take effect.
   const host = new ChatHost(
@@ -52,12 +53,12 @@ export function activate(context: vscode.ExtensionContext): void {
   manager.onAttention = () => void host.reveal();
   const soundFile = (kind: SoundKind) =>
     vscode.Uri.joinPath(context.extensionUri, "media", "sounds", `${kind}.wav`).fsPath;
-  // Where Cairn runs is not where the user is when it is used over Remote SSH, in a dev container or in a browser.
+  // Where PolycarbonChat runs is not where the user is when it is used over Remote SSH, in a dev container or in a browser.
   // There its own speakers are out of reach, so it asks the companion extension (which VS Code runs on the user's
   // machine) and failing that the chat view (which always runs there).
   const sounds = new SoundPlayer({
     // Read each time, so changing the setting takes effect at once.
-    mode: () => soundMode(vscode.workspace.getConfiguration("cairn").get("sounds")),
+    mode: () => soundMode(vscode.workspace.getConfiguration("polycarbonchat").get("sounds")),
     focused: () => vscode.window.state.focused,
     outputs: remote
       ? [
@@ -76,7 +77,7 @@ export function activate(context: vscode.ExtensionContext): void {
     host,
     vscode.workspace.registerTextDocumentContentProvider(DiffContent.scheme, diffs),
     vscode.window.registerWebviewViewProvider(ChatHost.viewType, host, host.registrationOptions()),
-    vscode.commands.registerCommand("cairn.newChat", async () => {
+    vscode.commands.registerCommand("polycarbonchat.newChat", async () => {
       await host.reveal();
       const agentId = manager.defaultAgentId();
       if (!agentId) return;
@@ -84,18 +85,18 @@ export function activate(context: vscode.ExtensionContext): void {
         host.focusSession(await manager.newSession(agentId));
       } catch (error) {
         void vscode.window.showErrorMessage(
-          `Cairn: ${error instanceof Error ? error.message : String(error)}`,
+          `PolycarbonChat: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }),
-    vscode.commands.registerCommand("cairn.openInEditor", () => host.openPanel()),
-    vscode.commands.registerCommand("cairn.focus", () => host.reveal()),
-    vscode.commands.registerCommand("cairn.addSelection", async () => {
+    vscode.commands.registerCommand("polycarbonchat.openInEditor", () => host.openPanel()),
+    vscode.commands.registerCommand("polycarbonchat.focus", () => host.reveal()),
+    vscode.commands.registerCommand("polycarbonchat.addSelection", async () => {
       const editor = vscode.window.activeTextEditor;
       if (editor) await host.attachToComposer(selectionAttachment(editor));
     }),
     vscode.commands.registerCommand(
-      "cairn.addFile",
+      "polycarbonchat.addFile",
       async (uri?: vscode.Uri, selected?: vscode.Uri[]) => {
         const targets = selected?.length ? selected : uri ? [uri] : [];
         const fallback = vscode.window.activeTextEditor?.document.uri;
@@ -108,8 +109,8 @@ export function activate(context: vscode.ExtensionContext): void {
         }
       },
     ),
-    vscode.commands.registerCommand("cairn.openSettings", () =>
-      vscode.commands.executeCommand("workbench.action.openSettings", "cairn"),
+    vscode.commands.registerCommand("polycarbonchat.openSettings", () =>
+      vscode.commands.executeCommand("workbench.action.openSettings", "polycarbonchat"),
     ),
   );
 }

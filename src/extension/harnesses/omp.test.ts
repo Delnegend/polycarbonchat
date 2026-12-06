@@ -127,7 +127,7 @@ describe("harnessFor", () => {
 describe("omp.filterHistory", () => {
   /** A folder laid out like Oh My Pi's: one folder per project, one file per chat, named by time and id. */
   function storage(chats: Record<string, { folder: string; content: string }>) {
-    const root = mkdtempSync(join(tmpdir(), "cairn-omp-"));
+    const root = mkdtempSync(join(tmpdir(), "polycarbonchat-omp-"));
     for (const [id, { folder, content }] of Object.entries(chats)) {
       mkdirSync(join(root, "sessions", folder), { recursive: true });
       writeFileSync(
@@ -182,7 +182,7 @@ describe("omp.filterHistory", () => {
 
   it("shows everything when Oh My Pi's folder is not where it was expected", async () => {
     const all = [meta("a"), meta("b")];
-    const missing = join(tmpdir(), "cairn-no-such-folder-xyz");
+    const missing = join(tmpdir(), "polycarbonchat-no-such-folder-xyz");
     expect(
       ids(await omp.filterHistory!(all, agent({ env: { PI_CODING_AGENT_DIR: missing } }))),
     ).toEqual(["a", "b"]);

@@ -178,7 +178,7 @@ export class FileIndex {
 
 /** Serves old/new text for the side-by-side diff editor. */
 export class DiffContent implements vscode.TextDocumentContentProvider {
-  static readonly scheme = "cairn-diff";
+  static readonly scheme = "polycarbonchat-diff";
   private readonly docs = new Map<string, string>();
   private counter = 0;
 

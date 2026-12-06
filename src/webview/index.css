@@ -16,7 +16,7 @@
 /*
  * Design tokens. The look follows opencode: a quiet neutral palette where every layer is the
  * foreground colour at a low alpha over the background, hairline borders, soft elevation.
- * Inside VS Code the background and foreground come from the active theme, so Cairn blends in.
+ * Inside VS Code the background and foreground come from the active theme, so PolycarbonChat blends in.
  */
 :root {
   color-scheme: light;

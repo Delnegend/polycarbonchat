@@ -34,7 +34,7 @@ export const MERMAID_SAMPLES: MermaidSample[] = [
     code: `sequenceDiagram
     autonumber
     participant U as User
-    participant C as Cairn
+    participant C as PolycarbonChat
     participant A as Agent
     U->>C: Send prompt
     C->>A: session/prompt
@@ -115,7 +115,7 @@ export const MERMAID_SAMPLES: MermaidSample[] = [
   {
     name: "User journey",
     code: `journey
-    title A day with Cairn
+    title A day with PolycarbonChat
     section Morning
         Open the chat: 5: Me
         Pick a model: 4: Me
@@ -191,7 +191,7 @@ export const MERMAID_SAMPLES: MermaidSample[] = [
   {
     name: "Mind map",
     code: `mindmap
-  root((Cairn))
+  root((PolycarbonChat))
     Chat
       Timeline
       Composer
@@ -278,12 +278,12 @@ Editing,Answer,50`,
   {
     name: "C4 diagram",
     code: `C4Context
-    title Cairn in context
+    title PolycarbonChat in context
     Person(user, "Developer", "Chats with coding agents")
-    System(cairn, "Cairn", "VS Code extension")
+    System(polycarbonchat, "PolycarbonChat", "VS Code extension")
     System_Ext(agent, "Coding agent", "Any ACP agent")
-    Rel(user, cairn, "Uses")
-    Rel(cairn, agent, "Talks ACP over stdio")`,
+    Rel(user, polycarbonchat, "Uses")
+    Rel(polycarbonchat, agent, "Talks ACP over stdio")`,
   },
   {
     name: "Radar chart",

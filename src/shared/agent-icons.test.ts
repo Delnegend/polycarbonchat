@@ -53,7 +53,7 @@ describe("the settings schema", () => {
       };
     };
   };
-  const agents = manifest.contributes.configuration.properties["cairn.agents"]!;
+  const agents = manifest.contributes.configuration.properties["polycarbonchat.agents"]!;
 
   it("lists exactly the built-in icons", () => {
     const listed = agents.items.properties.icon.anyOf.find((b) => b.enum)?.enum;

@@ -1,4 +1,4 @@
-/** The cairn mark: three balanced stones. */
+/** The mark: three balanced stones. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">

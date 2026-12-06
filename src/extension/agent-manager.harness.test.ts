@@ -21,7 +21,7 @@ const TALKED = EMPTY + line("message", { role: "user" }) + "\n";
  * conversation. Its chat files are laid out as Oh My Pi lays them out.
  */
 function world(name: string) {
-  const dir = mkdtempSync(join(tmpdir(), "cairn-harness-"));
+  const dir = mkdtempSync(join(tmpdir(), "polycarbonchat-harness-"));
   const store = join(dir, "store.json");
   const chats = [
     { id: "fake-1", state: { model: "fast", effort: "low" }, used: false },
@@ -73,7 +73,7 @@ describe("history for an agent with special treatment", () => {
 
   it("lists everything for any other agent", async () => {
     const { manager, history } = world("some-other-agent");
-    // (The empty chat Cairn keeps ready is hidden for every agent.)
+    // (The empty chat PolycarbonChat keeps ready is hidden for every agent.)
     expect((await history()).sort()).toEqual(["fake-1", "fake-2"]);
     manager.dispose();
   });

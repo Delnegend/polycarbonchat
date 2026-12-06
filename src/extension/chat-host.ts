@@ -19,7 +19,7 @@ type Client = {
 
 /** Owns the chat webviews (sidebar and editor tab) and routes their messages to the agent manager. */
 export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
-  static readonly viewType = "cairn.chat";
+  static readonly viewType = "polycarbonchat.chat";
 
   private readonly clients = new Set<Client>();
   private readonly queued: Attachment[] = [];
@@ -43,16 +43,16 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     const settings = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (!e.affectsConfiguration("cairn.verbosity")) return;
+      if (!e.affectsConfiguration("polycarbonchat.verbosity")) return;
       const message: HostToWebview = { type: "detail", detail: this.detail() };
       for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     this.subscription = vscode.Disposable.from(forward, settings);
   }
 
-  /** How much of the agent's work the chat shows (the `cairn.verbosity` setting). */
+  /** How much of the agent's work the chat shows (the `polycarbonchat.verbosity` setting). */
   private detail(): DetailPreset {
-    const value = vscode.workspace.getConfiguration("cairn").get<string>("verbosity");
+    const value = vscode.workspace.getConfiguration("polycarbonchat").get<string>("verbosity");
     return isDetailPreset(value) ? value : DEFAULT_DETAIL;
   }
 
@@ -71,12 +71,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       return;
     }
     const panel = vscode.window.createWebviewPanel(
-      "cairn.panel",
-      "Cairn",
+      "polycarbonchat.panel",
+      "PolycarbonChat",
       vscode.ViewColumn.Beside,
       this.webviewOptions(),
     );
-    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, "media", "cairn.svg");
+    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, "media", "polycarbonchat.svg");
     this.panel = panel;
     const attached = this.attach(panel.webview, "editor");
     panel.onDidDispose(() => {
@@ -88,7 +88,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   /** Brings a chat into view: the editor tab if one is open, otherwise the sidebar. */
   async reveal(): Promise<void> {
     if (this.panel) this.panel.reveal(undefined, true);
-    else await vscode.commands.executeCommand("cairn.chat.focus");
+    else await vscode.commands.executeCommand("polycarbonchat.chat.focus");
   }
 
   /** Hands an attachment to the composer, waiting for the chat to load if it is not open yet. */
@@ -252,7 +252,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       }
       case "detail/set":
         await vscode.workspace
-          .getConfiguration("cairn")
+          .getConfiguration("polycarbonchat")
           .update("verbosity", message.detail, vscode.ConfigurationTarget.Global);
         return;
       case "efforts/discover":
@@ -276,7 +276,10 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         );
         return;
       case "settings/open":
-        await vscode.commands.executeCommand("workbench.action.openSettings", "cairn.agents");
+        await vscode.commands.executeCommand(
+          "workbench.action.openSettings",
+          "polycarbonchat.agents",
+        );
         return;
       case "editor/open":
         this.openPanel();
@@ -305,7 +308,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="${style.toString()}" />
-    <title>Cairn</title>
+    <title>PolycarbonChat</title>
   </head>
   <body>
     <div id="root"></div>

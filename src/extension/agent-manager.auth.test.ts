@@ -15,7 +15,7 @@ const agents: AgentConfig[] = [
     args: [fixture],
     env: { FAKE_MODE: "auth" },
   },
-  { id: "missing", name: "Missing", command: "cairn-test-no-such-program" },
+  { id: "missing", name: "Missing", command: "polycarbonchat-test-no-such-program" },
 ];
 testAgents.current = agents;
 
@@ -89,7 +89,7 @@ describe("agent status after starting", () => {
     await expect(manager.start("missing")).rejects.toThrow(/Could not find/);
     const state = manager.agentStates().find((a) => a.id === "missing");
     expect(state?.status).toBe("error");
-    expect(state?.error).toContain("cairn-test-no-such-program");
+    expect(state?.error).toContain("polycarbonchat-test-no-such-program");
     manager.dispose();
   });
 
@@ -105,9 +105,9 @@ describe("agents in the settings", () => {
   it("get their name and icon worked out when the settings leave them out", async () => {
     const original = testAgents.current;
     testAgents.current = [
-      { id: "claude", command: "cairn-test-no-such-program" },
-      { id: "my-agent", command: "cairn-test-no-such-program" },
-      { id: "work", name: "Work bot", icon: null, command: "cairn-test-no-such-program" },
+      { id: "claude", command: "polycarbonchat-test-no-such-program" },
+      { id: "my-agent", command: "polycarbonchat-test-no-such-program" },
+      { id: "work", name: "Work bot", icon: null, command: "polycarbonchat-test-no-such-program" },
     ];
     try {
       const manager = new AgentManager(createContext(), createLog().log);

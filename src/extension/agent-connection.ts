@@ -70,7 +70,7 @@ export class AgentConnection {
         reject(
           new AgentStartError(
             error.code === "ENOENT"
-              ? `Could not find "${config.command}". Install it, or fix the command in the cairn.agents setting.`
+              ? `Could not find "${config.command}". Install it, or fix the command in the polycarbonchat.agents setting.`
               : `Could not start "${config.command}": ${error.message}`,
           ),
         );
@@ -97,7 +97,7 @@ export class AgentConnection {
       );
 
       const app = acp
-        .client({ name: "cairn" })
+        .client({ name: "polycarbonchat" })
         .onNotification(acp.methods.client.session.update, ({ params }) => {
           handlers.onUpdate(params.sessionId, params.update);
         })
@@ -135,7 +135,7 @@ export class AgentConnection {
             // Lets the agent show the work of subagents it starts, instead of hiding it.
             subagents: {},
           },
-          clientInfo: { name: "cairn", title: "Cairn", version },
+          clientInfo: { name: "polycarbonchat", title: "PolycarbonChat", version },
         }),
         new Promise<never>((_, reject) => {
           child.once("exit", (code) => {

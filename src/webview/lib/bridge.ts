@@ -52,7 +52,7 @@ function devBridge(): Bridge {
     },
     load: (key) => {
       try {
-        const raw = localStorage.getItem(`cairn:${key}`);
+        const raw = localStorage.getItem(`polycarbonchat:${key}`);
         return raw ? (JSON.parse(raw) as never) : undefined;
       } catch {
         return undefined;
@@ -60,7 +60,7 @@ function devBridge(): Bridge {
     },
     save: (key, value) => {
       try {
-        localStorage.setItem(`cairn:${key}`, JSON.stringify(value));
+        localStorage.setItem(`polycarbonchat:${key}`, JSON.stringify(value));
       } catch {
         // Storage can be unavailable; remembering the last chat is only a convenience.
       }

@@ -1,6 +1,6 @@
 import type { SessionEventBody } from "./protocol";
 
-/** The sounds Cairn can make: the agent finished, it needs an answer, or something went wrong. */
+/** The sounds PolycarbonChat can make: the agent finished, it needs an answer, or something went wrong. */
 export const SOUND_KINDS = ["done", "input", "error"] as const;
 export type SoundKind = (typeof SOUND_KINDS)[number];
 

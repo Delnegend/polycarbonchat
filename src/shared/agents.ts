@@ -11,7 +11,7 @@ export function resolveAgent(config: AgentConfig): ResolvedAgent {
   return { ...config, name, icon };
 }
 
-/** Used when the `cairn.agents` setting is empty. Keep in sync with package.json. */
+/** Used when the `polycarbonchat.agents` setting is empty. Keep in sync with package.json. */
 export const DEFAULT_AGENTS: AgentConfig[] = [
   { id: "opencode", command: "opencode", args: ["acp"] },
   { id: "claude", command: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"] },

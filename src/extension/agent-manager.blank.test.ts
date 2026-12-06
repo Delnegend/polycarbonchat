@@ -17,10 +17,10 @@ type Saved = { id: string; state: { model: string; effort: string }; used: boole
 /**
  * An agent like Oh My Pi: it writes a chat to its history the moment one is created, can reopen and close chats,
  * but cannot delete them. A chat that is created and not used is therefore in its history for good, which is
- * where the "New chat" entries in Cairn's history came from.
+ * where the "New chat" entries in PolycarbonChat's history came from.
  */
 function world(mode: "persist" | "persist-resume" | "ok" = "persist") {
-  const store = join(mkdtempSync(join(tmpdir(), "cairn-blank-")), "store.json");
+  const store = join(mkdtempSync(join(tmpdir(), "polycarbonchat-blank-")), "store.json");
   testAgents.current = [
     {
       id: "omp",

@@ -1,8 +1,8 @@
 {
-  "name": "cairn-sounds",
-  "displayName": "Cairn Sounds",
+  "name": "polycarbonchat-sounds",
+  "displayName": "PolycarbonChat Sounds",
   "version": "0.1.0",
-  "description": "Plays Cairn's notification sounds on your own computer when you use Cairn over Remote SSH, in a dev container or in WSL.",
+  "description": "Plays PolycarbonChat's notification sounds on your own computer when you use PolycarbonChat over Remote SSH, in a dev container or in WSL.",
   "categories": [
     "Other"
   ],
@@ -13,25 +13,25 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Delnegend/cairn.git"
+    "url": "https://github.com/Delnegend/polycarbonchat.git"
   },
   "publisher": "Delnegend",
   "main": "./extension.cjs",
   "contributes": {
     "commands": [
       {
-        "command": "cairnSounds.play",
-        "title": "Cairn Sounds: Play a sound (used by Cairn)"
+        "command": "polycarbonchatSounds.play",
+        "title": "PolycarbonChat Sounds: Play a sound (used by PolycarbonChat)"
       },
       {
-        "command": "cairnSounds.test",
-        "title": "Cairn Sounds: Test the sounds"
+        "command": "polycarbonchatSounds.test",
+        "title": "PolycarbonChat Sounds: Test the sounds"
       }
     ],
     "menus": {
       "commandPalette": [
         {
-          "command": "cairnSounds.play",
+          "command": "polycarbonchatSounds.play",
           "when": "false"
         }
       ]

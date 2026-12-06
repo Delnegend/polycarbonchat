@@ -13,8 +13,8 @@ const read = (path: string) =>
 const main = read("package.json");
 const companion = read("companion/package.json");
 
-describe("Cairn and its Cairn Sounds companion", () => {
-  it("run in the right places: Cairn beside the workspace, the companion always on the user's own machine", () => {
+describe("PolycarbonChat and its PolycarbonChat Sounds companion", () => {
+  it("run in the right places: PolycarbonChat beside the workspace, the companion always on the user's own machine", () => {
     expect(companion.extensionKind).toEqual(["ui"]);
     // No kind, or one that lets it run where the workspace is.
     expect(main.extensionKind === undefined || main.extensionKind.includes("workspace")).toBe(true);
@@ -28,14 +28,14 @@ describe("Cairn and its Cairn Sounds companion", () => {
     expect(companion.repository).toEqual(main.repository);
   });
 
-  it("agree on the command Cairn runs, which is hidden from the Command Palette", () => {
+  it("agree on the command PolycarbonChat runs, which is hidden from the Command Palette", () => {
     const commands = companion.contributes.commands.map((c: { command: string }) => c.command);
     expect(commands).toContain(COMPANION_PLAY_COMMAND);
     const hidden = companion.contributes.menus.commandPalette;
     expect(hidden).toContainEqual({ command: COMPANION_PLAY_COMMAND, when: "false" });
   });
 
-  it("do not make Cairn depend on the companion, so a Cairn installed on its own still works", () => {
+  it("do not make PolycarbonChat depend on the companion, so a PolycarbonChat installed on its own still works", () => {
     expect(main.extensionDependencies).toBeUndefined();
     expect(main.extensionPack).toBeUndefined();
   });
