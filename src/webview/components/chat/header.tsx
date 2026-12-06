@@ -8,12 +8,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { BIONIC_SCALE, scaleIndex } from "@shared/bionic";
 import { VERBOSITY_SCALE } from "@shared/detail";
 import { actions, sessionTitle, useStore } from "@/lib/store";
 
 import { AgentIcon } from "./agent-icon";
 import { NewChatButton } from "./new-chat-button";
 import { SessionPicker } from "./session-picker";
+import { BionicControl } from "./bionic-control";
 import { VerbosityControl } from "./verbosity-control";
 
 export function Header() {
@@ -22,6 +24,7 @@ export function Header() {
   const state = useStore((s) => (s.active ? s.states[s.active.sessionId] : undefined));
   const surface = useStore((s) => s.surface);
   const detail = useStore((s) => s.detail);
+  const bionic = useStore((s) => s.bionic);
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
@@ -83,6 +86,24 @@ export function Header() {
             }}
           >
             <VerbosityControl />
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="h-auto cursor-default flex-col items-stretch gap-0 py-2 focus:bg-transparent"
+            onSelect={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+              if (!step) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const next =
+                BIONIC_SCALE[
+                  Math.min(BIONIC_SCALE.length - 1, Math.max(0, scaleIndex(bionic) + step))
+                ];
+              if (next !== undefined) actions.setBionic(next);
+            }}
+          >
+            <BionicControl />
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => actions.openSettings()}>

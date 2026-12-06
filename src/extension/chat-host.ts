@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 
 import type { SoundKind } from "../shared/attention";
+import { bionicFromSettings, clampStem } from "../shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
 import { AgentManager, errorMessage } from "./agent-manager";
@@ -18,6 +19,9 @@ type Client = {
 };
 
 /** Owns the chat webviews (sidebar and editor tab) and routes their messages to the agent manager. */
+/** How long to wait after a bionic reading setting changes, so its two settings are read together. */
+const BIONIC_SETTLE_MS = 50;
+
 export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewType = "polycarbonchat.chat";
 
@@ -43,11 +47,34 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       for (const client of this.clients) if (client.ready) this.post(client, message);
     });
     const settings = vscode.workspace.onDidChangeConfiguration((e) => {
-      if (!e.affectsConfiguration("polycarbonchat.verbosity")) return;
-      const message: HostToWebview = { type: "detail", detail: this.detail() };
-      for (const client of this.clients) if (client.ready) this.post(client, message);
+      const broadcast = (message: HostToWebview) => {
+        for (const client of this.clients) if (client.ready) this.post(client, message);
+      };
+      if (e.affectsConfiguration("polycarbonchat.verbosity")) {
+        broadcast({ type: "detail", detail: this.detail() });
+      }
+      if (
+        e.affectsConfiguration("polycarbonchat.bionicReading") ||
+        e.affectsConfiguration("polycarbonchat.bionicReadingStem")
+      ) {
+        // Turning it on writes two settings, one after the other. Waiting a moment sends the finished result once,
+        // instead of a half-written one first.
+        clearTimeout(this.bionicTimer);
+        this.bionicTimer = setTimeout(
+          () => broadcast({ type: "bionic", bionic: this.bionic() }),
+          BIONIC_SETTLE_MS,
+        );
+      }
     });
     this.subscription = vscode.Disposable.from(forward, settings);
+  }
+
+  private bionicTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Bionic reading, as one number: `0` when off, else the share of each word in bold (the two `bionicReading` settings). */
+  private bionic(): number {
+    const config = vscode.workspace.getConfiguration("polycarbonchat");
+    return bionicFromSettings(config.get("bionicReading"), config.get("bionicReadingStem"));
   }
 
   /** How much of the agent's work the chat shows (the `polycarbonchat.verbosity` setting). */
@@ -172,6 +199,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           ...this.manager.getInit(),
           surface: client.surface,
           detail: this.detail(),
+          bionic: this.bionic(),
         });
         for (const attachment of this.queued.splice(0)) {
           this.post(client, { type: "composer/attach", attachment });
@@ -255,6 +283,19 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           .getConfiguration("polycarbonchat")
           .update("verbosity", message.detail, vscode.ConfigurationTarget.Global);
         return;
+      case "bionic/set": {
+        const config = vscode.workspace.getConfiguration("polycarbonchat");
+        // Switching it off leaves the share as it was, so switching it on again comes back to the same place.
+        if (message.bionic > 0) {
+          await config.update(
+            "bionicReadingStem",
+            clampStem(message.bionic),
+            vscode.ConfigurationTarget.Global,
+          );
+        }
+        await config.update("bionicReading", message.bionic > 0, vscode.ConfigurationTarget.Global);
+        return;
+      }
       case "efforts/discover":
         // Runs in the background; the answer arrives as "efforts" messages.
         void this.manager.discoverEfforts(message.agentId);
@@ -318,6 +359,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   dispose(): void {
+    clearTimeout(this.bionicTimer);
     this.subscription.dispose();
     this.panel?.dispose();
   }

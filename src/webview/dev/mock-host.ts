@@ -7,6 +7,7 @@
  * a prompt containing "burst" does something else (one big chunk of text, to try the streaming pace).
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
+import { bionicFromSettings } from "@shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detail";
 import { resolveAgent } from "@shared/agents";
 import type {
@@ -585,6 +586,12 @@ function optionsFor(
   ];
 }
 
+/** `?bionic=0.5` turns bionic reading on at that share of each word; leave it out for off. */
+function bionicParam(): number {
+  const value = new URLSearchParams(location.search).get("bionic");
+  return bionicFromSettings(value !== null, value === null ? undefined : Number(value));
+}
+
 function detailParam(): DetailPreset {
   const value = new URLSearchParams(location.search).get("verbosity");
   return isDetailPreset(value) ? value : DEFAULT_DETAIL;
@@ -1118,6 +1125,7 @@ export function createMockHost(
       prefs,
       efforts: {},
       detail: detailParam(),
+      bionic: bionicParam(),
     });
     if (scenario) {
       setAgent("opencode", { status: "ready" });
@@ -1268,6 +1276,9 @@ export function createMockHost(
       }
       case "detail/set":
         emit({ type: "detail", detail: message.detail });
+        return;
+      case "bionic/set":
+        emit({ type: "bionic", bionic: message.bionic });
         return;
       case "efforts/discover": {
         const values = MODEL_OPTIONS.map((m) => m.value);

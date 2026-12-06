@@ -43,6 +43,8 @@ export type Store = {
   effortsLoading: Record<string, boolean>;
   /** How much of the agent's work the timeline shows. */
   detail: DetailPreset;
+  /** Bionic reading: `0` is off, otherwise the share of each word that is bold. */
+  bionic: number;
   /** The agent chosen on the start page. */
   selectedAgentId: string | null;
   /** A prompt typed on the start page, sent as soon as its new session exists. */
@@ -68,6 +70,7 @@ export const useStore = create<Store>(() => ({
   efforts: {},
   effortsLoading: {},
   detail: DEFAULT_DETAIL,
+  bionic: 0,
   selectedAgentId: null,
   pendingPrompt: null,
 }));
@@ -135,6 +138,7 @@ export function handleHostMessage(message: HostToWebview): void {
         prefs: message.prefs,
         efforts: message.efforts,
         detail: message.detail,
+        bionic: message.bionic,
         selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
         metas,
       });
@@ -167,6 +171,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "detail":
       set({ detail: message.detail });
+      return;
+    case "bionic":
+      set({ bionic: message.bionic });
       return;
     case "sound":
       playSound(message.url);
@@ -389,6 +396,14 @@ export const actions = {
   setDetail(detail: DetailPreset): void {
     set({ detail });
     bridge.post({ type: "detail/set", detail });
+  },
+  /** Shows bionic reading at a share of each word in the chat without saving it, while the slider is dragged. */
+  previewBionic(bionic: number): void {
+    set({ bionic });
+  },
+  setBionic(bionic: number): void {
+    set({ bionic });
+    bridge.post({ type: "bionic/set", bionic });
   },
   toggleFavorite(agentId: string, configId: string, value: string, favorite: boolean): void {
     const key = prefKey(agentId, configId);

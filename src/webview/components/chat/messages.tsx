@@ -104,7 +104,7 @@ export function AssistantMessage({
   return (
     <Message>
       <MessageContent>
-        {text && <Markdown text={text} />}
+        {text && <Markdown text={text} bionic />}
         {item.images.map((image, index) => (
           <img
             key={index}

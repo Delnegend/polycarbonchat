@@ -388,6 +388,18 @@
             "Your prompt and the agent's final answer. While it works, one status line says what it is doing."
           ],
           "markdownDescription": "How much of the agent's work the chat shows, from `messages` (least) to `everything` (most). Also a slider in the chat's `...` menu. Errors, warnings and permission prompts always show."
+        },
+        "polycarbonchat.bionicReading": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Bionic reading: set the first part of every word in the agent's answers in bold, as a handhold for the eyes. Code is left alone. Also a slider in the chat's `...` menu, which sets this and `#polycarbonchat.bionicReadingStem#` together."
+        },
+        "polycarbonchat.bionicReadingStem": {
+          "type": "number",
+          "default": 0.5,
+          "minimum": 0.1,
+          "maximum": 0.9,
+          "markdownDescription": "How much of each word is bold when `#polycarbonchat.bionicReading#` is on, as a share of its letters: `0.5` bolds the first half, `0.3` the first third. Words of three letters or fewer are bold all through."
         }
       }
     }

@@ -137,6 +137,8 @@ export type HostToWebview =
       prefs: Prefs;
       efforts: Record<string, ModelEfforts>;
       detail: DetailPreset;
+      /** Bionic reading: `0` for off, otherwise the share of each word that is bold (see `shared/bionic.ts`). */
+      bionic: number;
     }
   | { type: "agent"; agent: AgentState }
   | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null }
@@ -152,6 +154,7 @@ export type HostToWebview =
   | { type: "context"; context: EditorContext }
   | { type: "prefs"; prefs: Prefs }
   | { type: "detail"; detail: DetailPreset }
+  | { type: "bionic"; bionic: number }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
   /**
    * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
@@ -195,6 +198,7 @@ export type WebviewToHost =
       favorite: boolean;
     }
   | { type: "detail/set"; detail: DetailPreset }
+  | { type: "bionic/set"; bionic: number }
   | { type: "efforts/discover"; agentId: string }
   | {
       type: "session/model";

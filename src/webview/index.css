@@ -189,6 +189,7 @@
 @utility rail {
   position: relative;
   padding-inline-start: 14px;
+
   &::before {
     content: "";
     position: absolute;
@@ -214,6 +215,7 @@
 .markdown > :first-child {
   margin-top: 0;
 }
+
 .markdown > :last-child {
   margin-bottom: 0;
 }
@@ -231,23 +233,29 @@
   line-height: 1.3;
   letter-spacing: -0.01em;
 }
+
 .markdown h1 {
   font-size: 1.35em;
 }
+
 .markdown h2 {
   font-size: 1.2em;
 }
+
 .markdown h3 {
   font-size: 1.07em;
 }
+
 .markdown h4 {
   font-size: 1em;
   color: var(--text-muted);
 }
+
 .markdown h5 {
   font-size: 0.93em;
   color: var(--text-muted);
 }
+
 .markdown h6 {
   font-size: 0.8em;
   letter-spacing: 0.04em;
@@ -259,11 +267,33 @@
   font-weight: 600;
 }
 
+/*
+ * Bionic reading: the text goes light so that the bold start of each word stands out. Headings and bold text sit
+ * in between, and code, formulas, diagrams and keys keep their normal weight. The answers and the sample under the
+ * slider both use these two classes: `bionic-text` on the text and `bionic` on each bold word start.
+ */
+.bionic-text {
+  font-weight: 200;
+}
+
+.bionic-text :is(h1, h2, h3, h4, h5, h6, strong, th) {
+  font-weight: 500;
+}
+
+.bionic-text :is(code, pre, kbd, svg, .katex) {
+  font-weight: 400;
+}
+
+.bionic-text .bionic {
+  font-weight: 500;
+}
+
 .markdown a {
   color: var(--link);
   text-decoration: none;
   cursor: pointer;
 }
+
 .markdown a:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -274,26 +304,33 @@
   margin: 0 0 0.85em;
   padding-inline-start: 1.5em;
 }
+
 .markdown ul {
   list-style: disc;
 }
+
 .markdown ol {
   list-style: decimal;
 }
+
 .markdown li {
   margin: 0.2em 0;
   padding-inline-start: 0.2em;
 }
+
 .markdown li::marker {
   color: var(--text-faint);
 }
+
 .markdown li > p {
   margin: 0.3em 0;
 }
+
 .markdown li > ul,
 .markdown li > ol {
   margin: 0.2em 0;
 }
+
 .markdown input[type="checkbox"] {
   margin-inline-end: 0.5em;
   accent-color: var(--link);
@@ -320,6 +357,7 @@
 .markdown code {
   color: inherit;
 }
+
 .markdown code[role="link"] {
   color: var(--link);
 }
@@ -345,12 +383,14 @@
   overflow-wrap: normal;
   word-break: normal;
 }
+
 .markdown th,
 .markdown td {
   padding: 6px 12px;
   border: 1px solid var(--hairline);
   text-align: start;
 }
+
 .markdown th {
   background: var(--layer-1);
   font-weight: 600;
@@ -368,13 +408,16 @@
   border: 1px solid var(--hairline);
   border-radius: 8px;
 }
+
 .markdown summary {
   cursor: pointer;
   font-weight: 500;
 }
+
 .markdown details[open] > summary {
   margin-bottom: 0.4em;
 }
+
 .markdown kbd {
   padding: 0.08em 0.4em;
   border: 1px solid var(--hairline-strong);
@@ -384,24 +427,29 @@
   font-family: var(--font-code);
   font-size: 0.85em;
 }
+
 .markdown mark {
   padding: 0.05em 0.25em;
   border-radius: 3px;
   background: color-mix(in srgb, var(--warn) 30%, transparent);
   color: inherit;
 }
+
 .markdown ins {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
 .markdown sub,
 .markdown sup {
   line-height: 0;
 }
+
 .markdown dt {
   margin-top: 0.6em;
   font-weight: 600;
 }
+
 .markdown dd {
   margin: 0.2em 0 0 1.5em;
 }
@@ -411,6 +459,7 @@
   color: inherit;
   font-size: 1.05em;
 }
+
 .markdown .katex-display {
   margin: 0;
   padding: 0.25em 0;
@@ -426,6 +475,7 @@
   line-height: 1.55;
   tab-size: 2;
 }
+
 .code-block code {
   font-family: inherit;
   font-size: inherit;
@@ -434,10 +484,12 @@
   padding: 0;
   border-radius: 0;
 }
+
 .shiki,
 .shiki span {
   color: var(--shiki-light);
 }
+
 :root[data-theme="dark"] .shiki,
 :root[data-theme="dark"] .shiki span {
   color: var(--shiki-dark);
@@ -447,6 +499,7 @@
 .ansi-bold {
   font-weight: 600;
 }
+
 .ansi-dim {
   opacity: 0.65;
 }
@@ -461,6 +514,7 @@
     opacity: 0;
     overflow: hidden;
   }
+
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
@@ -474,6 +528,7 @@
     opacity: 1;
     overflow: hidden;
   }
+
   to {
     height: 0;
     opacity: 0;
@@ -496,6 +551,7 @@
 [data-slot="slider"] > span:has(> [data-slot="slider-thumb"]) {
   transition: left 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+
 [data-slot="slider-range"] {
   transition: right 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }

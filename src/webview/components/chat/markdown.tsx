@@ -6,6 +6,7 @@ import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 
+import { rehypeBionic } from "@/lib/bionic";
 import { rehypeLiteralUnknownHtml, schema, urlTransform } from "@/lib/markdown-html";
 import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -136,14 +137,29 @@ const components = {
 
 // Formulas (`$x$`, `$$x$$`), and HTML only as far as the allowed list in `markdown-html.ts`.
 const remarkPlugins = [remarkGfm, remarkMath];
-const rehypePlugins = [rehypeLiteralUnknownHtml, rehypeRaw, [rehypeSanitize, schema]] as never;
+const rehypePlugins: unknown[] = [rehypeLiteralUnknownHtml, rehypeRaw, [rehypeSanitize, schema]];
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
+/**
+ * `bionic` bolds the start of each word when the reader has bionic reading on. It is for text written to be read
+ * (the agent's answers), not for plans, thoughts or permission details.
+ */
+export function Markdown({
+  text,
+  className,
+  bionic = false,
+}: {
+  text: string;
+  className?: string;
+  bionic?: boolean;
+}) {
+  const stem = useStore((s) => s.bionic);
+  const on = bionic && stem > 0;
+  const plugins = on ? [...rehypePlugins, [rehypeBionic, { stem }]] : rehypePlugins;
   return (
-    <div className={cn("markdown", className)}>
+    <div className={cn("markdown", on && "bionic-text", className)}>
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
+        rehypePlugins={plugins as never}
         components={components}
         urlTransform={urlTransform}
       >
