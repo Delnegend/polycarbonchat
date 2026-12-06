@@ -1,5 +1,6 @@
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useBionicWeights } from "@/hooks/use-bionic-weights";
 import { useTheme } from "@/hooks/use-theme";
 import { actions, useStore } from "@/lib/store";
 import { hiddenActivity } from "@/lib/tools";
@@ -88,6 +89,7 @@ function Dock({ children }: { children: React.ReactNode }) {
 
 export function App() {
   useTheme();
+  useBionicWeights();
   const initialized = useStore((s) => s.initialized);
   const sessionId = useStore((s) => s.active?.sessionId ?? null);
 

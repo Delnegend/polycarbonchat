@@ -3,7 +3,13 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 
 import type { SoundKind } from "../shared/attention";
-import { bionicFromSettings, clampStem } from "../shared/bionic";
+import {
+  bionicFromSettings,
+  clampStem,
+  clampWeight,
+  weightsFromSettings,
+  type BionicWeights,
+} from "../shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
 import { AgentManager, errorMessage } from "./agent-manager";
@@ -55,15 +61,17 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       }
       if (
         e.affectsConfiguration("polycarbonchat.bionicReading") ||
-        e.affectsConfiguration("polycarbonchat.bionicReadingStem")
+        e.affectsConfiguration("polycarbonchat.bionicReadingStem") ||
+        e.affectsConfiguration("polycarbonchat.bionicReadingTextWeight") ||
+        e.affectsConfiguration("polycarbonchat.bionicReadingBoldWeight")
       ) {
         // Turning it on writes two settings, one after the other. Waiting a moment sends the finished result once,
         // instead of a half-written one first.
         clearTimeout(this.bionicTimer);
-        this.bionicTimer = setTimeout(
-          () => broadcast({ type: "bionic", bionic: this.bionic() }),
-          BIONIC_SETTLE_MS,
-        );
+        this.bionicTimer = setTimeout(() => {
+          broadcast({ type: "bionic", bionic: this.bionic() });
+          broadcast({ type: "bionic/weights", weights: this.bionicWeights() });
+        }, BIONIC_SETTLE_MS);
       }
     });
     this.subscription = vscode.Disposable.from(forward, settings);
@@ -75,6 +83,15 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   private bionic(): number {
     const config = vscode.workspace.getConfiguration("polycarbonchat");
     return bionicFromSettings(config.get("bionicReading"), config.get("bionicReadingStem"));
+  }
+
+  /** The font weights of bionic reading (the `bionicReadingTextWeight` and `bionicReadingBoldWeight` settings). */
+  private bionicWeights(): BionicWeights {
+    const config = vscode.workspace.getConfiguration("polycarbonchat");
+    return weightsFromSettings(
+      config.get("bionicReadingTextWeight"),
+      config.get("bionicReadingBoldWeight"),
+    );
   }
 
   /** How much of the agent's work the chat shows (the `polycarbonchat.verbosity` setting). */
@@ -200,6 +217,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           surface: client.surface,
           detail: this.detail(),
           bionic: this.bionic(),
+          bionicWeights: this.bionicWeights(),
         });
         for (const attachment of this.queued.splice(0)) {
           this.post(client, { type: "composer/attach", attachment });
@@ -294,6 +312,21 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           );
         }
         await config.update("bionicReading", message.bionic > 0, vscode.ConfigurationTarget.Global);
+        return;
+      }
+      case "bionic/weights/set": {
+        const config = vscode.workspace.getConfiguration("polycarbonchat");
+        const target = vscode.ConfigurationTarget.Global;
+        await config.update(
+          "bionicReadingTextWeight",
+          clampWeight(message.weights.text, 200),
+          target,
+        );
+        await config.update(
+          "bionicReadingBoldWeight",
+          clampWeight(message.weights.bold, 500),
+          target,
+        );
         return;
       }
       case "efforts/discover":

@@ -8,14 +8,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BIONIC_SCALE, scaleIndex } from "@shared/bionic";
+import { BIONIC_SCALE, WEIGHT_SCALE, scaleIndex, weightIndex } from "@shared/bionic";
 import { VERBOSITY_SCALE } from "@shared/detail";
 import { actions, sessionTitle, useStore } from "@/lib/store";
 
 import { AgentIcon } from "./agent-icon";
 import { NewChatButton } from "./new-chat-button";
 import { SessionPicker } from "./session-picker";
-import { BionicControl } from "./bionic-control";
+import { BionicControl, BionicWeightControl } from "./bionic-control";
+import { Reveal } from "./reveal";
 import { VerbosityControl } from "./verbosity-control";
 
 export function Header() {
@@ -25,6 +26,7 @@ export function Header() {
   const surface = useStore((s) => s.surface);
   const detail = useStore((s) => s.detail);
   const bionic = useStore((s) => s.bionic);
+  const weights = useStore((s) => s.bionicWeights);
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
@@ -105,6 +107,36 @@ export function Header() {
           >
             <BionicControl />
           </DropdownMenuItem>
+          {/* The weights only matter while bionic reading is on, so they slide open with it and shut without it. One
+              menu item for each, so the keyboard reaches each: arrows move between them, and left and right change
+              the weight. While they are shut the items are disabled, so the keys skip them (the sliding shut hides them, so
+              they are not dimmed too). */}
+          <Reveal show={bionic > 0} className="py-0">
+            {(["text", "bold"] as const).map((kind) => (
+              <DropdownMenuItem
+                key={kind}
+                disabled={bionic <= 0}
+                className="h-auto cursor-default flex-col items-stretch gap-0 py-1.5 focus:bg-transparent data-[disabled]:opacity-100"
+                onSelect={(e) => e.preventDefault()}
+                onKeyDown={(e) => {
+                  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const next =
+                    WEIGHT_SCALE[
+                      Math.min(
+                        WEIGHT_SCALE.length - 1,
+                        Math.max(0, weightIndex(weights[kind]) + step),
+                      )
+                    ];
+                  if (next !== undefined) actions.setBionicWeights({ ...weights, [kind]: next });
+                }}
+              >
+                <BionicWeightControl kind={kind} />
+              </DropdownMenuItem>
+            ))}
+          </Reveal>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => actions.openSettings()}>
             <SettingsIcon /> Agent settings

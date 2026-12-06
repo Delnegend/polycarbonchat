@@ -5,6 +5,7 @@
 import type * as acp from "@agentclientprotocol/sdk";
 
 import type { SoundKind } from "./attention";
+import type { BionicWeights } from "./bionic";
 import type { DetailPreset } from "./detail";
 
 export type AgentConfig = {
@@ -139,6 +140,8 @@ export type HostToWebview =
       detail: DetailPreset;
       /** Bionic reading: `0` for off, otherwise the share of each word that is bold (see `shared/bionic.ts`). */
       bionic: number;
+      /** The font weights bionic reading uses for the light text and the bold word starts. */
+      bionicWeights: BionicWeights;
     }
   | { type: "agent"; agent: AgentState }
   | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null }
@@ -155,6 +158,7 @@ export type HostToWebview =
   | { type: "prefs"; prefs: Prefs }
   | { type: "detail"; detail: DetailPreset }
   | { type: "bionic"; bionic: number }
+  | { type: "bionic/weights"; weights: BionicWeights }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
   /**
    * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
@@ -199,6 +203,7 @@ export type WebviewToHost =
     }
   | { type: "detail/set"; detail: DetailPreset }
   | { type: "bionic/set"; bionic: number }
+  | { type: "bionic/weights/set"; weights: BionicWeights }
   | { type: "efforts/discover"; agentId: string }
   | {
       type: "session/model";

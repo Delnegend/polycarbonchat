@@ -269,15 +269,17 @@
 
 /*
  * Bionic reading: the text goes light so that the bold start of each word stands out. Headings and bold text sit
- * in between, and code, formulas, diagrams and keys keep their normal weight. The answers and the sample under the
- * slider both use these two classes: `bionic-text` on the text and `bionic` on each bold word start.
+ * at 500 at least, and code, formulas, diagrams and keys keep their normal weight. The two weights are the
+ * reader's (`use-bionic-weights.ts` sets the variables from the sliders; the numbers here are only for before it
+ * has). The answers and the sample under the sliders both use these two classes: `bionic-text` on the text and
+ * `bionic` on each bold word start.
  */
 .bionic-text {
-  font-weight: 200;
+  font-weight: var(--bionic-text-weight, 200);
 }
 
 .bionic-text :is(h1, h2, h3, h4, h5, h6, strong, th) {
-  font-weight: 500;
+  font-weight: max(var(--bionic-text-weight, 200), 500);
 }
 
 .bionic-text :is(code, pre, kbd, svg, .katex) {
@@ -285,7 +287,12 @@
 }
 
 .bionic-text .bionic {
-  font-weight: 500;
+  font-weight: var(--bionic-bold-weight, 500);
+}
+
+/* A bold start is never lighter than the heading or bold text around it. */
+.bionic-text :is(h1, h2, h3, h4, h5, h6, strong, th) .bionic {
+  font-weight: max(var(--bionic-bold-weight, 500), 500);
 }
 
 .markdown a {

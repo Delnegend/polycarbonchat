@@ -400,6 +400,20 @@
           "minimum": 0.1,
           "maximum": 0.9,
           "markdownDescription": "How much of each word is bold when `#polycarbonchat.bionicReading#` is on, as a share of its letters: `0.5` bolds the first half, `0.3` the first third. Words of three letters or fewer are bold all through."
+        },
+        "polycarbonchat.bionicReadingTextWeight": {
+          "type": "number",
+          "default": 200,
+          "minimum": 100,
+          "maximum": 900,
+          "markdownDescription": "The font weight of the text when `#polycarbonchat.bionicReading#` is on, from `100` (thinnest) to `900`. Light text makes the bold word starts stand out. Also a slider in the chat's `...` menu."
+        },
+        "polycarbonchat.bionicReadingBoldWeight": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "maximum": 900,
+          "markdownDescription": "The font weight of the bold start of each word when `#polycarbonchat.bionicReading#` is on, from `100` to `900` (`700` is regular bold). Also a slider in the chat's `...` menu."
         }
       }
     }

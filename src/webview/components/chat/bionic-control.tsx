@@ -1,7 +1,15 @@
 import { Slider } from "@/components/ui/slider";
 import { bionize } from "@/lib/bionic";
 import { actions, useStore } from "@/lib/store";
-import { BIONIC_SCALE, bionicLabel, scaleIndex } from "@shared/bionic";
+import {
+  BIONIC_SCALE,
+  WEIGHT_SCALE,
+  bionicLabel,
+  scaleIndex,
+  weightIndex,
+  weightName,
+  type BionicWeights,
+} from "@shared/bionic";
 
 const LAST = BIONIC_SCALE.length - 1;
 const SAMPLE = "Reading guides your eyes through every word.";
@@ -57,6 +65,39 @@ export function BionicControl() {
           ),
         )}
       </p>
+    </div>
+  );
+}
+
+const WEIGHT_LABEL: Record<keyof BionicWeights, string> = {
+  text: "Text weight",
+  bold: "Bold weight",
+};
+
+/** One of the two font weights of bionic reading, as a slider from 100 (thinnest) to 900. The menu hides it while bionic reading is off, because it does nothing then. */
+export function BionicWeightControl({ kind }: { kind: keyof BionicWeights }) {
+  const weights = useStore((s) => s.bionicWeights);
+  const index = weightIndex(weights[kind]);
+  const at = (i: number | undefined): BionicWeights => ({
+    ...weights,
+    [kind]: WEIGHT_SCALE[i ?? index] ?? weights[kind],
+  });
+
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-faint">{WEIGHT_LABEL[kind]}</span>
+        <span className="text-ui font-medium">{weightName(weights[kind])}</span>
+      </div>
+      <Slider
+        aria-label={WEIGHT_LABEL[kind]}
+        min={0}
+        max={WEIGHT_SCALE.length - 1}
+        step={1}
+        value={[index]}
+        onValueChange={([i]) => actions.previewBionicWeights(at(i))}
+        onValueCommit={([i]) => actions.setBionicWeights(at(i))}
+      />
     </div>
   );
 }

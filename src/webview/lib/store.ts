@@ -9,6 +9,7 @@ import type {
   SessionMeta,
 } from "@shared/protocol";
 import { prefKey } from "@shared/protocol";
+import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
 import { create } from "zustand";
@@ -45,6 +46,8 @@ export type Store = {
   detail: DetailPreset;
   /** Bionic reading: `0` is off, otherwise the share of each word that is bold. */
   bionic: number;
+  /** The font weights of bionic reading: the light text and the bold word starts. */
+  bionicWeights: BionicWeights;
   /** The agent chosen on the start page. */
   selectedAgentId: string | null;
   /** A prompt typed on the start page, sent as soon as its new session exists. */
@@ -71,6 +74,7 @@ export const useStore = create<Store>(() => ({
   effortsLoading: {},
   detail: DEFAULT_DETAIL,
   bionic: 0,
+  bionicWeights: DEFAULT_WEIGHTS,
   selectedAgentId: null,
   pendingPrompt: null,
 }));
@@ -139,6 +143,7 @@ export function handleHostMessage(message: HostToWebview): void {
         efforts: message.efforts,
         detail: message.detail,
         bionic: message.bionic,
+        bionicWeights: message.bionicWeights,
         selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
         metas,
       });
@@ -174,6 +179,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "bionic":
       set({ bionic: message.bionic });
+      return;
+    case "bionic/weights":
+      set({ bionicWeights: message.weights });
       return;
     case "sound":
       playSound(message.url);
@@ -404,6 +412,14 @@ export const actions = {
   setBionic(bionic: number): void {
     set({ bionic });
     bridge.post({ type: "bionic/set", bionic });
+  },
+  /** Shows new bionic reading weights without saving them, while a slider is still being dragged. */
+  previewBionicWeights(weights: BionicWeights): void {
+    set({ bionicWeights: weights });
+  },
+  setBionicWeights(weights: BionicWeights): void {
+    set({ bionicWeights: weights });
+    bridge.post({ type: "bionic/weights/set", weights });
   },
   toggleFavorite(agentId: string, configId: string, value: string, favorite: boolean): void {
     const key = prefKey(agentId, configId);

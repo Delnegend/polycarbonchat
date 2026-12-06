@@ -7,7 +7,7 @@
  * a prompt containing "burst" does something else (one big chunk of text, to try the streaming pace).
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
-import { bionicFromSettings } from "@shared/bionic";
+import { DEFAULT_WEIGHTS, bionicFromSettings } from "@shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detail";
 import { resolveAgent } from "@shared/agents";
 import type {
@@ -1126,6 +1126,7 @@ export function createMockHost(
       efforts: {},
       detail: detailParam(),
       bionic: bionicParam(),
+      bionicWeights: DEFAULT_WEIGHTS,
     });
     if (scenario) {
       setAgent("opencode", { status: "ready" });
@@ -1279,6 +1280,9 @@ export function createMockHost(
         return;
       case "bionic/set":
         emit({ type: "bionic", bionic: message.bionic });
+        return;
+      case "bionic/weights/set":
+        emit({ type: "bionic/weights", weights: message.weights });
         return;
       case "efforts/discover": {
         const values = MODEL_OPTIONS.map((m) => m.value);

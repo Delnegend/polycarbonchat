@@ -83,14 +83,16 @@ Errors, warnings, interruptions and permission prompts always show, whatever the
 
 ## Bionic reading
 
-Bold the first part of every word in the agent's answers, so the eye has something to hold on to. Drag the **Bionic reading** slider in the `...` menu of the chat header: the left end is off, and each step to the right makes more of every word bold (`10%` to `90%`). A sample line under the slider shows the effect, and the chat changes as you drag.
+Bold the first part of every word in the agent's answers, so the eye has something to hold on to. The **Bionic reading** sliders are in the `...` menu of the chat header. The first one is how much of each word is bold: the left end is off, and each step to the right makes more of every word bold (`10%` to `90%`). The other two set the font weight of the text (light, so the bold part stands out) and of the bold part. A sample line under the first slider shows the effect, and the chat changes as you drag.
 
-It is saved in two settings, which you can also edit by hand:
+It is saved in settings, which you can also edit by hand:
 
-| Setting                            | What it does                                                                                                                 |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `polycarbonchat.bionicReading`     | `true` turns it on. Default `false`                                                                                          |
-| `polycarbonchat.bionicReadingStem` | The share of each word that is bold, `0.1` to `0.9`. Default `0.5`, the first half. Words of 3 letters or fewer are all bold |
+| Setting                                 | What it does                                                                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `polycarbonchat.bionicReading`          | `true` turns it on. Default `false`                                                                                          |
+| `polycarbonchat.bionicReadingStem`      | The share of each word that is bold, `0.1` to `0.9`. Default `0.5`, the first half. Words of 3 letters or fewer are all bold |
+| `polycarbonchat.bionicReadingTextWeight` | The font weight of the text, `100` (thinnest) to `900`. Default `200`                                                        |
+| `polycarbonchat.bionicReadingBoldWeight` | The font weight of the bold part, `100` to `900`. Default `500`                                                              |
 
 Letters of every language count as words (accents included), and a contraction like "don't" is one word. Code, formulas and diagrams are never touched, and copying text gives the words as written.
 
