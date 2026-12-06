@@ -1,0 +1,54 @@
+{
+  "name": "cairn-sounds",
+  "displayName": "Cairn Sounds",
+  "version": "0.1.0",
+  "description": "Plays Cairn's notification sounds on your own computer when you use Cairn over Remote SSH, in a dev container or in WSL.",
+  "categories": [
+    "Other"
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "Delnegend",
+    "email": "kiennguyen19323@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Delnegend/cairn.git"
+  },
+  "publisher": "Delnegend",
+  "main": "./extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cairnSounds.play",
+        "title": "Cairn Sounds: Play a sound (used by Cairn)"
+      },
+      {
+        "command": "cairnSounds.test",
+        "title": "Cairn Sounds: Test the sounds"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "cairnSounds.play",
+          "when": "false"
+        }
+      ]
+    }
+  },
+  "activationEvents": [],
+  "extensionKind": [
+    "ui"
+  ],
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  }
+}

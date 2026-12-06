@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import * as vscode from "vscode";
 
+import type { SoundKind } from "../shared/attention";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
 import { AgentManager, errorMessage } from "./agent-manager";
@@ -31,6 +32,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
     private readonly manager: AgentManager,
     private readonly files: FileIndex,
     private readonly diffs: DiffContent,
+    /**
+     * Keep the chat alive while it is hidden. The chat is normally thrown away when another panel is in front,
+     * which saves memory but means it cannot play a sound then. Over Remote SSH and in dev containers it is the
+     * one part that runs on the user's own machine, so there it is kept (see `sounds.ts`).
+     */
+    private readonly keepAlive = false,
   ) {
     const forward = manager.onMessage((message) => {
       for (const client of this.clients) if (client.ready) this.post(client, message);
@@ -101,11 +108,32 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
     }
   }
 
+  /** How the sidebar chat is registered: the same options as the editor tab, but VS Code wants them here. */
+  registrationOptions(): { webviewOptions: { retainContextWhenHidden: boolean } } {
+    return { webviewOptions: { retainContextWhenHidden: this.keepAlive } };
+  }
+
+  /** Asks every open chat to play a sound. True if at least one was open to ask. */
+  playSound(kind: SoundKind): boolean {
+    let asked = false;
+    for (const client of this.clients) {
+      if (!client.ready) continue;
+      // The chat can only read what VS Code gives it an address for, and the address differs between chats.
+      const file = vscode.Uri.joinPath(this.extensionUri, "media", "sounds", `${kind}.wav`);
+      this.post(client, { type: "sound", kind, url: client.webview.asWebviewUri(file).toString() });
+      asked = true;
+    }
+    return asked;
+  }
+
   private webviewOptions(): vscode.WebviewOptions & vscode.WebviewPanelOptions {
     return {
       enableScripts: true,
-      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview")],
-      retainContextWhenHidden: false,
+      localResourceRoots: [
+        vscode.Uri.joinPath(this.extensionUri, "dist", "webview"),
+        vscode.Uri.joinPath(this.extensionUri, "media", "sounds"),
+      ],
+      retainContextWhenHidden: this.keepAlive,
     };
   }
 
@@ -266,6 +294,8 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       `img-src ${webview.cspSource} data: https:`,
       `style-src ${webview.cspSource} 'unsafe-inline'`,
       `font-src ${webview.cspSource}`,
+      // The chat plays the sounds itself when it is the part that runs on the user's machine.
+      `media-src ${webview.cspSource}`,
       `script-src 'nonce-${nonce}' ${webview.cspSource}`,
     ].join("; ");
     return `<!doctype html>

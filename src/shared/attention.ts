@@ -1,7 +1,12 @@
 import type { SessionEventBody } from "./protocol";
 
 /** The sounds Cairn can make: the agent finished, it needs an answer, or something went wrong. */
-export type SoundKind = "done" | "input" | "error";
+export const SOUND_KINDS = ["done", "input", "error"] as const;
+export type SoundKind = (typeof SOUND_KINDS)[number];
+
+export function isSoundKind(value: unknown): value is SoundKind {
+  return typeof value === "string" && (SOUND_KINDS as readonly string[]).includes(value);
+}
 
 /**
  * Which sound, if any, an event deserves, because it is a moment the user is probably waiting for. A turn the user

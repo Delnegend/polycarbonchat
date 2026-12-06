@@ -4,6 +4,7 @@
  */
 import type * as acp from "@agentclientprotocol/sdk";
 
+import type { SoundKind } from "./attention";
 import type { DetailPreset } from "./detail";
 
 export type AgentConfig = {
@@ -152,6 +153,11 @@ export type HostToWebview =
   | { type: "prefs"; prefs: Prefs }
   | { type: "detail"; detail: DetailPreset }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
+  /**
+   * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
+   * user's own machine and the extension does not.
+   */
+  | { type: "sound"; kind: SoundKind; url: string }
   | { type: "toast"; level: "info" | "error"; message: string };
 
 export type WebviewToHost =

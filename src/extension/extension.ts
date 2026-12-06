@@ -5,7 +5,8 @@ import * as vscode from "vscode";
 import type { Attachment } from "../shared/protocol";
 import { AgentManager } from "./agent-manager";
 import { ChatHost } from "./chat-host";
-import { SoundPlayer, soundMode } from "./sounds";
+import type { SoundKind } from "../shared/attention";
+import { OsSoundPlayer, SoundPlayer, chatViewOutput, companionOutput, soundMode } from "./sounds";
 import { DiffContent, FileIndex } from "./workspace";
 
 function selectionAttachment(editor: vscode.TextEditor): Attachment {
@@ -34,15 +35,38 @@ export function activate(context: vscode.ExtensionContext): void {
   const manager = new AgentManager(context, log);
   activeManager = manager;
   const diffs = new DiffContent();
-  const host = new ChatHost(context.extensionUri, manager, new FileIndex(), diffs);
+  const remote =
+    context.extension.extensionKind === vscode.ExtensionKind.Workspace ||
+    vscode.env.uiKind === vscode.UIKind.Web;
+  const osPlayer = new OsSoundPlayer({ log: (line) => log.info(line) });
+  const soundsOn = soundMode(vscode.workspace.getConfiguration("cairn").get("sounds")) !== "off";
+  // The chat is kept alive in the background only where it has to play the sounds, because that costs memory. This
+  // is read once, when the view is made, so changing the setting takes a reload to take effect.
+  const host = new ChatHost(
+    context.extensionUri,
+    manager,
+    new FileIndex(),
+    diffs,
+    remote && soundsOn,
+  );
   manager.onAttention = () => void host.reveal();
+  const soundFile = (kind: SoundKind) =>
+    vscode.Uri.joinPath(context.extensionUri, "media", "sounds", `${kind}.wav`).fsPath;
+  // Where Cairn runs is not where the user is when it is used over Remote SSH, in a dev container or in a browser.
+  // There its own speakers are out of reach, so it asks the companion extension (which VS Code runs on the user's
+  // machine) and failing that the chat view (which always runs there).
   const sounds = new SoundPlayer({
-    file: (kind) =>
-      vscode.Uri.joinPath(context.extensionUri, "media", "sounds", `${kind}.wav`).fsPath,
     // Read each time, so changing the setting takes effect at once.
     mode: () => soundMode(vscode.workspace.getConfiguration("cairn").get("sounds")),
     focused: () => vscode.window.state.focused,
-    log: (line) => log.info(line),
+    outputs: remote
+      ? [
+          companionOutput((command, ...args) => vscode.commands.executeCommand(command, ...args), {
+            log: (line) => log.info(line),
+          }),
+          chatViewOutput((kind) => host.playSound(kind)),
+        ]
+      : [(kind) => osPlayer.play(soundFile(kind))],
   });
   manager.onSound = (kind) => sounds.play(kind);
 
@@ -51,7 +75,7 @@ export function activate(context: vscode.ExtensionContext): void {
     manager,
     host,
     vscode.workspace.registerTextDocumentContentProvider(DiffContent.scheme, diffs),
-    vscode.window.registerWebviewViewProvider(ChatHost.viewType, host),
+    vscode.window.registerWebviewViewProvider(ChatHost.viewType, host, host.registrationOptions()),
     vscode.commands.registerCommand("cairn.newChat", async () => {
       await host.reveal();
       const agentId = manager.defaultAgentId();

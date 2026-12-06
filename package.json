@@ -361,7 +361,7 @@
             "Play it only while another window is in front, because you are not watching the chat.",
             "Never play a sound."
           ],
-          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. The sound plays on the machine VS Code's extensions run on, so over SSH it plays on the remote machine."
+          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. Over Remote SSH, in a dev container or in WSL the sound plays on your own computer: through the Cairn Sounds companion extension if it is installed there, otherwise in the Cairn chat view while it is open (which is then kept alive in the background, using more memory; changing this setting takes a window reload to apply there)."
         },
         "cairn.verbosity": {
           "type": "string",

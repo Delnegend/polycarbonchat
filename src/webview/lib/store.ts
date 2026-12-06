@@ -14,6 +14,7 @@ import { createSessionState, reduceAll, reduceSession, type SessionState } from 
 import { create } from "zustand";
 
 import { bridge } from "./bridge";
+import { playSound } from "./sound";
 
 export type Toast = { id: number; level: "info" | "error"; message: string };
 
@@ -166,6 +167,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "detail":
       set({ detail: message.detail });
+      return;
+    case "sound":
+      playSound(message.url);
       return;
     case "efforts":
       set((s) => ({

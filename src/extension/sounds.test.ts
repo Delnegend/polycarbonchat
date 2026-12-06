@@ -4,7 +4,16 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { SAMPLE_RATE, SOUNDS, synthesise, toWav } from "../../scripts/make-sounds";
-import { SoundPlayer, playersFor, soundMode, type SoundMode } from "./sounds";
+import {
+  COMPANION_PLAY_COMMAND,
+  OsSoundPlayer,
+  SoundPlayer,
+  chatViewOutput,
+  companionOutput,
+  playersFor,
+  soundMode,
+  type SoundMode,
+} from "./sounds";
 
 describe("soundMode", () => {
   it("reads the setting, and falls back to always for anything else", () => {
@@ -70,120 +79,49 @@ function fakeSpawn(behaviour: Record<string, Behaviour>) {
   return { spawn, started, killed };
 }
 
-function player(
-  behaviour: Record<string, Behaviour>,
-  options: {
-    mode?: SoundMode;
-    focused?: boolean;
-    now?: () => number;
-    platform?: NodeJS.Platform;
-  } = {},
-) {
+function osPlayer(behaviour: Record<string, Behaviour>, platform: NodeJS.Platform = "linux") {
   const fake = fakeSpawn(behaviour);
   const logs: string[] = [];
-  const sounds = new SoundPlayer({
-    file: (kind) => `/sounds/${kind}.wav`,
-    mode: () => options.mode ?? "always",
-    focused: () => options.focused ?? true,
-    platform: options.platform ?? "linux",
-    spawn: fake.spawn,
-    now: options.now,
-    log: (line) => logs.push(line),
-  });
-  return { sounds, logs, ...fake };
+  const player = new OsSoundPlayer({ platform, spawn: fake.spawn, log: (line) => logs.push(line) });
+  return { player, logs, ...fake };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-describe("SoundPlayer", () => {
-  it("plays the file for the sound asked for", async () => {
-    const { sounds, started } = player({ paplay: "ok" });
-    sounds.play("done");
-    await settle();
+describe("OsSoundPlayer", () => {
+  it("plays the file with the first program that works", async () => {
+    const { player, started } = osPlayer({ paplay: "ok" });
+    expect(await player.play("/sounds/done.wav")).toBe(true);
     expect(started).toEqual(["paplay"]);
   });
 
   it("moves on to the next player when one is missing or fails, and remembers the one that worked", async () => {
-    const { sounds, started } = player({ paplay: "missing", "pw-play": "fails", aplay: "ok" });
-    sounds.play("done");
-    await settle();
+    const { player, started } = osPlayer({ paplay: "missing", "pw-play": "fails", aplay: "ok" });
+    expect(await player.play("/a.wav")).toBe(true);
     expect(started).toEqual(["paplay", "pw-play", "aplay"]);
 
     // The next sound goes straight to the one that worked.
     started.length = 0;
-    sounds.play("error");
-    await settle();
+    expect(await player.play("/b.wav")).toBe(true);
     expect(started).toEqual(["aplay"]);
   });
 
   it("gives up for good, saying so once, when nothing on the system can play a sound", async () => {
-    let time = 0;
-    const fake = fakeSpawn({});
-    const logs: string[] = [];
-    const sounds = new SoundPlayer({
-      file: (kind) => `/sounds/${kind}.wav`,
-      mode: () => "always",
-      focused: () => true,
-      platform: "linux",
-      spawn: fake.spawn,
-      now: () => (time += 10_000),
-      log: (line) => logs.push(line),
-    });
-    sounds.play("done");
-    await settle();
-    const tried = fake.started.length;
-    expect(tried).toBe(6);
-    sounds.play("error");
-    sounds.play("input");
-    await settle();
-    expect(fake.started).toHaveLength(tried);
+    const { player, started, logs } = osPlayer({});
+    expect(await player.play("/a.wav")).toBe(false);
+    expect(started).toHaveLength(6);
+    expect(await player.play("/b.wav")).toBe(false);
+    expect(await player.play("/c.wav")).toBe(false);
+    expect(started).toHaveLength(6);
     expect(logs).toHaveLength(1);
   });
 
-  it("plays nothing when sounds are off", async () => {
-    const { sounds, started } = player({ paplay: "ok" }, { mode: "off" });
-    sounds.play("done");
-    await settle();
-    expect(started).toEqual([]);
-  });
-
-  it("plays only while VS Code is in the background when set to unfocused", async () => {
-    const focused = player({ paplay: "ok" }, { mode: "unfocused", focused: true });
-    focused.sounds.play("done");
-    const away = player({ paplay: "ok" }, { mode: "unfocused", focused: false });
-    away.sounds.play("done");
-    await settle();
-    expect(focused.started).toEqual([]);
-    expect(away.started).toEqual(["paplay"]);
-  });
-
-  it("plays the same sound once for a burst of events, but different sounds as they come", async () => {
-    let time = 0;
-    const { sounds, started } = player({ paplay: "ok" }, { now: () => time });
-    sounds.play("error");
-    sounds.play("error");
-    sounds.play("error");
-    sounds.play("done");
-    await settle();
-    expect(started).toHaveLength(2);
-    // After a moment the same sound may play again.
-    time += 2000;
-    sounds.play("error");
-    await settle();
-    expect(started).toHaveLength(3);
-  });
-
-  it("never throws, even when starting a program throws", () => {
-    const sounds = new SoundPlayer({
-      file: () => "/x.wav",
-      mode: () => "always",
-      focused: () => true,
+  it("never throws, even when starting a program throws", async () => {
+    const player = new OsSoundPlayer({
       platform: "linux",
       spawn: (() => {
         throw new Error("no processes for you");
       }) as never,
     });
-    expect(() => sounds.play("done")).not.toThrow();
+    await expect(player.play("/a.wav")).resolves.toBe(false);
   });
 
   describe("with a player that hangs", () => {
@@ -191,14 +129,196 @@ describe("SoundPlayer", () => {
     afterEach(() => vi.useRealTimers());
 
     it("stops it after a while instead of leaving it running", async () => {
-      const { sounds, started, killed } = player({ paplay: "hangs" });
-      sounds.play("done");
+      const { player, started, killed } = osPlayer({ paplay: "hangs" });
+      void player.play("/a.wav");
       await vi.advanceTimersByTimeAsync(1);
       expect(started).toEqual(["paplay"]);
       expect(killed).toEqual([]);
       await vi.advanceTimersByTimeAsync(11_000);
       expect(killed).toEqual(["paplay"]);
     });
+  });
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+/** A way of making a sound that records what it was asked for and answers as the test says. */
+function output(answer: boolean | "throws" = true) {
+  const asked: string[] = [];
+  const fn = vi.fn(async (kind: string) => {
+    asked.push(kind);
+    if (answer === "throws") throw new Error("broken");
+    return answer;
+  });
+  return { fn, asked };
+}
+
+function gate(
+  outputs: ReturnType<typeof output>[],
+  options: { mode?: SoundMode; focused?: boolean; now?: () => number } = {},
+) {
+  return new SoundPlayer({
+    mode: () => options.mode ?? "always",
+    focused: () => options.focused ?? true,
+    now: options.now,
+    outputs: outputs.map((o) => o.fn),
+  });
+}
+
+describe("SoundPlayer", () => {
+  it("plays the sound asked for", async () => {
+    const out = output();
+    gate([out]).play("input");
+    await settle();
+    expect(out.asked).toEqual(["input"]);
+  });
+
+  it("plays nothing when sounds are off", async () => {
+    const out = output();
+    gate([out], { mode: "off" }).play("done");
+    await settle();
+    expect(out.asked).toEqual([]);
+  });
+
+  it("plays only while VS Code is in the background when set to unfocused", async () => {
+    const watching = output();
+    gate([watching], { mode: "unfocused", focused: true }).play("done");
+    const away = output();
+    gate([away], { mode: "unfocused", focused: false }).play("done");
+    await settle();
+    expect(watching.asked).toEqual([]);
+    expect(away.asked).toEqual(["done"]);
+  });
+
+  it("plays the same sound once for a burst of events, but different sounds as they come", async () => {
+    let time = 0;
+    const out = output();
+    const player = gate([out], { now: () => time });
+    player.play("error");
+    player.play("error");
+    player.play("error");
+    player.play("done");
+    await settle();
+    expect(out.asked).toEqual(["error", "done"]);
+    // After a moment the same sound may play again.
+    time += 2000;
+    player.play("error");
+    await settle();
+    expect(out.asked).toEqual(["error", "done", "error"]);
+  });
+
+  it("tries the next way only when the one before did not make the sound", async () => {
+    const first = output(false);
+    const second = output(true);
+    const third = output(true);
+    gate([first, second, third]).play("done");
+    await settle();
+    expect(first.asked).toEqual(["done"]);
+    expect(second.asked).toEqual(["done"]);
+    expect(third.asked).toEqual([]);
+  });
+
+  it("carries on to the next way when one throws, and never throws itself", async () => {
+    const broken = output("throws");
+    const working = output(true);
+    const player = gate([broken, working]);
+    expect(() => player.play("done")).not.toThrow();
+    await settle();
+    expect(working.asked).toEqual(["done"]);
+  });
+});
+
+describe("companionOutput", () => {
+  it("runs the companion's command with the sound, and is done if it played it", async () => {
+    const execute = vi.fn(async () => true);
+    expect(await companionOutput(execute)("input")).toBe(true);
+    expect(execute).toHaveBeenCalledWith(COMPANION_PLAY_COMMAND, "input");
+  });
+
+  it("says it did not play when the companion could not (it has no sound player)", async () => {
+    expect(await companionOutput(vi.fn(async () => false))("done")).toBe(false);
+  });
+
+  it("notes that the companion is missing once, and stops asking for a minute", async () => {
+    let time = 0;
+    const execute = vi.fn(async () => {
+      throw new Error("command 'cairnSounds.play' not found");
+    });
+    const logs: string[] = [];
+    const output = companionOutput(execute, { now: () => time, log: (line) => logs.push(line) });
+    expect(await output("done")).toBe(false);
+    expect(await output("error")).toBe(false);
+    expect(execute).toHaveBeenCalledTimes(1);
+    // Later it looks again, in case the companion was installed since, without saying it again.
+    time += 61_000;
+    expect(await output("done")).toBe(false);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(logs).toHaveLength(1);
+  });
+
+  it("starts working as soon as the companion appears", async () => {
+    let time = 0;
+    let installed = false;
+    const execute = vi.fn(async () => {
+      if (!installed) throw new Error("not found");
+      return true;
+    });
+    const output = companionOutput(execute, { now: () => time });
+    expect(await output("done")).toBe(false);
+    installed = true;
+    time += 61_000;
+    expect(await output("done")).toBe(true);
+  });
+});
+
+describe("chatViewOutput", () => {
+  it("is done when a chat was open to ask, and not when there was none", async () => {
+    expect(await chatViewOutput(() => true)("done")).toBe(true);
+    expect(await chatViewOutput(() => false)("done")).toBe(false);
+  });
+});
+
+describe("where a sound goes over Remote SSH or in a dev container", () => {
+  /** The wiring in `extension.ts` for a remote window: the companion first, then the chat view. */
+  function remote(companion: "installed" | "missing", chatOpen: boolean) {
+    const played: string[] = [];
+    const player = new SoundPlayer({
+      mode: () => "always",
+      focused: () => true,
+      outputs: [
+        companionOutput(async (_command, kind) => {
+          if (companion === "missing") throw new Error("not found");
+          played.push(`companion:${String(kind)}`);
+          return true;
+        }),
+        chatViewOutput((kind) => {
+          if (chatOpen) played.push(`chat:${kind}`);
+          return chatOpen;
+        }),
+      ],
+    });
+    return { player, played };
+  }
+
+  it("goes to the companion when it is installed, and nothing else plays", async () => {
+    const { player, played } = remote("installed", true);
+    player.play("done");
+    await settle();
+    expect(played).toEqual(["companion:done"]);
+  });
+
+  it("falls back to the chat view when the companion is not installed", async () => {
+    const { player, played } = remote("missing", true);
+    player.play("error");
+    await settle();
+    expect(played).toEqual(["chat:error"]);
+  });
+
+  it("is silent, and does not fail, when there is no companion and the chat is closed", async () => {
+    const { player, played } = remote("missing", false);
+    expect(() => player.play("input")).not.toThrow();
+    await settle();
+    expect(played).toEqual([]);
   });
 });
 

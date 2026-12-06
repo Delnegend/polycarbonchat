@@ -31,7 +31,7 @@ Open the Cairn icon in the activity bar. The look is quiet: neutral colours, hai
 - **A verbosity slider** with five levels, from every step down to just your prompt and the answer.
 - **Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own.
 - **Permissions in one place.** When the agent asks, a prompt appears above the input.
-- **A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Turns you stop yourself are silent. Set `cairn.sounds` to `unfocused` to hear them only while VS Code is in the background, or `off`.
+- **A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Turns you stop yourself are silent. Set `cairn.sounds` to `unfocused` to hear them only while VS Code is in the background, or `off`. Over Remote SSH, in a dev container or in WSL they play on your own computer.
 - **Context from your editor.** Type `@` to attach files, `/` for the agent's commands, paste images, or use Add Selection to Chat (`Ctrl+Alt+/`, `Cmd+Alt+/` on macOS) and the Explorer menu.
 - **Model, mode and reasoning pickers** for whatever the agent exposes, with search, favourites, and each model's reasoning levels, plus a context meter.
 - **Chat history** from the agent's own saved sessions, in the sidebar or an editor tab. For Oh My Pi, which saves a chat the moment it is opened, chats nobody wrote in are left out.
@@ -56,6 +56,15 @@ The **+** button in the chat header starts a new chat, and with more than one ag
 The built-in logos are drawn in each brand's own colours where it has any, and in one colour that follows your theme where it does not. They come from the [ACP agent registry](https://github.com/agentclientprotocol/registry) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT), and Oh My Pi's is the one from [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) (MIT). All logos belong to their owners.
 
 The command must be on the `PATH` VS Code sees. If an agent needs a login, Cairn shows the sign-in options the agent offers.
+
+## Sounds
+
+VS Code has no way for an extension to play a sound, so Cairn plays them itself. On your own machine it uses the player your system already has (`afplay` on macOS, PowerShell on Windows, and `paplay`, `pw-play`, `aplay`, `play`, `ffplay` or `canberra-gtk-play` on Linux).
+
+Over Remote SSH, in a dev container or in WSL, Cairn runs on the other machine, out of reach of your speakers. It then tries two things in turn:
+
+1. The **Cairn Sounds** companion extension, which VS Code always runs on your own computer. Install it there (`just package-companion` builds `cairn-sounds.vsix`); run **Cairn Sounds: Test the sounds** to check it.
+2. Failing that, the Cairn chat view, which also runs on your computer. It can only play while it is open, so in a remote window Cairn keeps it alive in the background, which uses more memory. Changing `cairn.sounds` takes a window reload to apply there.
 
 ## Verbosity
 
@@ -86,7 +95,7 @@ bun run package    # cairn.vsix (runs `just package`, so install just)
 
 Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&verbosity=messages`) for ready-made chats. To press F5 in VS Code, run `bun run build` first.
 
-The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
+The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. `just package-companion` builds the Cairn Sounds companion in `companion/` as `cairn-sounds.vsix`. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
 
 `CAIRN_E2E=1 vp test run src/extension` runs the session manager against a real agent (`CAIRN_E2E_COMMAND`, `CAIRN_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
 

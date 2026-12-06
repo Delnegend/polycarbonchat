@@ -42,7 +42,7 @@ const { EventEmitter } = await import("vscode");
 
 type Listener = (message: WebviewToHost) => void;
 
-function setup() {
+function setup(keepAlive = false) {
   const emitter = new EventEmitter<HostToWebview>();
   const manager = {
     onMessage: emitter.event,
@@ -72,7 +72,7 @@ function setup() {
       return { dispose() {} };
     },
   };
-  const host = new ChatHost({} as never, manager as never, {} as never, {} as never);
+  const host = new ChatHost({} as never, manager as never, {} as never, {} as never, keepAlive);
   host.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) } as never);
   const open = () => listener!({ type: "ready" });
   const send = (sessionId: string, ...at: number[]) =>
@@ -81,7 +81,7 @@ function setup() {
       sessionId,
       events: at.map((n): SessionEvent => ({ type: "error", message: `e${n}`, at: n })),
     });
-  return { host, posted, open, send, emitter };
+  return { host, posted, open, send, emitter, webview };
 }
 
 const kinds = (posted: HostToWebview[]) =>
@@ -136,5 +136,51 @@ describe("ChatHost message flow", () => {
     send("a", 2);
     vi.advanceTimersByTime(100);
     expect(posted).toEqual([]);
+  });
+});
+
+describe("ChatHost and sounds", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("asks every open chat to play a sound, and says whether there was one to ask", () => {
+    const { host, posted, open } = setup();
+    expect(host.playSound("done")).toBe(false); // no chat is open yet
+    open();
+    vi.advanceTimersByTime(100);
+    posted.length = 0;
+    expect(host.playSound("input")).toBe(true);
+    vi.advanceTimersByTime(100);
+    // It also says where the file is, as an address the chat is allowed to read.
+    expect(posted).toEqual([{ type: "sound", kind: "input", url: "media/sounds/input.wav" }]);
+  });
+
+  it("lets the chat read the sound files, as well as its own", () => {
+    const { webview } = setup();
+    const roots = (webview.options as { localResourceRoots: { toString(): string }[] })
+      .localResourceRoots;
+    expect(roots.map(String)).toEqual(["dist/webview", "media/sounds"]);
+  });
+
+  it("keeps the chat alive while hidden only when told to", () => {
+    expect(setup(false).host.registrationOptions()).toEqual({
+      webviewOptions: { retainContextWhenHidden: false },
+    });
+    const kept = setup(true);
+    expect(kept.host.registrationOptions()).toEqual({
+      webviewOptions: { retainContextWhenHidden: true },
+    });
+    // The editor tab is made with the same option.
+    expect(
+      (kept.webview.options as { retainContextWhenHidden?: boolean }).retainContextWhenHidden,
+    ).toBe(true);
+  });
+
+  it("lets the chat play audio from its own files and nothing else", () => {
+    const { webview } = setup();
+    const policy = /Content-Security-Policy" content="([^"]*)"/.exec(webview.html)?.[1] ?? "";
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toMatch(/media-src csp(;|$)/);
+    expect(policy).not.toMatch(/media-src[^;]*(\*|https?:|data:)/);
   });
 });

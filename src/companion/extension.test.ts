@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+const handlers = new Map<string, (...args: unknown[]) => unknown>();
+const played: string[] = [];
+const warnings: string[] = [];
+let canPlay = true;
+
+vi.mock("vscode", () => ({
+  window: {
+    createOutputChannel: () => ({ info() {}, dispose() {} }),
+    showWarningMessage: (message: string) => {
+      warnings.push(message);
+      return Promise.resolve(undefined);
+    },
+  },
+  commands: {
+    registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
+      handlers.set(id, handler);
+      return { dispose() {} };
+    },
+  },
+  Uri: {
+    joinPath: (_base: unknown, ...parts: string[]) => ({ fsPath: `/extension/${parts.join("/")}` }),
+  },
+}));
+
+// The real player would make noise; this one only records which file it was asked to play.
+vi.mock("../extension/sounds", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../extension/sounds")>()),
+  OsSoundPlayer: class {
+    async play(file: string) {
+      played.push(file);
+      return canPlay;
+    }
+  },
+}));
+
+const { activate } = await import("./extension");
+const { COMPANION_PLAY_COMMAND } = await import("../extension/sounds");
+
+function start() {
+  handlers.clear();
+  activate({ extensionUri: {}, subscriptions: [] } as never);
+}
+
+describe("the Cairn Sounds companion", () => {
+  beforeEach(() => {
+    played.length = 0;
+    warnings.length = 0;
+    canPlay = true;
+    start();
+  });
+
+  it("answers the command Cairn runs, and nothing else answers it", () => {
+    expect([...handlers.keys()].sort()).toEqual(
+      [COMPANION_PLAY_COMMAND, "cairnSounds.test"].sort(),
+    );
+  });
+
+  it("plays the file for the sound it is asked for, and says it did", async () => {
+    for (const kind of ["done", "input", "error"]) {
+      expect(await handlers.get(COMPANION_PLAY_COMMAND)!(kind)).toBe(true);
+    }
+    expect(played).toEqual([
+      "/extension/media/sounds/done.wav",
+      "/extension/media/sounds/input.wav",
+      "/extension/media/sounds/error.wav",
+    ]);
+  });
+
+  it("says it did not, so Cairn can try something else, when the computer cannot play a sound", async () => {
+    canPlay = false;
+    expect(await handlers.get(COMPANION_PLAY_COMMAND)!("done")).toBe(false);
+  });
+
+  it("plays nothing for a name it does not know, so a command cannot point it at any other file", async () => {
+    for (const bad of [
+      "../../etc/passwd",
+      "done.wav",
+      "",
+      "DONE",
+      42,
+      null,
+      undefined,
+      { kind: "done" },
+    ]) {
+      expect(await handlers.get(COMPANION_PLAY_COMMAND)!(bad)).toBe(false);
+    }
+    expect(played).toEqual([]);
+  });
+
+  it("plays all three for the test command, and warns if it cannot", async () => {
+    await handlers.get("cairnSounds.test")!();
+    expect(played).toHaveLength(3);
+    expect(warnings).toEqual([]);
+
+    played.length = 0;
+    canPlay = false;
+    await handlers.get("cairnSounds.test")!();
+    expect(played).toHaveLength(1); // it stops at the first that fails
+    expect(warnings).toHaveLength(1);
+  });
+});

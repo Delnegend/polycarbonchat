@@ -15,7 +15,7 @@ version action ver="":
         ;;
       set)
         [[ "{{ver}}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: just version set X.Y.Z" >&2; exit 1; }
-        sed -i -E '0,/^  "version": ".*"/s//  "version": "{{ver}}"/' package.json
+        sed -i -E '0,/^  "version": ".*"/s//  "version": "{{ver}}"/' package.json companion/package.json
         ;;
       *) echo "usage: just version get|set X.Y.Z" >&2; exit 1 ;;
     esac
@@ -29,5 +29,24 @@ package:
     [ ! -e LICENSE ] || { echo "LICENSE already exists; refusing to overwrite or delete it" >&2; exit 1; }
     trap 'rm -f LICENSE' EXIT
     bun run build
+    # The package ships only dist/extension.cjs, so it must not need another file (the build once split shared code out).
+    ! grep -q 'require("\./' dist/extension.cjs || { echo "dist/extension.cjs needs another file and would not start" >&2; exit 1; }
     cp LICENSE-MIT LICENSE
     bunx vsce package --no-dependencies --out cairn.vsix
+
+# Build the Cairn Sounds companion and package it as cairn-sounds.vsix.
+package-companion:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bun run build
+    ! grep -q 'require("\./' dist/companion.cjs || { echo "dist/companion.cjs needs another file and would not start" >&2; exit 1; }
+    stage=dist/companion-package
+    rm -rf "$stage"
+    mkdir -p "$stage/media"
+    cp companion/package.json companion/README.md "$stage/"
+    cp dist/companion.cjs "$stage/extension.cjs"
+    cp -r media/sounds "$stage/media/sounds"
+    cp media/icon.png "$stage/media/icon.png"
+    # As above, vsce wants the license file to be called LICENSE.
+    cp LICENSE-MIT "$stage/LICENSE"
+    (cd "$stage" && bunx vsce package --no-dependencies --out ../../cairn-sounds.vsix)
