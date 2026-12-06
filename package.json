@@ -394,6 +394,10 @@
   },
   "activationEvents": [],
   "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0f766e",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.100.0"
   },

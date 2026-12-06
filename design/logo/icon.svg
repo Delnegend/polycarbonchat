@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>PolycarbonChat</title>
+  <!--
+    A speech bubble that is a cross-section of twin-wall polycarbonate sheet: two thin skins joined by ribs,
+    which leave hollow chambers. Three chambers, because four turn to stripes at 16 px. The tail sits under the
+    middle chamber so that it never meets a rib.
+  -->
+  <defs>
+    <radialGradient id="tile" cx="30%" cy="20%" r="95%">
+      <stop offset="0" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#134e4a"/>
+    </radialGradient>
+    <linearGradient id="sheet" gradientUnits="userSpaceOnUse" x1="20" y1="28" x2="90" y2="106">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="20" y1="28" x2="108" y2="106">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.6" stop-color="#e6fffb"/>
+      <stop offset="1" stop-color="#99f6e4"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#tile)"/>
+  <path d="M38 28 H90 Q108 28 108 46 V68 Q108 86 90 86 H70 L54 106 V86 H38 Q20 86 20 68 V46 Q20 28 38 28 Z" fill="url(#sheet)"/>
+  <g stroke="url(#edge)" stroke-width="3.4" stroke-linecap="round" opacity=".85">
+  <line x1="49.33" y1="31" x2="49.33" y2="83"/>
+  <line x1="78.67" y1="31" x2="78.67" y2="83"/>
+  </g>
+  <path d="M38 28 H90 Q108 28 108 46 V68 Q108 86 90 86 H70 L54 106 V86 H38 Q20 86 20 68 V46 Q20 28 38 28 Z" fill="none" stroke="url(#edge)" stroke-width="5.4" stroke-linejoin="round"/>
+</svg>
