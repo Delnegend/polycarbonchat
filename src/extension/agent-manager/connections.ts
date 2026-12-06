@@ -1,0 +1,173 @@
+import * as acp from "@agentclientprotocol/sdk";
+import * as vscode from "vscode";
+
+import { AgentConnection, AgentStartError, type ClientHandlers } from "../agent-connection";
+import { TerminalManager } from "../terminals";
+import { getContext, readTextFile, writeTextFile } from "../workspace";
+import type { BlankChats } from "./blank-chats";
+import { AUTH_REQUIRED, errorMessage } from "./errors";
+import type { Hub } from "./hub";
+import type { Permissions } from "./permissions";
+import type { Runtime } from "./types";
+
+/** Starting, restarting and signing in to the agent processes, and handing them what they ask of the editor. */
+export class Connections {
+  private readonly terminals: TerminalManager;
+
+  constructor(
+    private readonly hub: Hub,
+    private readonly blanks: BlankChats,
+    private readonly permissions: Permissions,
+  ) {
+    this.terminals = new TerminalManager(
+      () => getContext().cwd,
+      (sessionId, terminal, append) =>
+        this.hub.push(sessionId, { type: "terminal", terminal, append }),
+    );
+  }
+
+  /** What an agent may ask of the editor (files, terminals, permission), and how it tells us what it is doing. */
+  private handlersFor(runtime: Runtime): ClientHandlers {
+    const { hub } = this;
+    return {
+      onUpdate: (sessionId, update) => {
+        this.blanks.noteUpdate(sessionId, update.sessionUpdate);
+        // A subagent is announced on its parent, which may itself be a subagent.
+        if (update.sessionUpdate === "subagent_update") {
+          const chat = hub.chatOf(sessionId);
+          if (chat) hub.children.set(update.sessionId, chat);
+        }
+        hub.push(sessionId, { type: "update", update });
+        if (update.sessionUpdate === "session_info_update") {
+          const record = hub.sessions.get(sessionId);
+          if (record && update.title !== undefined) {
+            record.meta = {
+              ...record.meta,
+              title: update.title,
+              updatedAt: update.updatedAt ?? record.meta.updatedAt,
+            };
+            hub.fire({ type: "session/meta", meta: record.meta });
+          }
+        }
+      },
+      requestPermission: (request, signal) => this.permissions.request(request, signal),
+      readTextFile,
+      writeTextFile,
+      createTerminal: async (request) => this.terminals.create(request),
+      terminalOutput: async (request) => this.terminals.output(request.terminalId),
+      releaseTerminal: async (request) => this.terminals.release(request.terminalId),
+      waitForTerminalExit: (request) => this.terminals.waitForExit(request.terminalId),
+      killTerminal: async (request) => this.terminals.kill(request.terminalId),
+      onExit: (reason) => {
+        runtime.conn = null;
+        this.blanks.dropWarm(runtime.config.id);
+        hub.setState(runtime, { status: "error", error: reason });
+        for (const [id, record] of hub.sessions) {
+          if (record.meta.agentId !== runtime.config.id) continue;
+          this.permissions.resolveAll(id);
+          hub.push(id, { type: "error", message: reason });
+        }
+      },
+      log: (line) => hub.log.info(`[${runtime.config.id}] ${line}`),
+    };
+  }
+
+  async start(agentId: string): Promise<AgentConnection> {
+    const runtime = this.hub.runtime(agentId);
+    if (runtime.conn) return runtime.conn;
+    runtime.starting ??= this.startRuntime(runtime).finally(() => {
+      runtime.starting = null;
+    });
+    return runtime.starting;
+  }
+
+  private async startRuntime(runtime: Runtime): Promise<AgentConnection> {
+    const { hub } = this;
+    hub.setState(runtime, { status: "starting", error: undefined });
+    try {
+      const version = String(hub.context.extension.packageJSON.version ?? "0.0.0");
+      const conn = await AgentConnection.start(
+        runtime.config,
+        getContext().cwd,
+        this.handlersFor(runtime),
+        version,
+      );
+      runtime.conn = conn;
+      hub.setState(runtime, {
+        info: conn.init.agentInfo,
+        capabilities: conn.capabilities,
+        authMethods: conn.init.authMethods,
+      });
+      // "Ready" should mean usable, so find out now whether the agent is signed in.
+      const signedIn = await this.checkSignedIn(runtime, conn);
+      hub.setState(runtime, { status: signedIn ? "ready" : "auth_required", error: undefined });
+      return conn;
+    } catch (error) {
+      const message = errorMessage(error);
+      hub.log.error(`Could not start ${runtime.config.id}: ${message}`);
+      hub.setState(runtime, { status: "error", error: message });
+      throw error instanceof AgentStartError ? error : new Error(message);
+    }
+  }
+
+  /**
+   * ACP has no "am I signed in?" call; the reliable signal is whether the agent will open a session.
+   * An agent that offers no sign-in methods needs no check.
+   */
+  private async checkSignedIn(runtime: Runtime, conn: AgentConnection): Promise<boolean> {
+    if (!conn.init.authMethods?.length) return true;
+    try {
+      // Not wasted: the next new chat takes this chat over instead of opening another.
+      await this.blanks.ensureBlank(conn, runtime.config.id, getContext().cwd);
+      return true;
+    } catch (error) {
+      if (error instanceof acp.RequestError && error.code === AUTH_REQUIRED) return false;
+      // Some other failure says nothing about sign-in; let the first real chat report it.
+      this.hub.log.warn(`Sign-in check for ${runtime.config.id} failed: ${errorMessage(error)}`);
+      return true;
+    }
+  }
+
+  async restart(agentId: string): Promise<void> {
+    const runtime = this.hub.runtime(agentId);
+    this.blanks.dropWarm(agentId);
+    runtime.conn?.dispose();
+    runtime.conn = null;
+    this.hub.setState(runtime, { status: "idle", error: undefined });
+    await this.start(agentId);
+  }
+
+  /** Notes that the agent wants the user to sign in, when that is what an error says. */
+  noteAuth(runtime: Runtime, error: unknown): void {
+    if (error instanceof acp.RequestError && error.code === AUTH_REQUIRED) {
+      this.hub.setState(runtime, { status: "auth_required", error: undefined });
+    }
+  }
+
+  async authenticate(agentId: string, methodId: string): Promise<void> {
+    const runtime = this.hub.runtime(agentId);
+    const conn = await this.start(agentId);
+    const method = runtime.state.authMethods?.find((m) => m.id === methodId);
+    if (method && "type" in method && method.type === "terminal") {
+      // The user finishes signing in inside the terminal; "Check again" on the start page re-checks.
+      const terminal = vscode.window.createTerminal({
+        name: `${runtime.config.name} login`,
+        shellPath: runtime.config.command,
+        shellArgs: [...(runtime.config.args ?? []), ...(method.args ?? [])],
+        env: { ...runtime.config.env, ...method.env },
+      });
+      terminal.show();
+      return;
+    }
+    await conn.agent.request(acp.methods.agent.authenticate, { methodId });
+    const signedIn = await this.checkSignedIn(runtime, conn);
+    this.hub.setState(runtime, { status: signedIn ? "ready" : "auth_required" });
+    if (!signedIn) throw new Error("Sign-in did not complete. Try again.");
+  }
+
+  /** Stops every agent process and the terminals they opened. */
+  dispose(): void {
+    for (const runtime of this.hub.runtimes.values()) runtime.conn?.dispose();
+    this.terminals.dispose();
+  }
+}

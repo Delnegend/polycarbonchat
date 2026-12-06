@@ -115,6 +115,7 @@ sections:
       | Path              | What lives there                                                     |
       | ----------------- | -------------------------------------------------------------------- |
       | `src/extension`   | Runs in VS Code: starts agents, speaks ACP, files, terminals, views  |
+      | `src/extension/agent-manager` | Agents and chats behind one class (`index.ts`), split by job: connections, sessions, prompting, blank chats, permissions |
       | `src/extension/harnesses` | Special treatment for one agent where ACP has no way to say it (Oh My Pi's history) |
       | `src/shared`      | The message contract and the pure session logic used by both sides   |
       | `src/webview`     | The React chat UI                                                    |

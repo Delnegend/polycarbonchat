@@ -1,4 +1,4 @@
-import type { AgentConfig } from "../shared/protocol";
+import type { AgentConfig } from "../../shared/protocol";
 
 /** Tests put the agents they want here before the manager reads its settings. */
 export const testAgents: { current: AgentConfig[] } = { current: [] };

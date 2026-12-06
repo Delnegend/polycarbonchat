@@ -1,0 +1,101 @@
+import { pathToFileURL } from "node:url";
+
+import * as acp from "@agentclientprotocol/sdk";
+
+import type { Attachment } from "../../shared/protocol";
+import type { BlankChats } from "./blank-chats";
+import type { Connections } from "./connections";
+import { errorMessage } from "./errors";
+import type { Hub } from "./hub";
+import type { Permissions } from "./permissions";
+
+/**
+ * What to send the agent for a message: the text, and each attachment in the form the agent accepts (a link to a
+ * file, the selected text itself, or an image). What it cannot take is left out, or folded into the text.
+ */
+export function buildPrompt(
+  caps: acp.PromptCapabilities | undefined,
+  text: string,
+  attachments: Attachment[],
+): acp.ContentBlock[] {
+  let body = text;
+  const extra: acp.ContentBlock[] = [];
+  for (const attachment of attachments) {
+    const uri = (path: string) => pathToFileURL(path).href;
+    if (attachment.type === "file") {
+      extra.push({ type: "resource_link", uri: uri(attachment.path), name: attachment.name });
+    } else if (attachment.type === "selection") {
+      if (caps?.embeddedContext) {
+        extra.push({
+          type: "resource",
+          resource: {
+            uri: `${uri(attachment.path)}#L${attachment.startLine}-${attachment.endLine}`,
+            mimeType: "text/plain",
+            text: attachment.text,
+          },
+        });
+      } else {
+        body += `\n\n\`${attachment.path}:${attachment.startLine}-${attachment.endLine}\`\n\`\`\`\n${attachment.text}\n\`\`\``;
+      }
+    } else if (caps?.image) {
+      extra.push({ type: "image", data: attachment.data, mimeType: attachment.mimeType });
+    }
+  }
+  return [{ type: "text", text: body }, ...extra];
+}
+
+/** Sending a message to the agent, and stopping what it is doing. */
+export class Prompting {
+  constructor(
+    private readonly hub: Hub,
+    private readonly connections: Connections,
+    private readonly blanks: BlankChats,
+    private readonly permissions: Permissions,
+  ) {}
+
+  async prompt(
+    sessionId: string,
+    messageId: string,
+    text: string,
+    attachments: Attachment[],
+  ): Promise<void> {
+    const { hub } = this;
+    const record = hub.sessions.get(sessionId);
+    if (!record) throw new Error("This session is no longer open.");
+    const conn = hub.runtimes.get(record.meta.agentId)?.conn;
+    if (!conn) {
+      hub.push(sessionId, {
+        type: "error",
+        message: "The agent is not running. Restart it and try again.",
+      });
+      return;
+    }
+    record.fresh = false;
+    // It is a real chat now, and stays in the history for good.
+    this.blanks.forget(sessionId);
+    hub.push(sessionId, { type: "user_prompt", messageId, text, attachments });
+    try {
+      const response = await conn.agent.request(acp.methods.agent.session.prompt, {
+        sessionId,
+        prompt: buildPrompt(conn.capabilities.promptCapabilities, text, attachments),
+      });
+      hub.push(sessionId, { type: "turn_end", stopReason: response.stopReason });
+    } catch (error) {
+      this.connections.noteAuth(hub.runtime(record.meta.agentId), error);
+      hub.push(sessionId, { type: "error", message: errorMessage(error) });
+    }
+  }
+
+  /** Stops the chat's current turn, or with a subagent id, only that subagent's work. */
+  async cancel(sessionId: string, subagentId?: string): Promise<void> {
+    const { hub } = this;
+    const record = hub.sessions.get(sessionId);
+    if (!record) return;
+    if (!subagentId) this.permissions.resolveAll(sessionId);
+    else if (hub.children.get(subagentId) !== sessionId) return;
+    const conn = hub.runtimes.get(record.meta.agentId)?.conn;
+    await conn?.agent.notify(acp.methods.agent.session.cancel, {
+      sessionId: subagentId ?? sessionId,
+    });
+  }
+}

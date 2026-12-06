@@ -1,0 +1,203 @@
+import * as acp from "@agentclientprotocol/sdk";
+
+import type { SessionEvent, SessionMeta } from "../../shared/protocol";
+import { harnessFor } from "../harnesses";
+import { getContext } from "../workspace";
+import type { AgentRegistry } from "./agents";
+import type { BlankChats } from "./blank-chats";
+import type { Connections } from "./connections";
+import { errorMessage } from "./errors";
+import type { Hub } from "./hub";
+import type { Permissions } from "./permissions";
+import type { SessionConfig } from "./session-config";
+import type { SessionRecord } from "./types";
+
+/** The chats: opening a new one, reopening an old one, listing what an agent remembers, closing and deleting. */
+export class Sessions {
+  /** What each agent last listed as its history. */
+  private readonly remote = new Map<string, SessionMeta[]>();
+
+  constructor(
+    private readonly hub: Hub,
+    private readonly connections: Connections,
+    private readonly blanks: BlankChats,
+    private readonly permissions: Permissions,
+    private readonly config: SessionConfig,
+    private readonly agents: AgentRegistry,
+  ) {}
+
+  snapshot(sessionId: string): { meta: SessionMeta; events: SessionEvent[] } | null {
+    const record = this.hub.sessions.get(sessionId);
+    return record ? { meta: record.meta, events: record.events } : null;
+  }
+
+  private register(meta: SessionMeta): SessionRecord {
+    const record: SessionRecord = { meta, fresh: false, events: [], pending: new Map() };
+    this.hub.sessions.set(meta.sessionId, record);
+    this.hub.fire({ type: "session/snapshot", meta, events: [] });
+    return record;
+  }
+
+  async newSession(agentId: string): Promise<string> {
+    const { hub } = this;
+    const runtime = hub.runtime(agentId);
+    const conn = await this.connections.start(agentId);
+    const cwd = getContext().cwd;
+    try {
+      // A new chat that is already open and still empty is the new chat. There is no point in a second one.
+      for (const [id, open] of hub.sessions) {
+        if (open.fresh && open.meta.agentId === agentId && open.meta.cwd === cwd) return id;
+      }
+      const { response } = await this.blanks.ensureBlank(conn, agentId, cwd);
+      this.blanks.dropWarm(agentId);
+      const record = this.register({ sessionId: response.sessionId, agentId, cwd, live: true });
+      record.fresh = true;
+      hub.push(response.sessionId, {
+        type: "ready",
+        modes: response.modes,
+        configOptions: response.configOptions,
+      });
+      this.agents.setDefault(agentId);
+      await this.config.applyDefaults(response.sessionId, agentId, response.configOptions);
+      return response.sessionId;
+    } catch (error) {
+      this.connections.noteAuth(runtime, error);
+      throw error;
+    }
+  }
+
+  async openSession(agentId: string, sessionId: string): Promise<void> {
+    const { hub } = this;
+    if (hub.sessions.has(sessionId)) return;
+    const runtime = hub.runtime(agentId);
+    const conn = await this.connections.start(agentId);
+    const known = this.remote.get(agentId)?.find((s) => s.sessionId === sessionId);
+    const cwd = known?.cwd ?? getContext().cwd;
+    this.register({ ...known, sessionId, agentId, cwd, live: true });
+    const params = { sessionId, cwd, mcpServers: [] };
+    try {
+      let response: acp.LoadSessionResponse | acp.ResumeSessionResponse | undefined;
+      if (conn.capabilities.loadSession) {
+        response = (await conn.agent.request(acp.methods.agent.session.load, params)) ?? undefined;
+      } else if (conn.capabilities.sessionCapabilities?.resume) {
+        response = await conn.agent.request(acp.methods.agent.session.resume, params);
+      } else {
+        throw new Error(`${runtime.config.name} cannot reopen earlier sessions.`);
+      }
+      hub.push(sessionId, {
+        type: "ready",
+        modes: response?.modes,
+        configOptions: response?.configOptions,
+      });
+    } catch (error) {
+      hub.sessions.delete(sessionId);
+      hub.dropChildren(sessionId);
+      hub.fire({ type: "session/removed", sessionId });
+      this.connections.noteAuth(runtime, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Lists what an agent remembers. This never starts an agent or raises an error: history is
+   * a convenience, so an agent that is off or not signed in simply has nothing to show.
+   */
+  async listSessions(agentId: string): Promise<void> {
+    const { hub } = this;
+    const runtime = hub.runtime(agentId);
+    const conn = runtime.conn;
+    const none = () => hub.fire({ type: "sessions", agentId, sessions: [] });
+    if (!conn?.capabilities.sessionCapabilities?.list) return none();
+    let all: SessionMeta[] = [];
+    try {
+      let cursor: string | null | undefined;
+      for (let page = 0; page < 5; page++) {
+        const response = await conn.agent.request(acp.methods.agent.session.list, {
+          cwd: getContext().cwd,
+          cursor,
+        });
+        for (const s of response.sessions) {
+          // The empty chat PolycarbonChat keeps ready is not history: nothing was ever said in it.
+          if (this.blanks.isBlank(s.sessionId)) continue;
+          all.push({
+            sessionId: s.sessionId,
+            agentId,
+            cwd: s.cwd,
+            title: s.title,
+            updatedAt: s.updatedAt,
+            live: hub.sessions.has(s.sessionId),
+          });
+        }
+        cursor = response.nextCursor;
+        if (!cursor) break;
+      }
+    } catch (error) {
+      this.connections.noteAuth(runtime, error);
+      hub.log.warn(`Could not list sessions for ${agentId}: ${errorMessage(error)}`);
+      return none();
+    }
+    // Some agents list chats nobody wrote in, and have no way to delete them; see `harnesses`.
+    const identity = { config: runtime.config, info: conn.init.agentInfo };
+    all = (await harnessFor(identity)?.filterHistory?.(all, identity)) ?? all;
+    all.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+    this.remote.set(agentId, all);
+    hub.fire({ type: "sessions", agentId, sessions: all });
+  }
+
+  async closeSession(sessionId: string): Promise<void> {
+    const { hub } = this;
+    const record = hub.sessions.get(sessionId);
+    if (!record) return;
+    this.permissions.resolveAll(sessionId);
+    const conn = hub.runtimes.get(record.meta.agentId)?.conn;
+    if (conn?.capabilities.sessionCapabilities?.close) {
+      await conn.agent
+        .request(acp.methods.agent.session.close, { sessionId })
+        .catch(() => undefined);
+    }
+    hub.sessions.delete(sessionId);
+    hub.dropChildren(sessionId);
+    hub.fire({ type: "session/removed", sessionId });
+  }
+
+  /** Drops a chat that was opened for the start screen and never used, so empty chats do not pile up. */
+  async discardIfEmpty(sessionId: string): Promise<void> {
+    const { hub } = this;
+    const record = hub.sessions.get(sessionId);
+    if (!record?.fresh || record.pending.size > 0) return;
+    const conn = hub.runtimes.get(record.meta.agentId)?.conn;
+    hub.sessions.delete(sessionId);
+    hub.dropChildren(sessionId);
+    hub.fire({ type: "session/removed", sessionId });
+    if (conn) await this.blanks.discardRemote(conn, sessionId);
+  }
+
+  async deleteSession(agentId: string, sessionId: string): Promise<void> {
+    const conn = this.hub.runtimes.get(agentId)?.conn;
+    if (conn?.capabilities.sessionCapabilities?.delete) {
+      await conn.agent.request(acp.methods.agent.session.delete, { sessionId });
+    }
+    await this.closeSession(sessionId);
+    this.remote.set(
+      agentId,
+      (this.remote.get(agentId) ?? []).filter((s) => s.sessionId !== sessionId),
+    );
+    this.hub.fire({
+      type: "sessions",
+      agentId,
+      sessions: this.remote.get(agentId) ?? [],
+    });
+  }
+
+  /** Starts discarding the open chats that were never used. Used when VS Code closes. */
+  discardUnused(): Promise<void>[] {
+    const jobs: Promise<void>[] = [];
+    for (const [id, record] of this.hub.sessions) {
+      const conn = this.hub.runtimes.get(record.meta.agentId)?.conn;
+      if (conn && record.fresh && record.pending.size === 0) {
+        jobs.push(this.blanks.discardRemote(conn, id));
+      }
+    }
+    return jobs;
+  }
+}

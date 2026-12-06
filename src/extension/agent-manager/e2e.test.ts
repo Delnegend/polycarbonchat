@@ -5,8 +5,8 @@
  */
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview, SessionEvent } from "../shared/protocol";
-import { reduceAll } from "../shared/session";
+import type { HostToWebview, SessionEvent } from "../../shared/protocol";
+import { reduceAll } from "../../shared/session";
 import { createContext, createLog, testAgents } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
@@ -19,7 +19,7 @@ testAgents.current = [
   },
 ];
 
-const { AgentManager } = await import("./agent-manager");
+const { AgentManager } = await import("./index");
 
 function waitFor(events: HostToWebview[], predicate: (m: HostToWebview) => boolean, ms: number) {
   return new Promise<void>((resolve, reject) => {

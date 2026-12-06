@@ -4,13 +4,13 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../shared/protocol";
+import type { HostToWebview } from "../../shared/protocol";
 import { createContext, createLog, testAgents } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("./fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./agent-manager");
+const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
+const { AgentManager } = await import("./index");
 
 const line = (type: string, extra: object = {}) => JSON.stringify({ type, ...extra });
 const EMPTY = [line("title", { title: "" }), line("session", { cwd: "/w" })].join("\n") + "\n";

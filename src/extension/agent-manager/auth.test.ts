@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { AgentConfig } from "../shared/protocol";
+import type { AgentConfig } from "../../shared/protocol";
 import { createContext, createLog, testAgents } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("./fixtures/fake-agent.ts", import.meta.url).pathname;
+const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const agents: AgentConfig[] = [
   { id: "signed-in", name: "Signed in", command: "bun", args: [fixture], env: { FAKE_MODE: "ok" } },
   {
@@ -19,7 +19,7 @@ const agents: AgentConfig[] = [
 ];
 testAgents.current = agents;
 
-const { AgentManager } = await import("./agent-manager");
+const { AgentManager } = await import("./index");
 
 describe("agent status after starting", () => {
   it("is ready when the agent will open a session, and the first chat reuses that session", async () => {

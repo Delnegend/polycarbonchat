@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../shared/protocol";
-import { reduceAll } from "../shared/session";
+import type { HostToWebview } from "../../shared/protocol";
+import { reduceAll } from "../../shared/session";
 import { createContext, createLog, testAgents } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("./fixtures/fake-agent.ts", import.meta.url).pathname;
+const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 testAgents.current = [
   { id: "fake", name: "Fake", command: "bun", args: [fixture], env: { FAKE_MODE: "subagent" } },
 ];
 
-const { AgentManager } = await import("./agent-manager");
+const { AgentManager } = await import("./index");
 
 async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 25));

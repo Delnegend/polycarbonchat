@@ -1,0 +1,89 @@
+import * as vscode from "vscode";
+
+import { attentionSound, type SoundKind } from "../../shared/attention";
+import type {
+  AgentState,
+  HostToWebview,
+  SessionEvent,
+  SessionEventBody,
+} from "../../shared/protocol";
+import { appendEvent } from "../../shared/session";
+import type { AgentConnection } from "../agent-connection";
+import type { Runtime, SessionRecord } from "./types";
+
+/**
+ * What every part of the manager shares: the agents and open chats, the way to tell the chat view about them, and
+ * the log. The parts (`Connections`, `Sessions`, `Prompting` and the rest) each own one job and reach the others
+ * through this, so none of them needs to know how the others are built.
+ */
+export class Hub {
+  readonly runtimes = new Map<string, Runtime>();
+  readonly sessions = new Map<string, SessionRecord>();
+  /** Subagent session id -> the chat it belongs to. Their traffic arrives under their own ids. */
+  readonly children = new Map<string, string>();
+
+  private readonly emitter = new vscode.EventEmitter<HostToWebview>();
+  readonly onMessage = this.emitter.event;
+  /** Called when the agent needs the user, so the chat can be brought into view. */
+  onAttention: (() => void) | undefined;
+  /** Called at the moments a user is probably waiting for: a turn is over, an answer is needed, something broke. */
+  onSound: ((kind: SoundKind) => void) | undefined;
+
+  constructor(
+    readonly context: vscode.ExtensionContext,
+    readonly log: vscode.LogOutputChannel,
+  ) {}
+
+  /** Tells the chat view something. */
+  fire(message: HostToWebview): void {
+    this.emitter.fire(message);
+  }
+
+  dispose(): void {
+    this.emitter.dispose();
+  }
+
+  runtime(agentId: string): Runtime {
+    const runtime = this.runtimes.get(agentId);
+    if (!runtime)
+      throw new Error(`Unknown agent "${agentId}". Check the polycarbonchat.agents setting.`);
+    return runtime;
+  }
+
+  setState(runtime: Runtime, patch: Partial<AgentState>): void {
+    runtime.state = { ...runtime.state, ...patch };
+    this.fire({ type: "agent", agent: runtime.state });
+  }
+
+  /** The chat a session id belongs to: itself, or the chat a subagent was started from. */
+  chatOf(sessionId: string): string | undefined {
+    return this.sessions.has(sessionId) ? sessionId : this.children.get(sessionId);
+  }
+
+  dropChildren(chatId: string): void {
+    for (const [child, chat] of this.children) if (chat === chatId) this.children.delete(child);
+  }
+
+  /** Records an event in the chat it belongs to. Subagent updates are tagged so the chat keeps them apart. */
+  push(sessionId: string, body: SessionEventBody): void {
+    const chatId = this.chatOf(sessionId);
+    const record = chatId ? this.sessions.get(chatId) : undefined;
+    if (!chatId || !record) return;
+    const tagged =
+      body.type === "update" && sessionId !== chatId ? { ...body, subagentId: sessionId } : body;
+    const event = { ...tagged, at: Date.now() } as SessionEvent;
+    appendEvent(record.events, event);
+    this.fire({ type: "session/events", sessionId: chatId, events: [event] });
+    // An unused chat has nobody waiting on it.
+    const sound = record.fresh ? null : attentionSound(body);
+    if (sound) this.onSound?.(sound);
+  }
+
+  /** The running agent behind a chat. Throws when the agent is not running. */
+  connFor(sessionId: string): AgentConnection {
+    const record = this.sessions.get(sessionId);
+    const conn = record ? this.runtimes.get(record.meta.agentId)?.conn : null;
+    if (!conn) throw new Error("The agent is not running.");
+    return conn;
+  }
+}

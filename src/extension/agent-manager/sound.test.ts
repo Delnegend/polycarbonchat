@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { SoundKind } from "../shared/attention";
+import type { SoundKind } from "../../shared/attention";
 import { createContext, createLog, testAgents } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("./fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./agent-manager");
+const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
+const { AgentManager } = await import("./index");
 
 /** An agent that, when prompted, does what `prompt` says (see the fake agent), and a record of the sounds asked for. */
 async function chat(prompt?: string) {
