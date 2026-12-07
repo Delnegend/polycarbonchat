@@ -186,6 +186,13 @@
   letter-spacing: -0.04px;
 }
 
+/* How wide the chat is: the messages and the box under them share it, so change it here. */
+@utility chat-column {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 42rem;
+}
+
 @utility rail {
   position: relative;
   padding-inline-start: 14px;

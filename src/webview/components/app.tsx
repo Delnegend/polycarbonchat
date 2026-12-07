@@ -82,7 +82,7 @@ function Dock({ children }: { children: React.ReactNode }) {
   return (
     <div className="shrink-0 px-3 pb-3">
       {/* No gap: each card brings its own spacing inside its slide-open area, so a shut one leaves none behind. */}
-      <div className="mx-auto flex w-full max-w-3xl flex-col">{children}</div>
+      <div className="chat-column flex flex-col">{children}</div>
     </div>
   );
 }

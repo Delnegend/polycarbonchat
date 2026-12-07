@@ -51,7 +51,7 @@ export function Timeline({
           data-glide={glide}
           className="px-4 overflow-y-scroll! scrollbar-thin! data-autoscrolling:scrollbar-thin!"
         >
-          <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-4 py-4">
+          <MessageScrollerContent className="chat-column gap-4 py-4">
             {blocks.map((block) => (
               <MessageScrollerItem
                 key={block.type === "group" ? block.id : block.item.id}
