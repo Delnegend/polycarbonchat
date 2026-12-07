@@ -13,6 +13,7 @@ import type {
   SessionMeta,
 } from "../../shared/protocol";
 import type { AgentConnection } from "../agent-connection";
+import { BrowserBridge } from "../browser/bridge";
 import { getContext } from "../workspace";
 import { AgentRegistry } from "./agents";
 import { BlankChats } from "./blank-chats";
@@ -52,6 +53,12 @@ export class AgentManager implements vscode.Disposable {
   constructor(context: vscode.ExtensionContext, log: vscode.LogOutputChannel) {
     this.hub = new Hub(context, log);
     this.onMessage = this.hub.onMessage;
+    // Reads the setting each time it is asked, so turning it on or off applies to the next chat without a restart.
+    this.hub.browser = new BrowserBridge({
+      enabled: () => vscode.workspace.getConfiguration("polycarbonchat").get("browser") === true,
+      version: String(context.extension.packageJSON.version ?? "0.0.0"),
+      log: (line) => log.info(line),
+    });
     this.blanks = new BlankChats(this.hub);
     this.permissions = new Permissions(this.hub);
     this.prefs = new Preferences(this.hub);
@@ -72,6 +79,7 @@ export class AgentManager implements vscode.Disposable {
     this.agents.sync();
     this.disposables.push(
       this.hub,
+      this.hub.browser,
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("polycarbonchat")) {
           this.agents.sync();

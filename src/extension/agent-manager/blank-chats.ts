@@ -135,7 +135,7 @@ export class BlankChats {
     sessionId: string,
     cwd: string,
   ): Promise<{ response: acp.NewSessionResponse; used: boolean } | null> {
-    const params = { sessionId, cwd, mcpServers: [] };
+    const params = { sessionId, cwd, mcpServers: await this.hub.mcpServers(conn) };
     try {
       if (conn.capabilities.loadSession) {
         this.replaying.set(sessionId, 0);
@@ -189,7 +189,7 @@ export class BlankChats {
     }
     const created = await conn.agent.request(acp.methods.agent.session.new, {
       cwd,
-      mcpServers: [],
+      mcpServers: await this.hub.mcpServers(conn),
     });
     this.remember(key, created.sessionId);
     return created;

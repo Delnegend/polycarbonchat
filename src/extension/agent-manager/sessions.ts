@@ -55,7 +55,11 @@ export class Sessions {
       throw new Error(`${runtime.config.name} cannot fork a chat.`);
     }
     try {
-      const response = await forkChat(conn, { sessionId, cwd: source.meta.cwd });
+      const response = await forkChat(conn, {
+        sessionId,
+        cwd: source.meta.cwd,
+        mcpServers: await hub.mcpServers(conn),
+      });
       const title = source.meta.title ? `${source.meta.title} (fork)` : undefined;
       const meta = { ...source.meta, sessionId: response.sessionId, title, live: true };
       this.register(meta, eventsToFork(source.events));
@@ -108,7 +112,7 @@ export class Sessions {
     const known = this.remote.get(agentId)?.find((s) => s.sessionId === sessionId);
     const cwd = known?.cwd ?? getContext().cwd;
     this.register({ ...known, sessionId, agentId, cwd, live: true });
-    const params = { sessionId, cwd, mcpServers: [] };
+    const params = { sessionId, cwd, mcpServers: await hub.mcpServers(conn) };
     try {
       let response: acp.LoadSessionResponse | acp.ResumeSessionResponse | undefined;
       if (conn.capabilities.loadSession) {

@@ -5,3 +5,4 @@
 !dist/extension.cjs
 !dist/webview/**
 !LICENSE
+!THIRD-PARTY-NOTICES.md

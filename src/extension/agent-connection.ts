@@ -40,12 +40,9 @@ export type ForkResponse = {
  */
 export function forkChat(
   conn: AgentConnection,
-  params: { sessionId: string; cwd: string },
+  params: { sessionId: string; cwd: string; mcpServers: acp.McpServer[] },
 ): Promise<ForkResponse> {
-  return conn.agent.request<ForkResponse, typeof params & { mcpServers: never[] }>("session/fork", {
-    ...params,
-    mcpServers: [],
-  });
+  return conn.agent.request<ForkResponse, typeof params>("session/fork", params);
 }
 
 export class AgentConnection {

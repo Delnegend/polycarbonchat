@@ -8,7 +8,10 @@ import type {
   SessionEventBody,
 } from "../../shared/protocol";
 import { appendEvent } from "../../shared/session";
+import type * as acp from "@agentclientprotocol/sdk";
+
 import type { AgentConnection } from "../agent-connection";
+import type { BrowserBridge } from "../browser/bridge";
 import type { Runtime, SessionRecord } from "./types";
 
 /**
@@ -29,10 +32,18 @@ export class Hub {
   /** Called at the moments a user is probably waiting for: a turn is over, an answer is needed, something broke. */
   onSound: ((kind: SoundKind) => void) | undefined;
 
+  /** Gives agents the browser tools, when the user has turned them on. */
+  browser: BrowserBridge | null = null;
+
   constructor(
     readonly context: vscode.ExtensionContext,
     readonly log: vscode.LogOutputChannel,
   ) {}
+
+  /** The extra tools (MCP servers) to give an agent when a chat is opened with it. None unless something is turned on. */
+  async mcpServers(conn: AgentConnection): Promise<acp.McpServer[]> {
+    return (await this.browser?.servers(conn.capabilities)) ?? [];
+  }
 
   /** Tells the chat view something. */
   fire(message: HostToWebview): void {
