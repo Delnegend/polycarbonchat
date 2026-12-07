@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { highlight, highlightWait } from "@/lib/highlight";
+import { actions } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export function CopyButton({ text, className }: { text: string; className?: string }) {
@@ -14,10 +15,13 @@ export function CopyButton({ text, className }: { text: string; className?: stri
       aria-label="Copy"
       className={cn("text-muted-foreground", className)}
       onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1200);
-        });
+        void navigator.clipboard.writeText(text).then(
+          () => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          },
+          () => actions.notify("error", "Could not copy."),
+        );
       }}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
