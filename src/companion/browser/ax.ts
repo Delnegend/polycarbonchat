@@ -17,7 +17,7 @@ export interface RawAXNode {
   properties?: Array<{ name: string; value?: { value?: unknown } }>;
 }
 
-/** Roles an agent can actually act on — the useful subset when `interactiveOnly`. */
+/** Roles an agent can actually act on: the useful subset when `interactiveOnly`. */
 const INTERACTIVE_ROLES = new Set([
   "button",
   "link",
@@ -61,7 +61,7 @@ function axText(field?: { value?: unknown }): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/** Like axText but keeps numbers too — a slider/spinbutton value arrives as a number. */
+/** Like axText but keeps numbers too: a slider/spinbutton value arrives as a number. */
 function axScalar(field?: { value?: unknown }): string | number | undefined {
   const value = field?.value;
   if (typeof value === "string" && value !== "") return value;
@@ -112,7 +112,7 @@ export function projectAXNodes(
     if (opts.interactiveOnly && !(role && INTERACTIVE_ROLES.has(role))) continue;
     // Unnamed nodes only earn their place if they are actionable: an unnamed
     // button still matters (and flags an a11y gap), but the sea of unnamed
-    // `generic` wrappers a component framework emits is pure noise — and is
+    // `generic` wrappers a component framework emits is pure noise, and is
     // most of what makes a raw SPA tree six figures of characters.
     if (!name && !(role && INTERACTIVE_ROLES.has(role))) continue;
 
@@ -132,7 +132,7 @@ export function projectAXNodes(
       // consumer never reads the truthy string "false" as checked.
       if (propValue === "true") propValue = true;
       else if (propValue === "false") propValue = false;
-      // Skip the defaults — `disabled: false` on every node is pure noise.
+      // Skip the defaults (`disabled: false` on every node is pure noise).
       if (propValue === false || propValue === undefined || propValue === "") continue;
       entry[prop.name] = propValue;
     }

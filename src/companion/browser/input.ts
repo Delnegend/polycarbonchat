@@ -6,7 +6,7 @@
 
 /** What `Input.dispatchKeyEvent` needs for one key. `text`/`unmodifiedText` are
  * present only for keys that should actually insert a character (printable
- * keys, and Enter for its `\r`) — see `pressKey` in `service.ts`, which drops
+ * keys, and Enter for its `\r`); see `pressKey` in `service.ts`, which drops
  * them when Control/Meta is held. */
 export interface KeyDefinition {
   key: string;
@@ -22,7 +22,7 @@ interface NamedKey {
   vk: number;
   /** Only set for keys that insert a character (currently: Enter, Space). */
   text?: string;
-  /** DOM `key` value when it differs from the name — Space's is ' '. */
+  /** DOM `key` value when it differs from the name: Space's is ' '. */
   key?: string;
 }
 
@@ -50,7 +50,7 @@ export const SUPPORTED_KEY_NAMES: readonly string[] = Object.keys(NAMED_KEYS);
 /**
  * Resolve a Playwright-style key name (or a single printable character) to
  * the fields `Input.dispatchKeyEvent` needs. Returns undefined for an
- * unrecognised multi-character name — the caller lists `SUPPORTED_KEY_NAMES`
+ * unrecognised multi-character name; the caller lists `SUPPORTED_KEY_NAMES`
  * in its error rather than silently sending a garbage keycode.
  */
 export function keyDefinition(key: string): KeyDefinition | undefined {
