@@ -5,20 +5,44 @@
 import type * as acp from "@agentclientprotocol/sdk";
 
 import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
+import { chosenLabels } from "./efforts";
 import { mergeTerminal } from "./terminal";
 
 export type ToolStatus = acp.ToolCallStatus | "cancelled";
 
 export type TimelineItem =
-  | { kind: "user"; id: string; text: string; attachments: Attachment[]; messageId?: string }
+  | {
+      kind: "user";
+      id: string;
+      text: string;
+      attachments: Attachment[];
+      messageId?: string;
+      /**
+       * The mode and model it was sent in. Only known for messages sent in this chat: a chat that is reopened has
+       * its messages replayed without them.
+       */
+      mode?: string;
+      model?: string;
+    }
   | {
       kind: "assistant";
       id: string;
       text: string;
       images: { mimeType: string; data: string }[];
       messageId?: string;
-      /** When the message began, so the chat can tell one being written now from one that was already there. */
+      /** When the message began. */
       startedAt: number;
+      /**
+       * The mode and model it was written in. Only known for a message written while a turn was running here: one
+       * replayed from the agent's history arrives with no way to tell, so it has neither.
+       */
+      mode?: string;
+      model?: string;
+      /**
+       * How long the turn took, in milliseconds, from the message that started it to the agent finishing. Set on
+       * the last reply of a turn that ended normally, and only for a turn that ran here.
+       */
+      tookMs?: number;
     }
   | { kind: "thought"; id: string; text: string; startedAt: number; endedAt?: number }
   | {
@@ -222,7 +246,16 @@ function applyChunk(
   const [id, seq] = nextId(state, "assistant");
   return push(
     state,
-    { kind: "assistant", id, text, images: image ? [image] : [], messageId, startedAt: at },
+    {
+      kind: "assistant",
+      id,
+      text,
+      images: image ? [image] : [],
+      messageId,
+      startedAt: at,
+      // Written during a turn means written now. Outside one it is the agent replaying an old chat.
+      ...(state.running ? chosenLabels(state.modes, state.configOptions) : {}),
+    },
     at,
     seq,
   );
@@ -561,6 +594,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           text: event.text,
           attachments: event.attachments,
           messageId: event.messageId,
+          ...chosenLabels(state.modes, state.configOptions),
         },
         at,
         seq,
@@ -585,6 +619,16 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
             title: STOP_REASON_TEXT[event.stopReason] ?? `Stopped: ${event.stopReason}`,
           },
         ];
+      }
+      // The task is done: say how long it took on the reply that closes it.
+      if (event.stopReason === "end_turn" && state.turnStartedAt !== null) {
+        const started = state.turnStartedAt;
+        const lastReply = items.findLastIndex((i) => i.kind === "assistant");
+        if (lastReply > items.findLastIndex((i) => i.kind === "user")) {
+          items = items.map((item, i) =>
+            i === lastReply && item.kind === "assistant" ? { ...item, tookMs: at - started } : item,
+          );
+        }
       }
       return {
         ...state,

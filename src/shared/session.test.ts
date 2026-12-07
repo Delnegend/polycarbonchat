@@ -310,3 +310,215 @@ describe("subagents", () => {
     expect(log2).toHaveLength(1);
   });
 });
+
+describe("what a sent message remembers", () => {
+  const modes = {
+    currentModeId: "build",
+    availableModes: [
+      { id: "build", name: "Build" },
+      { id: "plan", name: "Plan" },
+    ],
+  };
+  const configOptions = [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: "gpt",
+      options: [{ value: "gpt", name: "GPT-6.2-Sol (OpenAI Codex)" }],
+    },
+  ] as never;
+  const ready = () => ev({ type: "ready", modes, configOptions });
+  const prompt = (text: string) =>
+    ev({ type: "user_prompt", messageId: text, text, attachments: [] });
+
+  it("knows the mode and model it was sent in", () => {
+    const state = reduceAll("s", [ready(), prompt("hi")]);
+    expect(state.items[0]).toMatchObject({
+      kind: "user",
+      mode: "Build",
+      model: "GPT-6.2-Sol (OpenAI Codex)",
+    });
+  });
+
+  it("keeps what each message was sent in when the mode changes afterwards", () => {
+    const state = reduceAll("s", [
+      ready(),
+      prompt("one"),
+      ev({ type: "turn_end", stopReason: "end_turn" }),
+      ev({
+        type: "update",
+        update: { sessionUpdate: "current_mode_update", currentModeId: "plan" },
+      }),
+      prompt("two"),
+    ]);
+    expect(state.items.map((i) => (i.kind === "user" ? i.mode : null)).filter(Boolean)).toEqual([
+      "Build",
+      "Plan",
+    ]);
+  });
+
+  it("has nothing to say about a message that was replayed from the agent's history", () => {
+    const state = reduceAll("s", [
+      ready(),
+      ev({
+        type: "update",
+        update: {
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: "an old question" },
+          messageId: "old",
+        },
+      }),
+    ]);
+    const [item] = state.items;
+    expect(item).toMatchObject({ kind: "user", text: "an old question" });
+    expect(item).not.toHaveProperty("mode");
+    expect(item).not.toHaveProperty("model");
+  });
+
+  it("leaves the mode and model out when the agent offers neither", () => {
+    const state = reduceAll("s", [prompt("hi")]);
+    expect(state.items[0]).toMatchObject({ kind: "user", text: "hi" });
+    expect((state.items[0] as { mode?: string }).mode).toBeUndefined();
+    expect((state.items[0] as { model?: string }).model).toBeUndefined();
+  });
+});
+
+describe("what an agent's reply remembers", () => {
+  const modes = {
+    currentModeId: "build",
+    availableModes: [
+      { id: "build", name: "Build" },
+      { id: "plan", name: "Plan" },
+    ],
+  };
+  const configOptions = [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: "gpt",
+      options: [{ value: "gpt", name: "GPT-6.2-Sol (OpenAI Codex)" }],
+    },
+  ] as never;
+  const ready = () => ev({ type: "ready", modes, configOptions });
+  const prompt = () => ev({ type: "user_prompt", messageId: "m", text: "hi", attachments: [] });
+  const reply = (text: string, messageId?: string) =>
+    ev({
+      type: "update",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId },
+    });
+
+  it("knows the mode and model it was written in, during a turn", () => {
+    const state = reduceAll("s", [ready(), prompt(), reply("hello")]);
+    expect(state.items[1]).toMatchObject({
+      kind: "assistant",
+      mode: "Build",
+      model: "GPT-6.2-Sol (OpenAI Codex)",
+    });
+  });
+
+  it("keeps the mode and model of each reply when they change between turns", () => {
+    const state = reduceAll("s", [
+      ready(),
+      prompt(),
+      reply("one", "a"),
+      ev({ type: "turn_end", stopReason: "end_turn" }),
+      ev({
+        type: "update",
+        update: { sessionUpdate: "current_mode_update", currentModeId: "plan" },
+      }),
+      prompt(),
+      reply("two", "b"),
+    ]);
+    const modesOfReplies = state.items.flatMap((i) => (i.kind === "assistant" ? [i.mode] : []));
+    expect(modesOfReplies).toEqual(["Build", "Plan"]);
+  });
+
+  it("has none of them for a reply replayed from the agent's history, outside any turn", () => {
+    const state = reduceAll("s", [ready(), reply("an old answer", "old")]);
+    const [item] = state.items;
+    expect(item).toMatchObject({ kind: "assistant", text: "an old answer" });
+    expect(item).not.toHaveProperty("mode");
+    expect(item).not.toHaveProperty("model");
+  });
+
+  it("keeps one reply's details when more of it arrives, and does not mix replies up", () => {
+    const state = reduceAll("s", [ready(), prompt(), reply("Hel", "a"), reply("lo", "a")]);
+    expect(state.items[1]).toMatchObject({ text: "Hello", mode: "Build" });
+  });
+});
+
+describe("how long a task took", () => {
+  const at = (t: number, body: SessionEventBody): SessionEvent => ({ ...body, at: t });
+  const ask = (t: number, text = "q") =>
+    at(t, { type: "user_prompt", messageId: text, text, attachments: [] });
+  const say = (t: number, text: string, messageId: string) =>
+    at(t, {
+      type: "update",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId },
+    });
+  const tool = (t: number) =>
+    at(t, {
+      type: "update",
+      update: { sessionUpdate: "tool_call", toolCallId: `t${t}`, title: "Run", kind: "execute" },
+    });
+  const end = (t: number, stopReason: "end_turn" | "cancelled" | "max_tokens" = "end_turn") =>
+    at(t, { type: "turn_end", stopReason });
+  const took = (events: SessionEvent[]) =>
+    reduceAll("s", events).items.flatMap((i) => (i.kind === "assistant" ? [i.tookMs] : []));
+
+  it("is put on the reply that closes a task, measured from the question to the end", () => {
+    expect(took([ask(1000), say(2000, "done", "a"), end(13_000)])).toEqual([12_000]);
+  });
+
+  it("is put only on the last reply when the agent speaks several times along the way", () => {
+    const events = [
+      ask(0),
+      say(1000, "Let me look.", "a"),
+      tool(2000),
+      say(3000, "Now I will change it.", "b"),
+      tool(4000),
+      say(5000, "All done.", "c"),
+      end(9000),
+    ];
+    expect(took(events)).toEqual([undefined, undefined, 9000]);
+  });
+
+  it("belongs to each task: the second question's reply is timed from the second question", () => {
+    const events = [
+      ask(0),
+      say(1000, "one", "a"),
+      end(5000),
+      ask(10_000),
+      say(11_000, "two", "b"),
+      end(14_000),
+    ];
+    expect(took(events)).toEqual([5000, 4000]);
+  });
+
+  it("is not put on a task that did not complete: stopped by the user, or cut short", () => {
+    expect(took([ask(0), say(1000, "partial", "a"), end(2000, "cancelled")])).toEqual([undefined]);
+    expect(took([ask(0), say(1000, "partial", "a"), end(2000, "max_tokens")])).toEqual([undefined]);
+  });
+
+  it("is not put on a task that ended with no reply from the agent", () => {
+    const state = reduceAll("s", [ask(0), tool(1000), end(3000)]);
+    expect(state.items.some((i) => i.kind === "assistant" && i.tookMs !== undefined)).toBe(false);
+  });
+
+  it("is not put on an old reply, when a new question got no reply", () => {
+    expect(took([ask(0), say(1000, "old", "a"), end(2000), ask(5000), end(6000)])).toEqual([2000]);
+  });
+
+  it("is not known for a chat replayed from the agent's history, which has no turns here", () => {
+    const events = [say(1000, "an old answer", "old"), end(2000)];
+    expect(took(events)).toEqual([undefined]);
+  });
+
+  it("is only set when the turn ends, so a task still running has no time yet", () => {
+    expect(took([ask(0), say(1000, "working on it", "a")])).toEqual([undefined]);
+  });
+});
