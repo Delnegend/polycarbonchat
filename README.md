@@ -104,9 +104,7 @@ just build    # builds everything and packages polycarbonchat.vsix and polycarbo
 
 More on all of the above: the dev harness's fake chat, every option its address takes, the benches that measure the chat's performance instead of guessing it, and running the session manager against a real agent, are in [docs/development.md](docs/development.md). To press F5 in VS Code, run `just build` first.
 
-## Releasing
-
-Open **Actions > Release / Build Artifacts > Run workflow**: the next version comes from the Conventional Commits since the last tag, the workflow bumps `package.json`, tags, builds both vsix files, attaches them to a GitHub release and publishes them to the VS Code Marketplace. One-time GitHub setup and the details are in [docs/development.md](docs/development.md).
+To release, open **Actions > Release / Build Artifacts > Run workflow**: the next version comes from the Conventional Commits since the last tag, the workflow builds both vsix files and publishes them to the VS Code Marketplace. One-time GitHub setup and the details are in [docs/development.md](docs/development.md).
 
 ## License
 
