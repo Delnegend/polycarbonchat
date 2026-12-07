@@ -6,11 +6,13 @@ import { statusWord } from "@/lib/status-words";
 import { cn } from "@/lib/utils";
 
 import { Reveal } from "./reveal";
+import { SwapText } from "./swap-text";
 
 /**
  * The status row. While the agent works it slides open to the row's own height; when idle it slides shut to
  * nothing (see `Reveal`), so the row's real font, line height and the user's zoom set its size. Unless `label`
- * says what the agent is doing, it shows a playful word that changes every few seconds ("Percolating…").
+ * says what the agent is doing, it shows a playful word that changes every few seconds ("Percolating…"), with a
+ * short swap animation each time (see `SwapText`).
  */
 export function WorkingIndicator({
   active,
@@ -45,9 +47,10 @@ export function WorkingIndicator({
             className={cn("size-1.5 rounded-full bg-foreground/60", active && "animate-pulse")}
           />
         </span>
-        <span className={cn("min-w-0 truncate font-medium", active && "shimmer")}>
-          {label ?? statusWord(began.current, since === null ? 0 : now - since)}
-        </span>
+        <SwapText
+          text={label ?? statusWord(began.current, since === null ? 0 : now - since)}
+          className={cn("font-medium", active && "shimmer")}
+        />
         {since !== null && (
           <span className="shrink-0 tabular-nums">{formatDuration(now - since)}</span>
         )}
