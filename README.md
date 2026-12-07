@@ -26,11 +26,12 @@ Open the PolycarbonChat icon in the activity bar. The look is quiet: neutral col
 ## Highlights
 
 - **Any ACP agent.** OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box. Add your own in the `polycarbonchat.agents` setting.
-- **A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, and command output with colours.
+- **A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, command output with colours, and links to GitHub marked with the GitHub logo.
 - **Diagrams, formulas and HTML.** Mermaid diagrams are drawn in your theme's colours, LaTeX maths is typeset, and the HTML an agent writes (tables, collapsible sections, keys) is shown with anything that could run removed.
 - **A verbosity slider** with five levels, from every step down to just your prompt and the answer.
 - **A status line on every message.** Hover one of your messages or the agent's replies to see which mode and model it used, and to copy it. The reply that finishes a task also says how long the task took. On your latest message, with an agent that can fork a chat (OpenCode and Oh My Pi can), there is also a button that starts a new chat as a copy of the conversation so far.
 - **Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers, as a handhold for the eyes. Code is left alone.
+- **A browser for your agent.** Turn on `polycarbonchat.browser` and an agent can open a page in VS Code's integrated browser, read it, click, type, take screenshots and read its console and network, to check the app it just changed. It works over Remote SSH and in dev containers too, through the companion. Adapted from [Integrated Browser MCP](https://github.com/thimo/vscode-integrated-browser-mcp) by Thimo Jansen, and described in [docs/browser.md](docs/browser.md).
 - **Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own.
 - **Permissions in one place.** When the agent asks, a prompt appears above the input.
 - **A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Turns you stop yourself are silent. Set `polycarbonchat.sounds` to `unfocused` to hear them only while VS Code is in the background, or `off`. Over Remote SSH, in a dev container or in WSL they play on your own computer.
@@ -65,7 +66,7 @@ VS Code has no way for an extension to play a sound, so PolycarbonChat plays the
 
 Over Remote SSH, in a dev container or in WSL, PolycarbonChat runs on the other machine, out of reach of your speakers. It then tries two things in turn:
 
-1. The **PolycarbonChat Sounds** companion extension, which VS Code always runs on your own computer. Install it there (`just build` makes `polycarbonchat-sounds.vsix`, and each release attaches it and publishes it to the Marketplace next to PolycarbonChat); run **PolycarbonChat Sounds: Test the sounds** to check it.
+1. The **PolycarbonChat Companion** extension, which VS Code always runs on your own computer. Install it there (`just build` makes `polycarbonchat-companion.vsix`, and each release attaches it and publishes it to the Marketplace next to PolycarbonChat); run **PolycarbonChat Companion: Test the sounds** to check it.
 2. Failing that, the PolycarbonChat chat view, which also runs on your computer. It can only play while it is open, so in a remote window PolycarbonChat keeps it alive in the background, which uses more memory. Changing `polycarbonchat.sounds` takes a window reload to apply there.
 
 ## Verbosity
@@ -106,12 +107,12 @@ bun install
 just dev      # the chat UI in a browser, with a scripted fake agent
 just check    # format, lint (type-aware), type check and tests, without changing any file
 just test     # unit tests, watching for changes
-just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-sounds.vsix
+just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-companion.vsix
 ```
 
-Open `http://localhost:5173/?scenario=rich` (or `permission`, `running`, `subagents`, `markdown`, `mermaid`, plus `&theme=dark` or `&verbosity=messages`) for ready-made chats. To press F5 in VS Code, run `just build` first.
+Open `http://localhost:5173/` for one chat with everything in it: a long answer, every kind of markdown, every Mermaid diagram, and a live run at the end with helpers working and a permission question waiting (click + for the start screen). Any prompt plays the live run again. The options you can add to the address (theme, verbosity, bionic reading and more) are in [docs/development.md](docs/development.md). To press F5 in VS Code, run `just build` first.
 
-The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. `just build` also builds the PolycarbonChat Sounds companion in `companion/` as `polycarbonchat-sounds.vsix`. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
+The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. `just build` also builds the PolycarbonChat Companion in `companion/` as `polycarbonchat-companion.vsix`. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
 
 `POLYCARBONCHAT_E2E=1 vp test run src/extension` runs the session manager against a real agent (`POLYCARBONCHAT_E2E_COMMAND`, `POLYCARBONCHAT_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
 
@@ -132,6 +133,8 @@ One-time setup on GitHub:
 | Path              | What lives there                                                     |
 | ----------------- | -------------------------------------------------------------------- |
 | `src/extension`   | Runs in VS Code: starts agents, speaks ACP, files, terminals, views  |
+| `src/extension/browser` | The MCP server that gives agents the browser tools, and sends their calls to the companion |
+| `src/companion` | The PolycarbonChat Companion, which runs on your own computer: plays the sounds and drives VS Code's integrated browser |
 | `src/extension/agent-manager` | Agents and chats behind one class (`index.ts`), split by job: connections, sessions, prompting, blank chats, permissions |
 | `src/extension/harnesses` | Special treatment for one agent where ACP has no way to say it (Oh My Pi's history) |
 | `src/shared`      | The message contract and the pure session logic used by both sides   |
