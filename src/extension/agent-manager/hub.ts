@@ -1,13 +1,13 @@
 import * as vscode from "vscode";
 
-import { attentionSound, type SoundKind } from "../../shared/attention";
+import { attentionSound, noticeFor, type Notice, type SoundKind } from "../../shared/attention";
 import type {
   AgentState,
   HostToWebview,
   SessionEvent,
   SessionEventBody,
 } from "../../shared/protocol";
-import { appendEvent } from "../../shared/session";
+import { appendEvent, titleFromEvents } from "../../shared/session";
 import type * as acp from "@agentclientprotocol/sdk";
 
 import type { AgentConnection } from "../agent-connection";
@@ -31,6 +31,8 @@ export class Hub {
   onAttention: (() => void) | undefined;
   /** Called at the moments a user is probably waiting for: a turn is over, an answer is needed, something broke. */
   onSound: ((kind: SoundKind) => void) | undefined;
+  /** Called with the desktop notification that goes with a sound, when there is one. */
+  onNotice: ((notice: Notice) => void) | undefined;
 
   /** Gives agents the browser tools, when the user has turned them on. */
   browser: BrowserBridge | null = null;
@@ -87,7 +89,17 @@ export class Hub {
     this.fire({ type: "session/events", sessionId: chatId, events: [event] });
     // An unused chat has nobody waiting on it.
     const sound = record.fresh ? null : attentionSound(body);
-    if (sound) this.onSound?.(sound);
+    if (sound) {
+      this.onSound?.(sound);
+      this.onNotice?.(
+        noticeFor(
+          sound,
+          titleFromEvents(record.events) ?? record.meta.title ?? undefined,
+          body,
+          record.events,
+        ),
+      );
+    }
   }
 
   /** The running agent behind a chat. Throws when the agent is not running. */

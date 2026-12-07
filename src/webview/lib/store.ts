@@ -44,6 +44,8 @@ export type Store = {
   effortsLoading: Record<string, boolean>;
   /** How much of the agent's work the timeline shows. */
   detail: DetailPreset;
+  /** The chat a fork is being made from, until the new chat opens or the fork fails. */
+  forking: string | null;
   /** Bionic reading: `0` is off, otherwise the share of each word that is bold. */
   bionic: number;
   /** The font weights of bionic reading: the light text and the bold word starts. */
@@ -72,11 +74,15 @@ export const useStore = create<Store>(() => ({
   efforts: {},
   effortsLoading: {},
   detail: DEFAULT_DETAIL,
+  forking: null,
   bionic: 0,
   bionicWeights: DEFAULT_WEIGHTS,
   selectedAgentId: null,
   pendingPrompt: null,
 }));
+
+/** How long a fork may take before its button works again, even if nothing came of it. */
+const FORK_GIVE_UP_MS = 60_000;
 
 const set = useStore.setState;
 const get = useStore.getState;
@@ -232,6 +238,8 @@ export function handleHostMessage(message: HostToWebview): void {
         selectedAgentId: meta.agentId,
         creating: false,
         opening: null,
+        // The chat a fork was waiting for is the one that just opened.
+        forking: null,
         states: s.states[message.sessionId]
           ? s.states
           : { ...s.states, [message.sessionId]: createSessionState(message.sessionId) },
@@ -251,6 +259,8 @@ export function handleHostMessage(message: HostToWebview): void {
       set((s) => ({
         creating: false,
         opening: null,
+        // A fork that failed must not leave its button waiting.
+        forking: null,
         pendingPrompt: null,
         // A chat that failed to open must not leave the screen waiting for it forever.
         active: s.active && s.states[s.active.sessionId] ? s.active : null,
@@ -410,9 +420,18 @@ export const actions = {
   previewBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });
   },
-  /** Starts a new chat that is a copy of this one. The host brings it into view when it is ready. */
+  /**
+   * Starts a new chat that is a copy of this one. The host brings it into view when it is ready, which takes the
+   * agent a moment, so until then another fork is not started: a second click would make a second copy.
+   */
   forkSession(sessionId: string): void {
+    if (get().forking) return;
+    set({ forking: sessionId });
     bridge.post({ type: "session/fork", sessionId });
+    // If nothing ever answers, the button must not stay stuck.
+    setTimeout(() => {
+      if (get().forking === sessionId) set({ forking: null });
+    }, FORK_GIVE_UP_MS);
   },
   setBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });

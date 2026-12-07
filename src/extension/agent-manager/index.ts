@@ -1,7 +1,7 @@
 import type * as acp from "@agentclientprotocol/sdk";
 import * as vscode from "vscode";
 
-import type { SoundKind } from "../../shared/attention";
+import type { Notice, SoundKind } from "../../shared/attention";
 import type {
   AgentState,
   Attachment,
@@ -107,6 +107,14 @@ export class AgentManager implements vscode.Disposable {
   }
   set onSound(handler: ((kind: SoundKind) => void) | undefined) {
     this.hub.onSound = handler;
+  }
+
+  get onNotice(): ((notice: Notice) => void) | undefined {
+    return this.hub.onNotice;
+  }
+
+  set onNotice(handler: ((notice: Notice) => void) | undefined) {
+    this.hub.onNotice = handler;
   }
 
   // ---- agents -----------------------------------------------------------

@@ -2,6 +2,7 @@ import { GitForkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { formatTook } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 import { canFork } from "@shared/fork";
@@ -58,18 +59,22 @@ export function UserStatus({ item, session }: { item: Item<"user">; session: Ses
   );
   const latest = session.items.findLast((i) => i.kind === "user")?.id === item.id;
   const forkable = latest && !session.running && canFork(capabilities);
+  // Forking takes the agent a moment. Until the new chat opens the button waits, so a second click cannot make a copy.
+  const forking = useStore((s) => s.forking);
+  const label = forking ? "Forking..." : "Fork from here";
   return (
     <StatusLine text={item.text} mode={item.mode} model={item.model}>
       {forkable && (
-        <IconTip label="Fork from here">
+        <IconTip label={label}>
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="Fork from here"
-            className="size-5 text-faint"
+            aria-label={label}
+            disabled={forking !== null}
+            className="size-5 text-faint disabled:opacity-100"
             onClick={() => actions.forkSession(session.id)}
           >
-            <GitForkIcon />
+            {forking === session.id ? <Spinner className="size-3" /> : <GitForkIcon />}
           </Button>
         </IconTip>
       )}

@@ -1,7 +1,8 @@
 import * as acp from "@agentclientprotocol/sdk";
 
-import { canFork, eventsToFork } from "../../shared/fork";
+import { canFork, eventsToFork, forkTitle } from "../../shared/fork";
 import type { SessionEvent, SessionMeta } from "../../shared/protocol";
+import { titleFromEvents } from "../../shared/session";
 import { forkChat } from "../agent-connection";
 import { harnessFor } from "../harnesses";
 import { getContext } from "../workspace";
@@ -18,6 +19,8 @@ import type { SessionRecord } from "./types";
 export class Sessions {
   /** What each agent last listed as its history. */
   private readonly remote = new Map<string, SessionMeta[]>();
+  /** The forks being made, by the chat they are made from: asking again meanwhile is the same fork. */
+  private readonly forking = new Map<string, Promise<string>>();
 
   constructor(
     private readonly hub: Hub,
@@ -44,7 +47,21 @@ export class Sessions {
    * Starts a new chat that is a copy of this one. The agent forks its own conversation (so it carries on from the
    * same place), and the chat shows the same history. The new chat is brought into view.
    */
-  async fork(sessionId: string): Promise<string> {
+  fork(sessionId: string): Promise<string> {
+    // Forking takes the agent a moment, and a second click in that moment must not make a second copy.
+    const running = this.forking.get(sessionId);
+    if (running) return running;
+    const started = this.makeFork(sessionId).finally(() => this.forking.delete(sessionId));
+    this.forking.set(sessionId, started);
+    return started;
+  }
+
+  /** What the chat shows as its title: the last one the agent gave it, or the one it was opened with. */
+  private titleOf(record: SessionRecord): string | undefined {
+    return titleFromEvents(record.events) ?? record.meta.title ?? undefined;
+  }
+
+  private async makeFork(sessionId: string): Promise<string> {
     const { hub } = this;
     const source = hub.sessions.get(sessionId);
     if (!source) throw new Error("This session is no longer open.");
@@ -60,9 +77,16 @@ export class Sessions {
         cwd: source.meta.cwd,
         mcpServers: await hub.mcpServers(conn),
       });
-      const title = source.meta.title ? `${source.meta.title} (fork)` : undefined;
+      const taken = [...hub.sessions.values()].flatMap((r) => this.titleOf(r) ?? []);
+      const title = forkTitle(this.titleOf(source), taken);
       const meta = { ...source.meta, sessionId: response.sessionId, title, live: true };
       this.register(meta, eventsToFork(source.events));
+      // The copied history carries the old chat's title, so the new title is said again after it. Without this
+      // every fork would look like the chat it came from.
+      hub.push(response.sessionId, {
+        type: "update",
+        update: { sessionUpdate: "session_info_update", title },
+      });
       hub.push(response.sessionId, {
         type: "ready",
         modes: response.modes,

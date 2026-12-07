@@ -113,4 +113,72 @@ describe("forking a chat", () => {
       manager.dispose();
     }
   });
+
+  it("makes one copy when asked again while the first is being made, and answers both with it", async () => {
+    const { manager, lines, id } = await chat();
+    try {
+      const [first, second, third] = await Promise.all([
+        manager.forkSession(id),
+        manager.forkSession(id),
+        manager.forkSession(id),
+      ]);
+      expect(second).toBe(first);
+      expect(third).toBe(first);
+      await vi.waitFor(() => expect(lines.join("\n")).toContain("session-forked"));
+      expect(lines.join("\n").match(/session-forked/g)).toHaveLength(1);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it("makes a new copy for a fork asked for after the first is done", async () => {
+    const { manager, id } = await chat();
+    try {
+      const first = await manager.forkSession(id);
+      const second = await manager.forkSession(id);
+      expect(second).not.toBe(first);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it("gives each copy a title of its own, so they can be told apart in the history", async () => {
+    const { manager, messages, id } = await chat();
+    try {
+      // The chat has a title, as a real agent gives one after the first message.
+      const titled = manager.snapshot(id)!.events;
+      titled.push({
+        type: "update",
+        update: { sessionUpdate: "session_info_update", title: "Fix the login" },
+        at: 1,
+      });
+      const first = await manager.forkSession(id);
+      const second = await manager.forkSession(id);
+      const third = await manager.forkSession(first);
+      const title = (sessionId: string) =>
+        reduceAll(sessionId, manager.snapshot(sessionId)?.events ?? []).title;
+      expect(title(first)).toBe("Fix the login (fork)");
+      expect(title(second)).toBe("Fix the login (fork 2)");
+      // A fork of a fork goes on from the count, and does not stack another ending.
+      expect(title(third)).toBe("Fix the login (fork 3)");
+      // The chat it came from keeps its own title.
+      expect(title(id)).toBe("Fix the login");
+      // And the history menu, which reads the title the host sent, says the same.
+      const sent = messages.flatMap((m) => (m.type === "session/snapshot" ? [m.meta] : []));
+      expect(sent.find((m) => m.sessionId === second)?.title).toBe("Fix the login (fork 2)");
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it("can fork again after one fork failed", async () => {
+    const { manager, id } = await chat();
+    try {
+      await expect(manager.forkSession("nothing")).rejects.toThrow("no longer open");
+      await expect(manager.forkSession("nothing")).rejects.toThrow("no longer open");
+      expect(await manager.forkSession(id)).toBeTruthy();
+    } finally {
+      manager.dispose();
+    }
+  });
 });

@@ -11,7 +11,7 @@
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { DEFAULT_WEIGHTS, bionicFromSettings } from "@shared/bionic";
-import { eventsToFork } from "@shared/fork";
+import { eventsToFork, forkTitle } from "@shared/fork";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detail";
 import { resolveAgent } from "@shared/agents";
 import type {
@@ -424,6 +424,18 @@ export function createMockHost(
     if (!agent) return;
     Object.assign(agent, patch);
     emit({ type: "agent", agent: { ...agent } });
+  };
+
+  /** The chats a fork is being made from. */
+  const forking = new Set<string>();
+  /** A chat's title as its history last says it. */
+  const titleFromEvents = (events: SessionEvent[]): string | undefined => {
+    for (const event of events.toReversed()) {
+      if (event.type === "update" && event.update.sessionUpdate === "session_info_update") {
+        return typeof event.update.title === "string" ? event.update.title : undefined;
+      }
+    }
+    return undefined;
   };
 
   const push = (sessionId: string, body: SessionEventBody) => {
@@ -990,14 +1002,26 @@ export function createMockHost(
       }
       case "session/fork": {
         const source = sessions.get(message.sessionId);
-        if (!source) return;
-        const sessionId = `mock-${++counter}`;
-        const title = source.meta.title ? `${source.meta.title} (fork)` : undefined;
-        const meta: SessionMeta = { ...source.meta, sessionId, title };
-        const events = eventsToFork(source.events);
-        sessions.set(sessionId, { meta, events });
-        emit({ type: "session/snapshot", meta, events });
-        emit({ type: "session/focus", sessionId });
+        // A fork of this chat is already on its way: asking again is the same fork.
+        if (!source || forking.has(message.sessionId)) return;
+        forking.add(message.sessionId);
+        // Forking takes a real agent a moment, so the button's waiting can be seen here.
+        setTimeout(() => {
+          forking.delete(message.sessionId);
+          const titles = [...sessions.values()].flatMap(
+            (s) => titleFromEvents(s.events) ?? s.meta.title ?? [],
+          );
+          const title = forkTitle(titleFromEvents(source.events) ?? source.meta.title, titles);
+          const sessionId = `mock-${++counter}`;
+          const meta: SessionMeta = { ...source.meta, sessionId, title };
+          const events = [
+            ...eventsToFork(source.events),
+            stamp({ type: "update", update: { sessionUpdate: "session_info_update", title } }),
+          ];
+          sessions.set(sessionId, { meta, events });
+          emit({ type: "session/snapshot", meta, events });
+          emit({ type: "session/focus", sessionId });
+        }, 700);
         return;
       }
       case "session/open": {
