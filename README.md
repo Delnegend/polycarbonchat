@@ -30,8 +30,7 @@ Open the PolycarbonChat icon in the activity bar. The look is quiet: neutral col
 - **A verbosity slider** with five levels, from every step down to just your prompt and the answer.
 - **Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers.
 - **A browser for your agent.** Turn on `polycarbonchat.browser` and an agent can open, read, click and screenshot in VS Code's integrated browser, to check the app it just changed. Works over Remote SSH too; see [docs/browser.md](docs/browser.md).
-- **A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Works over Remote SSH too (see Sounds).
-- **Desktop notifications too.** The same moments pop up a notification that names the chat and says what happened: the start of the answer, the command it wants to run, or what went wrong. Shown while VS Code is in the background by default (see Desktop notifications).
+- **A sound and a notification when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error, and a desktop notification saying what happened. Both work over Remote SSH too (see Sounds and notifications).
 
 ## Agents
 
@@ -54,24 +53,13 @@ The built-in logos are drawn in each brand's own colours where it has any, and i
 
 The command must be on the `PATH` VS Code sees. If an agent needs a login, PolycarbonChat shows the sign-in options the agent offers.
 
-## Sounds
+## Sounds and notifications
 
-VS Code has no way for an extension to play a sound, so PolycarbonChat plays them itself. On your own machine it uses the player your system already has (`afplay` on macOS, PowerShell on Windows, and `paplay`, `pw-play`, `aplay`, `play`, `ffplay` or `canberra-gtk-play` on Linux).
+When the agent finishes, needs your answer or hits an error, PolycarbonChat plays a sound and can show a desktop notification that names the chat and says what happened (for example **Needs your answer: Fix the login**, with the command it wants to run underneath). Set `polycarbonchat.sounds` and `polycarbonchat.notifications` to `always`, `unfocused` (the default: only while another window is in front) or `off`. Turns you stop yourself are silent.
 
-Over Remote SSH, in a dev container or in WSL, PolycarbonChat runs on the other machine, out of reach of your speakers. It then tries two things in turn:
+VS Code has no way for an extension to do either, so PolycarbonChat uses what your system already has: `afplay` on macOS, PowerShell on Windows, and `paplay`, `pw-play`, `aplay`, `play`, `ffplay` or `canberra-gtk-play` on Linux for sounds; `notify-send` (libnotify) or `kdialog` on Linux, `osascript` on macOS, PowerShell on Windows for notifications. Your system's Do Not Disturb silences notifications, and clicking one does not switch to VS Code.
 
-1. The **PolycarbonChat Companion** extension, which VS Code always runs on your own computer. Install it there (`just build` makes `polycarbonchat-companion.vsix`, and each release attaches it and publishes it to the Marketplace next to PolycarbonChat); run **PolycarbonChat Companion: Test the sounds** to check it.
-2. Failing that, the PolycarbonChat chat view, which also runs on your computer. It can only play while it is open, so in a remote window PolycarbonChat keeps it alive in the background, which uses more memory. Changing `polycarbonchat.sounds` takes a window reload to apply there.
-
-## Desktop notifications
-
-At the same moments as the sounds (the agent finished, needs your answer, hit an error) PolycarbonChat can show a desktop notification, for example **Needs your answer: Fix the login** with the command it wants to run underneath. Set `polycarbonchat.notifications` to `unfocused` (the default: only while another window is in front), `always` or `off`. Turns you stop yourself are silent.
-
-VS Code has no way for an extension to show one either, so the notification comes from a program your system already has: `notify-send` (libnotify) or `kdialog` on Linux, `osascript` on macOS, PowerShell on Windows.
-
-- Over Remote SSH, in a dev container or in WSL it needs the **PolycarbonChat Companion** extension on your own computer (there is no chat view fallback, unlike sounds). Run **PolycarbonChat Companion: Test the desktop notification** to check it.
-- Clicking a notification does not bring VS Code to the front: the programs above cannot tell PolycarbonChat that it was clicked.
-- Your system's Do Not Disturb or Focus mode silences them, as it does any notification.
+Over Remote SSH, in a dev container or in WSL, PolycarbonChat runs on the other machine, out of reach of your speakers and desktop. It then asks the **PolycarbonChat Companion** extension, which VS Code always runs on your own computer: install it there (`just build` makes `polycarbonchat-companion.vsix`, and each release attaches it and publishes it to the Marketplace next to PolycarbonChat), and run **PolycarbonChat Companion: Test the sounds** or **Test the desktop notification** to check it. Failing that, sounds fall back to the PolycarbonChat chat view, which also runs on your computer: it can only play while it is open, so in a remote window PolycarbonChat keeps it alive in the background, which uses more memory (changing `polycarbonchat.sounds` then takes a window reload to apply). Notifications have no such fallback, so over a remote connection they need the companion.
 
 ## Verbosity
 
