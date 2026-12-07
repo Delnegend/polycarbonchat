@@ -1,6 +1,8 @@
-import { spawn as nodeSpawn } from "node:child_process";
+import type { spawn as nodeSpawn } from "node:child_process";
 
 import type { SoundKind } from "../shared/attention";
+import { companionCall } from "./companion";
+import { CommandRunner, type Command } from "./os-command";
 
 /** When to play sounds: always, only while VS Code is not the window being used, or never. */
 export type SoundMode = "always" | "unfocused" | "off";
@@ -8,8 +10,6 @@ export type SoundMode = "always" | "unfocused" | "off";
 export function soundMode(value: unknown): SoundMode {
   return value === "unfocused" || value === "off" ? value : "always";
 }
-
-type Command = { command: string; args: string[] };
 
 /**
  * The programs that can play a sound file on this system, best first. Windows and macOS each have one built in.
@@ -41,17 +41,12 @@ export function playersFor(platform: NodeJS.Platform, file: string): Command[] {
   ];
 }
 
-/** A player is stopped if it has not finished by now. The sounds are about half a second long. */
-const GIVE_UP_AFTER_MS = 10_000;
-
 /**
  * Plays a sound file with whatever program this system has. It never throws: a sound is a nicety, and a system
  * with no way to play one gets silence (and one line in the log).
  */
 export class OsSoundPlayer {
-  /** Which candidate player worked last time, so it is tried first. */
-  private working = 0;
-  private unavailable = false;
+  private readonly runner: CommandRunner;
 
   constructor(
     private readonly options: {
@@ -59,46 +54,16 @@ export class OsSoundPlayer {
       platform?: NodeJS.Platform;
       spawn?: typeof nodeSpawn;
     } = {},
-  ) {}
-
-  /** True if a program played the file. */
-  async play(file: string): Promise<boolean> {
-    if (this.unavailable) return false;
-    const candidates = playersFor(this.options.platform ?? process.platform, file);
-    // Start with the one that worked, then try the others.
-    const order = [...candidates.keys()].sort(
-      (a, b) => Number(b === this.working) - Number(a === this.working),
-    );
-    for (const index of order) {
-      if (await this.attempt(candidates[index]!)) {
-        this.working = index;
-        return true;
-      }
-    }
-    this.unavailable = true;
-    this.options.log?.("Sounds are off: no program on this system could play one.");
-    return false;
+  ) {
+    // The sounds are about half a second long, so a player still going after ten seconds is stuck.
+    this.runner = new CommandRunner({ spawn: options.spawn, giveUpAfterMs: 10_000 });
   }
 
-  /** Runs one player. True if it played the sound, false if it is missing or failed. */
-  private attempt({ command, args }: Command): Promise<boolean> {
-    const spawn = this.options.spawn ?? nodeSpawn;
-    return new Promise((resolve) => {
-      try {
-        const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
-        const timer = setTimeout(() => child.kill(), GIVE_UP_AFTER_MS);
-        child.once("error", () => {
-          clearTimeout(timer);
-          resolve(false);
-        });
-        child.once("close", (code) => {
-          clearTimeout(timer);
-          resolve(code === 0);
-        });
-      } catch {
-        resolve(false);
-      }
-    });
+  /** True if a program played the file. */
+  play(file: string): Promise<boolean> {
+    return this.runner.run(playersFor(this.options.platform ?? process.platform, file), () =>
+      this.options.log?.("Sounds are off: no program on this system could play one."),
+    );
   }
 }
 
@@ -149,37 +114,20 @@ export class SoundPlayer {
 /** The command the companion extension ("PolycarbonChat Companion") answers to. */
 export const COMPANION_PLAY_COMMAND = "polycarbonchatCompanion.play";
 
-/** How long to wait before looking again for a companion that was not there. */
-const COMPANION_RETRY_MS = 60_000;
-
 /**
  * Asks the companion extension, which VS Code runs on the user's own machine, to play the sound. Over Remote SSH
  * and in dev containers PolycarbonChat runs on the other machine, and the companion is the only part that can reach the
- * user's speakers. VS Code routes a command to whichever machine has it, so this is just running a command; if
- * nobody has it, the companion is not installed.
+ * user's speakers (see `companionCall`).
  */
 export function companionOutput(
   execute: (command: string, ...args: unknown[]) => PromiseLike<unknown>,
   options: { now?: () => number; log?: (line: string) => void } = {},
 ): SoundOutput {
-  const { now = Date.now, log } = options;
-  let missingUntil = 0;
-  let told = false;
-  return async (kind) => {
-    if (now() < missingUntil) return false;
-    try {
-      return (await execute(COMPANION_PLAY_COMMAND, kind)) === true;
-    } catch {
-      missingUntil = now() + COMPANION_RETRY_MS;
-      if (!told) {
-        told = true;
-        log?.(
-          "The PolycarbonChat Companion is not installed on your computer; falling back to the chat view.",
-        );
-      }
-      return false;
-    }
-  };
+  return companionCall<SoundKind>(execute, COMPANION_PLAY_COMMAND, {
+    ...options,
+    missing:
+      "The PolycarbonChat Companion is not installed on your computer; falling back to the chat view.",
+  });
 }
 
 /** Asks the chat view to play the sound. It runs on the user's own machine, so it can. True if one was open. */
