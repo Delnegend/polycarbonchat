@@ -1,10 +1,13 @@
 /**
  * A fake extension host for developing the chat UI in a plain browser (`vp dev`).
  * It answers the same messages the real host does and plays back scripted conversations.
- * Add `?scenario=rich`, `permission`, `running`, `subagents`, `markdown` or `mermaid` to the URL to open a
- * ready-made chat. The last two are showcases: every kind of markdown, and one of every Mermaid diagram.
+ * It opens one chat with everything in it (see `everythingScript`): a long answer, every kind of markdown, every
+ * Mermaid diagram, and a live run at the end with helpers working and a permission question waiting. Start a new
+ * chat with + to see the start screen.
  * In any chat, any prompt plays one live run that shows everything: plan, helpers, permission questions. Only
- * a prompt containing "burst" does something else (one big chunk of text, to try the streaming pace).
+ * a prompt containing "burst" does something else (one big chunk of text, to try how a sudden lump shows up).
+ * Options in the address: `theme` (light or dark), `verbosity`, `bionic` (a share, such as 0.5), `surface=editor`,
+ * and `agents=1` (one agent only).
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { DEFAULT_WEIGHTS, bionicFromSettings } from "@shared/bionic";
@@ -286,230 +289,6 @@ function richScript(): SessionEventBody[] {
   ];
 }
 
-function permissionScript(): SessionEventBody[] {
-  return [
-    READY,
-    {
-      type: "user_prompt",
-      messageId: "m1",
-      text: "Delete the build output and reinstall dependencies.",
-      attachments: [],
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "p1",
-        title: "bash",
-        kind: "execute",
-        status: "pending",
-        rawInput: { command: "rm -rf dist node_modules && bun install" },
-      },
-    },
-    {
-      type: "permission_request",
-      requestId: "perm-1",
-      toolCall: {
-        toolCallId: "p1",
-        title: "bash",
-        kind: "execute",
-        rawInput: { command: "rm -rf dist node_modules && bun install" },
-      },
-      options: [
-        { optionId: "once", name: "Allow once", kind: "allow_once" },
-        { optionId: "always", name: "Always allow", kind: "allow_always" },
-        { optionId: "reject", name: "Reject", kind: "reject_once" },
-      ],
-    },
-  ];
-}
-
-function runningScript(): SessionEventBody[] {
-  return [
-    READY,
-    {
-      type: "user_prompt",
-      messageId: "m1",
-      text: "Find every place we call fetchUser and add error handling.",
-      attachments: [],
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "agent_thought_chunk",
-        content: { type: "text", text: "Searching the codebase for call sites." },
-      },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "r1",
-        title: "grep",
-        kind: "search",
-        status: "completed",
-        rawInput: { pattern: "fetchUser" },
-      },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "r2",
-        title: "read",
-        kind: "read",
-        status: "in_progress",
-        locations: [{ path: `${CWD}/src/api/users.ts` }],
-      },
-    },
-  ];
-}
-
-/** The agent hands work to two subagents: one finished, one still working and asking before it runs a command. */
-function subagentsScript(): SessionEventBody[] {
-  const text = (t: string) => ({ type: "text" as const, text: t });
-  const done = "sub-explore";
-  const busy = "sub-tests";
-  return [
-    READY,
-    {
-      type: "user_prompt",
-      messageId: "m1",
-      text: "Check how errors are handled in the API layer and make sure the tests still pass.",
-      attachments: [],
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "agent_message_chunk",
-        content: text("I'll split this in two."),
-        messageId: "a1",
-      },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "subagent_update",
-        sessionId: done,
-        title: "Explore",
-        description: "Reads the API layer and reports how errors are handled.",
-        state: { state: "running" },
-      },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "task-1",
-        title: "Task",
-        kind: "other",
-        status: "in_progress",
-        content: [{ type: "session", sessionId: done }],
-      },
-    },
-    {
-      type: "update",
-      subagentId: done,
-      update: {
-        sessionUpdate: "session_message",
-        messageId: "t1",
-        senderSessionId: "main",
-        recipientSessionId: done,
-        content: [text("Find where the API layer handles errors and summarise the pattern.")],
-      },
-    },
-    {
-      type: "update",
-      subagentId: done,
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "e1",
-        title: "grep",
-        kind: "search",
-        status: "completed",
-        rawInput: { pattern: "catch" },
-      },
-    },
-    {
-      type: "update",
-      subagentId: done,
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "e2",
-        title: "read",
-        kind: "read",
-        status: "completed",
-        locations: [{ path: `${CWD}/src/api/users.ts` }],
-      },
-    },
-    {
-      type: "update",
-      subagentId: done,
-      update: {
-        sessionUpdate: "agent_message_chunk",
-        content: text(
-          "Errors are caught in `request()` and rethrown as `ApiError`. Callers never see raw fetch failures.",
-        ),
-        messageId: "e-a1",
-      },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "subagent_update",
-        sessionId: done,
-        state: { state: "idle", stopReason: "end_turn" },
-      },
-    },
-    {
-      type: "update",
-      update: { sessionUpdate: "tool_call_update", toolCallId: "task-1", status: "completed" },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "subagent_update",
-        sessionId: busy,
-        title: "Run tests",
-        description: "Runs the test suite and reports failures.",
-        capabilities: { cancel: {} },
-        state: { state: "running" },
-      },
-    },
-    {
-      type: "update",
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "task-2",
-        title: "Task",
-        kind: "other",
-        status: "in_progress",
-        content: [{ type: "session", sessionId: busy }],
-      },
-    },
-    {
-      type: "update",
-      subagentId: busy,
-      update: {
-        sessionUpdate: "agent_thought_chunk",
-        content: text("Running the suite with the project's script."),
-      },
-    },
-    {
-      type: "update",
-      subagentId: busy,
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "b1",
-        title: "bun test",
-        kind: "execute",
-        status: "in_progress",
-        rawInput: { command: "bun test" },
-      },
-    },
-  ];
-}
-
 /** A chat whose answers are all showcase material, so every kind of formatting can be looked at in one place. */
 function showcaseScript(
   title: string,
@@ -551,6 +330,28 @@ function mermaidScript(): SessionEventBody[] {
   );
 }
 
+/**
+ * The one chat the harness opens with, so there is a single place to look at everything: a long answer with
+ * attachments, thinking, tools, a diff, a table and the plan; every kind of markdown; and one of every Mermaid
+ * diagram. All of it is finished. The live run (see `playSubagents`) is started after it, so the chat ends
+ * mid-turn with helpers working and a permission question waiting.
+ */
+function everythingScript(): SessionEventBody[] {
+  // Each script starts with the same settings; one is enough.
+  const withoutReady = (script: SessionEventBody[]) => script.filter((e) => e.type !== "ready");
+  return [
+    READY,
+    ...withoutReady(richScript()),
+    ...withoutReady(markdownScript()),
+    ...withoutReady(mermaidScript()),
+    { type: "update", update: { sessionUpdate: "session_info_update", title: "Everything" } },
+  ];
+}
+
+/** What the live run at the end of the combined chat is asked. */
+const LIVE_PROMPT =
+  "Check how errors are handled in the API layer and make sure the tests still pass.";
+
 /** Like opencode: only some models offer a reasoning level, and the agent only reveals it once selected. */
 const THINKING_MODELS = new Set([
   "anthropic/claude-sonnet-5-5",
@@ -588,10 +389,14 @@ function optionsFor(
   ];
 }
 
-/** `?bionic=0.5` turns bionic reading on at that share of each word; leave it out for off. */
+/**
+ * `?bionic=0.5` turns bionic reading on at that share of each word; leave it out for off. Anything that is not a
+ * number (`?bionic=on`, or an empty `?bionic=`) turns it on at the usual share.
+ */
 function bionicParam(): number {
   const value = new URLSearchParams(location.search).get("bionic");
-  return bionicFromSettings(value !== null, value === null ? undefined : Number(value));
+  const share = value?.trim() ? Number(value) : undefined;
+  return bionicFromSettings(value !== null, share);
 }
 
 function detailParam(): DetailPreset {
@@ -602,7 +407,6 @@ function detailParam(): DetailPreset {
 export function createMockHost(
   emit: (message: HostToWebview) => void,
 ): (message: WebviewToHost) => void {
-  const scenario = new URLSearchParams(location.search).get("scenario");
   const sessions = new Map<string, { meta: SessionMeta; events: SessionEvent[] }>();
   let counter = 0;
   let clock = Date.now() - 120_000;
@@ -1130,23 +934,12 @@ export function createMockHost(
       bionic: bionicParam(),
       bionicWeights: DEFAULT_WEIGHTS,
     });
-    if (scenario) {
-      setAgent("opencode", { status: "ready" });
-      const script =
-        scenario === "permission"
-          ? permissionScript()
-          : scenario === "running"
-            ? runningScript()
-            : scenario === "subagents"
-              ? subagentsScript()
-              : scenario === "markdown"
-                ? markdownScript()
-                : scenario === "mermaid"
-                  ? mermaidScript()
-                  : richScript();
-      const id = create("opencode", script);
-      emit({ type: "session/focus", sessionId: id });
-    }
+    setAgent("opencode", { status: "ready" });
+    const id = create("opencode", everythingScript());
+    emit({ type: "session/focus", sessionId: id });
+    // Then the live part: ask something, and let the mock agent work on it.
+    push(id, { type: "user_prompt", messageId: "live", text: LIVE_PROMPT, attachments: [] });
+    reply(id, LIVE_PROMPT);
   };
 
   return (message) => {

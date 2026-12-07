@@ -51,6 +51,9 @@ function devBridge(): Bridge {
       return () => handlers.delete(handler);
     },
     load: (key) => {
+      // The fake host's chats are gone after a reload, so there is no last chat to go back to. Reopening it would
+      // only make the fake host invent a stray one.
+      if (key === "active") return undefined;
       try {
         const raw = localStorage.getItem(`polycarbonchat:${key}`);
         return raw ? (JSON.parse(raw) as never) : undefined;

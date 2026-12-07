@@ -1,5 +1,5 @@
 /**
- * One example of every kind of Mermaid diagram, for the dev harness (`?scenario=mermaid`).
+ * One example of every kind of Mermaid diagram, for the dev harness (they are all in its one chat).
  * All of them parse with the real Mermaid parser (checked against Mermaid 12.4.0), so a chart that fails to draw
  * later is a problem in the chat, not in the sample.
  */
