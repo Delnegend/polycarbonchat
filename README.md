@@ -13,15 +13,9 @@
 
 ## Quick Start
 
-Build the extension (you need Bun and [just](https://just.systems)), then install it:
+Install it from the VS Code Marketplace (search for **PolycarbonChat**), or from a downloaded `polycarbonchat.vsix` with `code --install-extension polycarbonchat.vsix`.
 
-```bash
-bun install
-just build
-code --install-extension polycarbonchat.vsix
-```
-
-Open the PolycarbonChat icon in the activity bar. The look is quiet: neutral colours, hairline borders, and tool calls that stay out of your way. It adopts your VS Code theme.
+Open the PolycarbonChat icon in the activity bar, pick an agent, and chat. The look is quiet: neutral colours, hairline borders, and tool calls that stay out of your way. It adopts your VS Code theme.
 
 ## Highlights
 
@@ -92,7 +86,7 @@ Letters of every language count as words (accents included), and a contraction l
 
 ## Development
 
-Built with Bun and Vite+ (`vp`), React with the React Compiler, Tailwind v4 and shadcn/ui.
+Building PolycarbonChat from source (you need [Bun](https://bun.sh) and [just](https://just.systems)):
 
 ```bash
 bun install
@@ -102,9 +96,7 @@ just test     # unit tests, watching for changes
 just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-companion.vsix
 ```
 
-More on all of the above: the dev harness's fake chat, every option its address takes, the benches that measure the chat's performance instead of guessing it, and running the session manager against a real agent, are in [docs/development.md](docs/development.md). To press F5 in VS Code, run `just build` first.
-
-To release, open **Actions > Release / Build Artifacts > Run workflow**: the next version comes from the Conventional Commits since the last tag, the workflow builds both vsix files and publishes them to the VS Code Marketplace. One-time GitHub setup and the details are in [docs/development.md](docs/development.md).
+More on all of the above, on releasing, and on the one-time GitHub setup the release needs: [docs/development.md](docs/development.md).
 
 ## License
 
