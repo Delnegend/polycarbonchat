@@ -30,3 +30,23 @@ export function effortInfoOf(options: readonly acp.SessionConfigOption[]): Effor
     options: choices.map(({ value, name, description }) => ({ value, name, description })),
   };
 }
+
+/**
+ * The names of the mode and the model a chat is on right now ("Build", "GPT-5 (OpenAI)"), as the pickers show
+ * them. An agent offers its mode either as a setting or as a separate list of modes.
+ */
+export function chosenLabels(
+  modes: acp.SessionModeState | null,
+  options: readonly acp.SessionConfigOption[],
+): { mode?: string; model?: string } {
+  const nameOf = (category: string): string | undefined => {
+    const option = options.find(
+      (o): o is SelectOption => o.category === category && o.type === "select",
+    );
+    return option && selectValues(option).find((c) => c.value === option.currentValue)?.name;
+  };
+  return {
+    mode: nameOf("mode") ?? modes?.availableModes.find((m) => m.id === modes.currentModeId)?.name,
+    model: nameOf("model"),
+  };
+}

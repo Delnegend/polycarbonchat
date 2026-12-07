@@ -36,3 +36,8 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   if (seconds < 86_400 * 7) return `${Math.floor(seconds / 86_400)}d`;
   return new Date(then).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/** How long a task took, for people: "Took 12s", "Took 2m 14s", or "Took <1s" for something quicker than a second. */
+export function formatTook(ms: number): string {
+  return ms < 1000 ? "Took <1s" : `Took ${formatDuration(ms)}`;
+}
