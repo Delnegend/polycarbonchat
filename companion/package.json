@@ -1,8 +1,8 @@
 {
-  "name": "polycarbonchat-sounds",
-  "displayName": "PolycarbonChat Sounds",
+  "name": "polycarbonchat-companion",
+  "displayName": "PolycarbonChat Companion",
   "version": "0.1.0",
-  "description": "Plays PolycarbonChat's notification sounds on your own computer when you use PolycarbonChat over Remote SSH, in a dev container or in WSL.",
+  "description": "Plays PolycarbonChat's notification sounds, and drives VS Code's integrated browser for its agents, on your own computer when you use PolycarbonChat over Remote SSH, in a dev container or in WSL.",
   "categories": [
     "Other"
   ],
@@ -20,18 +20,26 @@
   "contributes": {
     "commands": [
       {
-        "command": "polycarbonchatSounds.play",
-        "title": "PolycarbonChat Sounds: Play a sound (used by PolycarbonChat)"
+        "command": "polycarbonchatCompanion.play",
+        "title": "PolycarbonChat Companion: Play a sound (used by PolycarbonChat)"
       },
       {
-        "command": "polycarbonchatSounds.test",
-        "title": "PolycarbonChat Sounds: Test the sounds"
+        "command": "polycarbonchatCompanion.browser",
+        "title": "PolycarbonChat Companion: Use the integrated browser (used by PolycarbonChat)"
+      },
+      {
+        "command": "polycarbonchatCompanion.test",
+        "title": "PolycarbonChat Companion: Test the sounds"
       }
     ],
     "menus": {
       "commandPalette": [
         {
-          "command": "polycarbonchatSounds.play",
+          "command": "polycarbonchatCompanion.play",
+          "when": "false"
+        },
+        {
+          "command": "polycarbonchatCompanion.browser",
           "when": "false"
         }
       ]

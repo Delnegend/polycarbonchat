@@ -37,13 +37,14 @@ vi.mock("../extension/sounds", async (importOriginal) => ({
 
 const { activate } = await import("./extension");
 const { COMPANION_PLAY_COMMAND } = await import("../extension/sounds");
+const { BROWSER_COMMAND } = await import("../shared/browser");
 
 function start() {
   handlers.clear();
   activate({ extensionUri: {}, subscriptions: [] } as never);
 }
 
-describe("the PolycarbonChat Sounds companion", () => {
+describe("the PolycarbonChat Companion", () => {
   beforeEach(() => {
     played.length = 0;
     warnings.length = 0;
@@ -51,10 +52,38 @@ describe("the PolycarbonChat Sounds companion", () => {
     start();
   });
 
-  it("answers the command PolycarbonChat runs, and nothing else answers it", () => {
+  it("answers the commands PolycarbonChat runs, and nothing else answers them", () => {
     expect([...handlers.keys()].sort()).toEqual(
-      [COMPANION_PLAY_COMMAND, "polycarbonchatSounds.test"].sort(),
+      [COMPANION_PLAY_COMMAND, BROWSER_COMMAND, "polycarbonchatCompanion.test"].sort(),
     );
+  });
+
+  it("carries out a call to the browser, and says so in the answer when there is no page yet", async () => {
+    const answer = await handlers.get(BROWSER_COMMAND)!({ tool: "browser_url", args: {} });
+    expect(answer).toEqual({
+      ok: false,
+      error: "No page is open. Call browser_navigate with an address first.",
+    });
+  });
+
+  it("refuses anything that is not a call to the browser, so a command cannot make it do something else", async () => {
+    for (const bad of [
+      "browser_url",
+      null,
+      undefined,
+      42,
+      [],
+      {},
+      { tool: "browser_url" },
+      { tool: 3, args: {} },
+      { tool: "browser_url", args: null },
+      { tool: "browser_url", args: [] },
+    ]) {
+      expect(await handlers.get(BROWSER_COMMAND)!(bad)).toEqual({
+        ok: false,
+        error: "That is not a browser call.",
+      });
+    }
   });
 
   it("plays the file for the sound it is asked for, and says it did", async () => {
@@ -90,13 +119,13 @@ describe("the PolycarbonChat Sounds companion", () => {
   });
 
   it("plays all three for the test command, and warns if it cannot", async () => {
-    await handlers.get("polycarbonchatSounds.test")!();
+    await handlers.get("polycarbonchatCompanion.test")!();
     expect(played).toHaveLength(3);
     expect(warnings).toEqual([]);
 
     played.length = 0;
     canPlay = false;
-    await handlers.get("polycarbonchatSounds.test")!();
+    await handlers.get("polycarbonchatCompanion.test")!();
     expect(played).toHaveLength(1); // it stops at the first that fails
     expect(warnings).toHaveLength(1);
   });

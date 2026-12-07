@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
 import { SOUND_KINDS } from "../shared/attention";
+import { BROWSER_COMMAND } from "../shared/browser";
 import { COMPANION_PLAY_COMMAND } from "../extension/sounds";
 
 const read = (path: string) =>
@@ -13,7 +14,7 @@ const read = (path: string) =>
 const main = read("package.json");
 const companion = read("companion/package.json");
 
-describe("PolycarbonChat and its PolycarbonChat Sounds companion", () => {
+describe("PolycarbonChat and its PolycarbonChat Companion", () => {
   it("run in the right places: PolycarbonChat beside the workspace, the companion always on the user's own machine", () => {
     expect(companion.extensionKind).toEqual(["ui"]);
     // No kind, or one that lets it run where the workspace is.
@@ -28,11 +29,31 @@ describe("PolycarbonChat and its PolycarbonChat Sounds companion", () => {
     expect(companion.repository).toEqual(main.repository);
   });
 
-  it("agree on the command PolycarbonChat runs, which is hidden from the Command Palette", () => {
+  it("agree on the commands PolycarbonChat runs, which are hidden from the Command Palette", () => {
     const commands = companion.contributes.commands.map((c: { command: string }) => c.command);
-    expect(commands).toContain(COMPANION_PLAY_COMMAND);
     const hidden = companion.contributes.menus.commandPalette;
-    expect(hidden).toContainEqual({ command: COMPANION_PLAY_COMMAND, when: "false" });
+    for (const command of [COMPANION_PLAY_COMMAND, BROWSER_COMMAND]) {
+      expect(commands).toContain(command);
+      expect(hidden).toContainEqual({ command, when: "false" });
+    }
+  });
+
+  it("have the setting that turns the browser tools on, off until the user chooses", () => {
+    const setting = main.contributes.configuration.properties["polycarbonchat.browser"];
+    expect(setting.type).toBe("boolean");
+    expect(setting.default).toBe(false);
+  });
+
+  it("carry the notice for the work the browser tools are adapted from, in both packages", () => {
+    expect(existsSync(new URL("../../THIRD-PARTY-NOTICES.md", import.meta.url))).toBe(true);
+    const notices = readFileSync(new URL("../../THIRD-PARTY-NOTICES.md", import.meta.url), "utf8");
+    expect(notices).toContain("Copyright (c) 2026 Thimo Jansen");
+    expect(notices).toContain("Permission is hereby granted");
+    const justfile = readFileSync(new URL("../../.justfile", import.meta.url), "utf8");
+    expect(justfile).toMatch(/cp THIRD-PARTY-NOTICES\.md "\$stage\/"/);
+    expect(readFileSync(new URL("../../.vscodeignore", import.meta.url), "utf8")).toContain(
+      "!THIRD-PARTY-NOTICES.md",
+    );
   });
 
   it("do not make PolycarbonChat depend on the companion, so a PolycarbonChat installed on its own still works", () => {

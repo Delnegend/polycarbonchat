@@ -355,7 +355,7 @@
             "Play it only while another window is in front, because you are not watching the chat.",
             "Never play a sound."
           ],
-          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. Over Remote SSH, in a dev container or in WSL the sound plays on your own computer: through the PolycarbonChat Sounds companion extension if it is installed there, otherwise in the PolycarbonChat chat view while it is open (which is then kept alive in the background, using more memory; changing this setting takes a window reload to apply there)."
+          "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. Over Remote SSH, in a dev container or in WSL the sound plays on your own computer: through the PolycarbonChat Companion extension if it is installed there, otherwise in the PolycarbonChat chat view while it is open (which is then kept alive in the background, using more memory; changing this setting takes a window reload to apply there)."
         },
         "polycarbonchat.verbosity": {
           "type": "string",
@@ -408,6 +408,11 @@
           "minimum": 100,
           "maximum": 900,
           "markdownDescription": "The font weight of the bold start of each word when `#polycarbonchat.bionicReading#` is on, from `100` to `900` (`700` is regular bold). Also a slider in the chat's `...` menu."
+        },
+        "polycarbonchat.browser": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Give agents tools to use VS Code's integrated browser: open a page (a local dev server works), read it, click, type, take screenshots and read its console and network. It needs the **PolycarbonChat Companion** extension installed in VS Code on your own computer, which also makes it work over Remote SSH and in dev containers. Off until you turn it on, because an agent with a browser can read any page you are logged in to in it. It applies to chats opened after you change it, and only for agents that accept a web MCP server (OpenCode and Oh My Pi do)."
         }
       }
     }

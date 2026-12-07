@@ -146,8 +146,8 @@ export class SoundPlayer {
   }
 }
 
-/** The command the companion extension ("PolycarbonChat Sounds") answers to. */
-export const COMPANION_PLAY_COMMAND = "polycarbonchatSounds.play";
+/** The command the companion extension ("PolycarbonChat Companion") answers to. */
+export const COMPANION_PLAY_COMMAND = "polycarbonchatCompanion.play";
 
 /** How long to wait before looking again for a companion that was not there. */
 const COMPANION_RETRY_MS = 60_000;
@@ -174,7 +174,7 @@ export function companionOutput(
       if (!told) {
         told = true;
         log?.(
-          "The PolycarbonChat Sounds companion is not installed on your computer; falling back to the chat view.",
+          "The PolycarbonChat Companion is not installed on your computer; falling back to the chat view.",
         );
       }
       return false;

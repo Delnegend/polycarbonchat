@@ -28,7 +28,7 @@ version action ver="":
       *) echo "usage: just version get|set X.Y.Z" >&2; exit 1 ;;
     esac
 
-# Build the webview and both extensions, then package them as polycarbonchat.vsix and polycarbonchat-sounds.vsix.
+# Build the webview and both extensions, then package them as polycarbonchat.vsix and polycarbonchat-companion.vsix.
 build:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -44,7 +44,7 @@ build:
     done
     cp LICENSE-MIT LICENSE
     bunx vsce package --no-dependencies --out polycarbonchat.vsix
-    # The PolycarbonChat Sounds companion is staged in its own folder: its manifest and bundle, and the sounds.
+    # The PolycarbonChat Companion is staged in its own folder: its manifest and bundle, and the sounds.
     stage=dist/companion-package
     rm -rf "$stage"
     mkdir -p "$stage/media"
@@ -53,4 +53,6 @@ build:
     cp -r media/sounds "$stage/media/sounds"
     cp media/icon.png "$stage/media/icon.png"
     cp LICENSE "$stage/LICENSE"
-    (cd "$stage" && bunx vsce package --no-dependencies --out ../../polycarbonchat-sounds.vsix)
+    # The browser tools are adapted from MIT licensed work, whose licence asks that its notice travels with them.
+    cp THIRD-PARTY-NOTICES.md "$stage/"
+    (cd "$stage" && bunx vsce package --no-dependencies --out ../../polycarbonchat-companion.vsix)
