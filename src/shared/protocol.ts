@@ -202,6 +202,8 @@ export type WebviewToHost =
       favorite: boolean;
     }
   | { type: "detail/set"; detail: DetailPreset }
+  /** Start a new chat that is a copy of this one, from the same place in the conversation. */
+  | { type: "session/fork"; sessionId: string }
   | { type: "bionic/set"; bionic: number }
   | { type: "bionic/weights/set"; weights: BionicWeights }
   | { type: "efforts/discover"; agentId: string }
