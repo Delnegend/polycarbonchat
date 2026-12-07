@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { SOUND_KINDS } from "../shared/attention";
 import { BROWSER_COMMAND } from "../shared/browser";
+import { COMPANION_NOTIFY_COMMAND } from "../extension/notifications";
 import { COMPANION_PLAY_COMMAND } from "../extension/sounds";
 
 const read = (path: string) =>
@@ -32,10 +33,18 @@ describe("PolycarbonChat and its PolycarbonChat Companion", () => {
   it("agree on the commands PolycarbonChat runs, which are hidden from the Command Palette", () => {
     const commands = companion.contributes.commands.map((c: { command: string }) => c.command);
     const hidden = companion.contributes.menus.commandPalette;
-    for (const command of [COMPANION_PLAY_COMMAND, BROWSER_COMMAND]) {
+    for (const command of [COMPANION_PLAY_COMMAND, COMPANION_NOTIFY_COMMAND, BROWSER_COMMAND]) {
       expect(commands).toContain(command);
       expect(hidden).toContainEqual({ command, when: "false" });
     }
+  });
+
+  it("have the setting for desktop notifications, which wait until the user is elsewhere by default", () => {
+    const setting = main.contributes.configuration.properties["polycarbonchat.notifications"];
+    expect(setting.enum).toEqual(["always", "unfocused", "off"]);
+    expect(setting.default).toBe("unfocused");
+    expect(setting.enumItemLabels).toHaveLength(setting.enum.length);
+    expect(setting.enumDescriptions).toHaveLength(setting.enum.length);
   });
 
   it("have the setting that turns the browser tools on, off until the user chooses", () => {

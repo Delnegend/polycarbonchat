@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
 const played: string[] = [];
+const shown: unknown[] = [];
+let canNotify = true;
 const warnings: string[] = [];
 let canPlay = true;
 
@@ -35,7 +37,18 @@ vi.mock("../extension/sounds", async (importOriginal) => ({
   },
 }));
 
+vi.mock("../extension/notifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../extension/notifications")>()),
+  OsNotifier: class {
+    async show(notice: unknown) {
+      shown.push(notice);
+      return canNotify;
+    }
+  },
+}));
+
 const { activate } = await import("./extension");
+const { COMPANION_NOTIFY_COMMAND } = await import("../extension/notifications");
 const { COMPANION_PLAY_COMMAND } = await import("../extension/sounds");
 const { BROWSER_COMMAND } = await import("../shared/browser");
 
@@ -49,12 +62,20 @@ describe("the PolycarbonChat Companion", () => {
     played.length = 0;
     warnings.length = 0;
     canPlay = true;
+    shown.length = 0;
+    canNotify = true;
     start();
   });
 
   it("answers the commands PolycarbonChat runs, and nothing else answers them", () => {
     expect([...handlers.keys()].sort()).toEqual(
-      [COMPANION_PLAY_COMMAND, BROWSER_COMMAND, "polycarbonchatCompanion.test"].sort(),
+      [
+        COMPANION_PLAY_COMMAND,
+        COMPANION_NOTIFY_COMMAND,
+        BROWSER_COMMAND,
+        "polycarbonchatCompanion.test",
+        "polycarbonchatCompanion.testNotification",
+      ].sort(),
     );
   });
 
@@ -127,6 +148,45 @@ describe("the PolycarbonChat Companion", () => {
     canPlay = false;
     await handlers.get("polycarbonchatCompanion.test")!();
     expect(played).toHaveLength(1); // it stops at the first that fails
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("shows the notification it is given, and says it did", async () => {
+    const notice = { kind: "input", title: "Needs your answer: Fix", body: "Run ls" };
+    expect(await handlers.get(COMPANION_NOTIFY_COMMAND)!(notice)).toBe(true);
+    expect(shown).toEqual([notice]);
+  });
+
+  it("says it did not, so PolycarbonChat knows, when the computer cannot show one", async () => {
+    canNotify = false;
+    const notice = { kind: "done", title: "Done: x", body: "y" };
+    expect(await handlers.get(COMPANION_NOTIFY_COMMAND)!(notice)).toBe(false);
+  });
+
+  it("shows nothing for anything that is not a notification, such as a text that is far too long", async () => {
+    for (const bad of [
+      null,
+      "Done",
+      42,
+      {},
+      { kind: "other", title: "t", body: "b" },
+      { kind: "done", title: 3, body: "b" },
+      { kind: "done", title: "t" },
+      { kind: "done", title: "x".repeat(5000), body: "b" },
+      { kind: "done", title: "t", body: "x".repeat(5000) },
+    ]) {
+      expect(await handlers.get(COMPANION_NOTIFY_COMMAND)!(bad)).toBe(false);
+    }
+    expect(shown).toEqual([]);
+  });
+
+  it("shows a test notification for the test command, and warns if it cannot", async () => {
+    await handlers.get("polycarbonchatCompanion.testNotification")!();
+    expect(shown).toHaveLength(1);
+    expect(warnings).toEqual([]);
+
+    canNotify = false;
+    await handlers.get("polycarbonchatCompanion.testNotification")!();
     expect(warnings).toHaveLength(1);
   });
 });

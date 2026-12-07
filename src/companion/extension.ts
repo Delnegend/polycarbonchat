@@ -1,5 +1,6 @@
 /**
- * "PolycarbonChat Companion": a tiny companion to PolycarbonChat. VS Code has no way for an extension to play a sound, and over Remote SSH,
+ * "PolycarbonChat Companion": a tiny companion to PolycarbonChat. VS Code has no way for an extension to play a sound or show a
+ * desktop notification, and over Remote SSH,
  * in a dev container or in WSL PolycarbonChat runs on the other machine, out of reach of the user's speakers. This extension is
  * marked to always run on the user's own machine, and plays the sound when PolycarbonChat asks. VS Code sends a command to
  * whichever machine has it, so PolycarbonChat only has to run `polycarbonchatCompanion.play`.
@@ -9,8 +10,9 @@
  */
 import * as vscode from "vscode";
 
-import { SOUND_KINDS, isSoundKind, type SoundKind } from "../shared/attention";
+import { SOUND_KINDS, isNotice, isSoundKind, type SoundKind } from "../shared/attention";
 import { BROWSER_COMMAND, isBrowserCall } from "../shared/browser";
+import { COMPANION_NOTIFY_COMMAND, OsNotifier } from "../extension/notifications";
 import { COMPANION_PLAY_COMMAND, OsSoundPlayer } from "../extension/sounds";
 import { launchEditorBrowser } from "./browser/launch";
 import { BrowserService } from "./browser/service";
@@ -30,6 +32,7 @@ async function reachable(url: string): Promise<string> {
 export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel("PolycarbonChat Companion", { log: true });
   const player = new OsSoundPlayer({ log: (line) => log.info(line) });
+  const notifier = new OsNotifier({ log: (line) => log.info(line) });
   const file = (kind: SoundKind) =>
     vscode.Uri.joinPath(context.extensionUri, "media", "sounds", `${kind}.wav`).fsPath;
 
@@ -52,6 +55,23 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(COMPANION_PLAY_COMMAND, async (kind: unknown) =>
       isSoundKind(kind) ? player.play(file(kind)) : false,
     ),
+    // Answers PolycarbonChat: true once the notification was shown.
+    vscode.commands.registerCommand(COMPANION_NOTIFY_COMMAND, async (notice: unknown) =>
+      isNotice(notice) ? notifier.show(notice) : false,
+    ),
+    // For the user to check that their desktop notifications work, from the Command Palette.
+    vscode.commands.registerCommand("polycarbonchatCompanion.testNotification", async () => {
+      const shown = await notifier.show({
+        kind: "done",
+        title: "Done: PolycarbonChat Companion test",
+        body: "If you can read this, notifications from PolycarbonChat reach your desktop.",
+      });
+      if (!shown) {
+        void vscode.window.showWarningMessage(
+          "PolycarbonChat Companion could not show a notification: no notification program was found on this computer.",
+        );
+      }
+    }),
     // For the user to check that their speakers work, from the Command Palette.
     vscode.commands.registerCommand("polycarbonchatCompanion.test", async () => {
       for (const kind of SOUND_KINDS) {

@@ -357,6 +357,26 @@
           ],
           "markdownDescription": "Play a sound when the agent finishes, needs your answer (a permission request) or runs into an error. Turns you stop yourself are silent. Over Remote SSH, in a dev container or in WSL the sound plays on your own computer: through the PolycarbonChat Companion extension if it is installed there, otherwise in the PolycarbonChat chat view while it is open (which is then kept alive in the background, using more memory; changing this setting takes a window reload to apply there)."
         },
+        "polycarbonchat.notifications": {
+          "type": "string",
+          "default": "unfocused",
+          "enum": [
+            "always",
+            "unfocused",
+            "off"
+          ],
+          "enumItemLabels": [
+            "Always",
+            "Only when VS Code is in the background",
+            "Off"
+          ],
+          "enumDescriptions": [
+            "Show a desktop notification whenever the agent finishes, needs your answer, or hits an error.",
+            "Show it only while another window is in front, because you are not watching the chat.",
+            "Never show a notification."
+          ],
+          "markdownDescription": "Show a desktop notification at the same moments the sounds play: the agent finished, needs your answer (a permission request) or hit an error. It names the chat and says what happened. Turns you stop yourself are silent. It is shown by a program of your system (`notify-send` or `kdialog` on Linux, `osascript` on macOS, PowerShell on Windows), so your system's Do Not Disturb mode silences it, and clicking it does not switch to VS Code. Over Remote SSH, in a dev container or in WSL it needs the PolycarbonChat Companion extension on your own computer."
+        },
         "polycarbonchat.verbosity": {
           "type": "string",
           "default": "detailed",
