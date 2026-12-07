@@ -6,8 +6,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
-  ChevronUpIcon,
   ChevronRightIcon,
+  ChevronUpIcon,
   EllipsisIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -26,9 +26,9 @@ import { useNarrow } from "@/hooks/use-narrow";
 import {
   buildEntries,
   cycleValue,
-  type PickerEntry,
   deriveGroups,
   flattenOptions,
+  type PickerEntry,
   type PickerOption,
 } from "@/lib/options";
 import { actions, useStore } from "@/lib/store";
@@ -319,7 +319,7 @@ export function OptionPicker({
               size="sm"
               aria-label={`${title}: ${label}`}
               className={cn(
-                "h-7 max-w-56 gap-1.5 px-2 text-ui font-normal text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground",
+                "h-6 max-w-56 gap-1.5 px-1.5 text-xs font-normal text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground",
                 flexible ? "min-w-0 shrink" : "shrink-0",
                 segment === "first" && "rounded-r-none",
                 segment === "last" && "rounded-l-none",

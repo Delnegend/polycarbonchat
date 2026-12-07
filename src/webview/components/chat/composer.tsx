@@ -23,9 +23,9 @@ import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
 
+import { ContextMeter } from "./context-meter";
 import { FilePicker } from "./file-picker";
 import { ConfigPills } from "./pickers";
-import { ContextMeter } from "./context-meter";
 import { Suggestions, type Suggestion } from "./suggestions";
 
 const history: string[] = [];
