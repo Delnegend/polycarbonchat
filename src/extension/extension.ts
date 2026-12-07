@@ -6,6 +6,7 @@ import type { Attachment } from "../shared/protocol";
 import { AgentManager } from "./agent-manager";
 import { ChatHost } from "./chat-host";
 import type { SoundKind } from "../shared/attention";
+import { OsNotifier, NoticeSender, companionNoticeOutput, noticeMode } from "./notifications";
 import { OsSoundPlayer, SoundPlayer, chatViewOutput, companionOutput, soundMode } from "./sounds";
 import { DiffContent, FileIndex } from "./workspace";
 
@@ -70,6 +71,24 @@ export function activate(context: vscode.ExtensionContext): void {
       : [(kind) => osPlayer.play(soundFile(kind))],
   });
   manager.onSound = (kind) => sounds.play(kind);
+
+  // The same moments also get a desktop notification. In a window on the user's machine the system's own program
+  // shows it; over Remote SSH or in a dev container only the companion extension can, so without it there is none.
+  const osNotifier = new OsNotifier({ log: (line) => log.info(line) });
+  const notices = new NoticeSender({
+    mode: () =>
+      noticeMode(vscode.workspace.getConfiguration("polycarbonchat").get("notifications")),
+    focused: () => vscode.window.state.focused,
+    outputs: remote
+      ? [
+          companionNoticeOutput(
+            (command, ...args) => vscode.commands.executeCommand(command, ...args),
+            { log: (line) => log.info(line) },
+          ),
+        ]
+      : [(notice) => osNotifier.show(notice)],
+  });
+  manager.onNotice = (notice) => notices.send(notice);
 
   context.subscriptions.push(
     log,
