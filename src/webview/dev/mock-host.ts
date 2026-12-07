@@ -16,6 +16,7 @@ import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detai
 import { resolveAgent } from "@shared/agents";
 import type {
   AgentConfig,
+  Alerts,
   AgentState,
   EffortInfo,
   HostToWebview,
@@ -412,6 +413,7 @@ export function createMockHost(
   let clock = Date.now() - 120_000;
   const stamp = (body: SessionEventBody): SessionEvent => ({ ...body, at: (clock += 900) });
 
+  let alerts: Alerts = { sound: true, notification: true };
   let prefs: Prefs = {
     favorites: { "opencode:model": ["anthropic/claude-sonnet-5-5"] },
     defaults: {},
@@ -945,6 +947,7 @@ export function createMockHost(
       detail: detailParam(),
       bionic: bionicParam(),
       bionicWeights: DEFAULT_WEIGHTS,
+      alerts,
     });
     setAgent("opencode", { status: "ready" });
     const id = create("opencode", everythingScript());
@@ -1108,6 +1111,10 @@ export function createMockHost(
       }
       case "detail/set":
         emit({ type: "detail", detail: message.detail });
+        return;
+      case "alerts/set":
+        alerts = { ...alerts, ...message.alerts };
+        emit({ type: "alerts", alerts });
         return;
       case "bionic/set":
         emit({ type: "bionic", bionic: message.bionic });

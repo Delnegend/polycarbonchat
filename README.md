@@ -40,7 +40,9 @@ OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box
 
 ## Sounds and notifications
 
-When the agent finishes, needs your answer or hits an error, PolycarbonChat plays a sound and can show a desktop notification that names the chat and says what happened (for example **Needs your answer: Fix the login**, with the command underneath). Set `polycarbonchat.sounds` and `polycarbonchat.notifications` to `always`, `unfocused` (the default: only while another window is in front) or `off`. Turns you stop yourself are silent.
+When the agent finishes, needs your answer or hits an error, PolycarbonChat plays a sound and can show a desktop notification that names the chat and says what happened (for example **Needs your answer: Fix the login**, with the command underneath). Set `polycarbonchat.sounds` (default `always`) and `polycarbonchat.notifications` (default `unfocused`) to `always`, `unfocused` (only while another window is in front) or `off`. Turns you stop yourself are silent.
+
+The **Sound** and **Desktop notification** checkboxes in the `...` menu of the chat header switch each on and off without opening settings (on again picks `always` for sounds and `unfocused` for notifications).
 
 Both come from programs your system already has (`afplay`/`osascript` on macOS, PowerShell on Windows, `paplay` and friends, `notify-send` or `kdialog` on Linux), so nothing to install on your own machine. Your system's Do Not Disturb silences notifications, and clicking one does not switch to VS Code.
 

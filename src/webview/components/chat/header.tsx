@@ -1,8 +1,17 @@
-import { EllipsisIcon, ExternalLinkIcon, RotateCcwIcon, SettingsIcon, XIcon } from "lucide-react";
+import {
+  BellIcon,
+  EllipsisIcon,
+  ExternalLinkIcon,
+  RotateCcwIcon,
+  SettingsIcon,
+  Volume2Icon,
+  XIcon,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -27,6 +36,7 @@ export function Header() {
   const detail = useStore((s) => s.detail);
   const bionic = useStore((s) => s.bionic);
   const weights = useStore((s) => s.bionicWeights);
+  const alerts = useStore((s) => s.alerts);
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
@@ -137,6 +147,22 @@ export function Header() {
               </DropdownMenuItem>
             ))}
           </Reveal>
+          <DropdownMenuSeparator />
+          {/* Kept open on a click, so both can be set in one visit. */}
+          <DropdownMenuCheckboxItem
+            checked={alerts.sound}
+            onCheckedChange={(sound) => actions.setAlerts({ sound })}
+            onSelect={(e) => e.preventDefault()}
+          >
+            <Volume2Icon /> Sound
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            checked={alerts.notification}
+            onCheckedChange={(notification) => actions.setAlerts({ notification })}
+            onSelect={(e) => e.preventDefault()}
+          >
+            <BellIcon /> Desktop notification
+          </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => actions.openSettings()}>
             <SettingsIcon /> Agent settings

@@ -11,7 +11,9 @@ import {
   type BionicWeights,
 } from "../shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
-import type { Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
+import type { Alerts, Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
+import { noticeMode } from "./notifications";
+import { soundMode } from "./sounds";
 import { AgentManager, errorMessage } from "./agent-manager";
 import { MessageBatcher } from "./message-batcher";
 import { openFile, DiffContent, FileIndex, getContext } from "./workspace";
@@ -60,6 +62,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         broadcast({ type: "detail", detail: this.detail() });
       }
       if (
+        e.affectsConfiguration("polycarbonchat.sounds") ||
+        e.affectsConfiguration("polycarbonchat.notifications")
+      ) {
+        broadcast({ type: "alerts", alerts: this.alerts() });
+      }
+      if (
         e.affectsConfiguration("polycarbonchat.bionicReading") ||
         e.affectsConfiguration("polycarbonchat.bionicReadingStem") ||
         e.affectsConfiguration("polycarbonchat.bionicReadingTextWeight") ||
@@ -92,6 +100,15 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       config.get("bionicReadingTextWeight"),
       config.get("bionicReadingBoldWeight"),
     );
+  }
+
+  /** Whether the sound and the desktop notification are on (the `sounds` and `notifications` settings). */
+  private alerts(): Alerts {
+    const config = vscode.workspace.getConfiguration("polycarbonchat");
+    return {
+      sound: soundMode(config.get("sounds")) !== "off",
+      notification: noticeMode(config.get("notifications")) !== "off",
+    };
   }
 
   /** How much of the agent's work the chat shows (the `polycarbonchat.verbosity` setting). */
@@ -218,6 +235,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           detail: this.detail(),
           bionic: this.bionic(),
           bionicWeights: this.bionicWeights(),
+          alerts: this.alerts(),
         });
         for (const attachment of this.queued.splice(0)) {
           this.post(client, { type: "composer/attach", attachment });
@@ -304,6 +322,21 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           .getConfiguration("polycarbonchat")
           .update("verbosity", message.detail, vscode.ConfigurationTarget.Global);
         return;
+      case "alerts/set": {
+        const config = vscode.workspace.getConfiguration("polycarbonchat");
+        const target = vscode.ConfigurationTarget.Global;
+        const now = this.alerts();
+        // Switching one on from off goes back to its usual choice. One that is already on is left as the user set
+        // it (always, or only in the background), which is only something the settings page can tell apart.
+        const { sound, notification } = message.alerts;
+        if (sound !== undefined && sound !== now.sound) {
+          await config.update("sounds", sound ? "always" : "off", target);
+        }
+        if (notification !== undefined && notification !== now.notification) {
+          await config.update("notifications", notification ? "unfocused" : "off", target);
+        }
+        return;
+      }
       case "bionic/set": {
         const config = vscode.workspace.getConfiguration("polycarbonchat");
         // Switching it off leaves the share as it was, so switching it on again comes back to the same place.

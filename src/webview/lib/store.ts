@@ -8,7 +8,7 @@ import type {
   SessionEvent,
   SessionMeta,
 } from "@shared/protocol";
-import { prefKey } from "@shared/protocol";
+import { prefKey, type Alerts } from "@shared/protocol";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
@@ -50,6 +50,8 @@ export type Store = {
   bionic: number;
   /** The font weights of bionic reading: the light text and the bold word starts. */
   bionicWeights: BionicWeights;
+  /** Whether the sound and the desktop notification are on. */
+  alerts: Alerts;
   /** The agent chosen on the start page. */
   selectedAgentId: string | null;
   /** A prompt typed on the start page, sent as soon as its new session exists. */
@@ -77,6 +79,7 @@ export const useStore = create<Store>(() => ({
   forking: null,
   bionic: 0,
   bionicWeights: DEFAULT_WEIGHTS,
+  alerts: { sound: true, notification: true },
   selectedAgentId: null,
   pendingPrompt: null,
 }));
@@ -143,6 +146,7 @@ export function handleHostMessage(message: HostToWebview): void {
         detail: message.detail,
         bionic: message.bionic,
         bionicWeights: message.bionicWeights,
+        alerts: message.alerts,
         selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
         metas,
       });
@@ -181,6 +185,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "bionic/weights":
       set({ bionicWeights: message.weights });
+      return;
+    case "alerts":
+      set({ alerts: message.alerts });
       return;
     case "sound":
       playSound(message.url);
@@ -432,6 +439,10 @@ export const actions = {
     setTimeout(() => {
       if (get().forking === sessionId) set({ forking: null });
     }, FORK_GIVE_UP_MS);
+  },
+  setAlerts(change: Partial<Alerts>): void {
+    set({ alerts: { ...get().alerts, ...change } });
+    bridge.post({ type: "alerts/set", alerts: change });
   },
   setBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });

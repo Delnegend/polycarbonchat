@@ -2,6 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import type { HostToWebview, SessionEvent, WebviewToHost } from "../shared/protocol";
 
+/** The user's settings, and who wants to hear when one changes. */
+const config = vi.hoisted(() => ({
+  values: {} as Record<string, unknown>,
+  writes: [] as [string, unknown][],
+  changed: [] as ((e: { affectsConfiguration: (key: string) => boolean }) => void)[],
+}));
+
 vi.mock("vscode", () => {
   class Emitter<T> {
     private listeners = new Set<(value: T) => void>();
@@ -28,11 +35,24 @@ vi.mock("vscode", () => {
       joinPath: (_base: unknown, ...parts: string[]) => ({ toString: () => parts.join("/") }),
     },
     workspace: {
-      onDidChangeConfiguration: () => ({ dispose() {} }),
-      getConfiguration: () => ({ get: () => undefined }),
+      onDidChangeConfiguration: (
+        listener: (e: { affectsConfiguration: (key: string) => boolean }) => void,
+      ) => {
+        config.changed.push(listener);
+        return { dispose() {} };
+      },
+      getConfiguration: () => ({
+        get: (key: string) => config.values[key],
+        update: (key: string, value: unknown) => {
+          config.writes.push([key, value]);
+          config.values[key] = value;
+          return Promise.resolve();
+        },
+      }),
       workspaceFolders: [{ uri: { fsPath: "/w" } }],
       name: "w",
     },
+    ConfigurationTarget: { Global: 1 },
     window: { activeTextEditor: undefined, tabGroups: { all: [] } },
   };
 });
@@ -81,7 +101,8 @@ function setup(keepAlive = false) {
       sessionId,
       events: at.map((n): SessionEvent => ({ type: "error", message: `e${n}`, at: n })),
     });
-  return { host, posted, open, send, emitter, webview };
+  const receive = (message: WebviewToHost) => listener!(message);
+  return { host, posted, open, send, emitter, webview, receive };
 }
 
 const kinds = (posted: HostToWebview[]) =>
@@ -182,5 +203,81 @@ describe("ChatHost and sounds", () => {
     expect(policy).toContain("default-src 'none'");
     expect(policy).toMatch(/media-src csp(;|$)/);
     expect(policy).not.toMatch(/media-src[^;]*(\*|https?:|data:)/);
+  });
+});
+
+describe("ChatHost and the sound and notification switches", () => {
+  beforeEach(() => {
+    config.values = {};
+    config.writes = [];
+    config.changed = [];
+  });
+
+  const init = (posted: HostToWebview[]) => posted.find((m) => m.type === "init");
+
+  it("tells the chat which are on: both by default, and off only when the setting says off", () => {
+    const first = setup();
+    first.open();
+    expect(init(first.posted)).toMatchObject({ alerts: { sound: true, notification: true } });
+
+    config.values = { sounds: "unfocused", notifications: "off" };
+    const second = setup();
+    second.open();
+    expect(init(second.posted)).toMatchObject({ alerts: { sound: true, notification: false } });
+
+    config.values = { sounds: "off", notifications: "always" };
+    const third = setup();
+    third.open();
+    expect(init(third.posted)).toMatchObject({ alerts: { sound: false, notification: true } });
+  });
+
+  it("switches one off by writing 'off', and leaves the other setting alone", async () => {
+    const { receive } = setup();
+    receive({ type: "alerts/set", alerts: { sound: false } });
+    await vi.waitFor(() => expect(config.writes).toEqual([["sounds", "off"]]));
+    receive({ type: "alerts/set", alerts: { notification: false } });
+    await vi.waitFor(() =>
+      expect(config.writes).toEqual([
+        ["sounds", "off"],
+        ["notifications", "off"],
+      ]),
+    );
+  });
+
+  it("switches one back on to its usual choice: sounds always, notifications only in the background", async () => {
+    config.values = { sounds: "off", notifications: "off" };
+    const { receive } = setup();
+    receive({ type: "alerts/set", alerts: { sound: true, notification: true } });
+    await vi.waitFor(() =>
+      expect(config.writes).toEqual([
+        ["sounds", "always"],
+        ["notifications", "unfocused"],
+      ]),
+    );
+  });
+
+  it("does not overwrite a choice the user made when the switch is already on", async () => {
+    config.values = { sounds: "unfocused", notifications: "always" };
+    const { receive } = setup();
+    receive({ type: "alerts/set", alerts: { sound: true, notification: true } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(config.writes).toEqual([]);
+  });
+
+  it("tells every open chat when either setting changes, including from the settings page", () => {
+    const { posted, open } = setup();
+    open();
+    posted.length = 0;
+    config.values = { sounds: "off" };
+    for (const listener of config.changed) {
+      listener({ affectsConfiguration: (key) => key === "polycarbonchat.sounds" });
+    }
+    expect(posted).toContainEqual({ type: "alerts", alerts: { sound: false, notification: true } });
+
+    posted.length = 0;
+    for (const listener of config.changed) {
+      listener({ affectsConfiguration: (key) => key === "polycarbonchat.verbosity" });
+    }
+    expect(posted.some((m) => m.type === "alerts")).toBe(false);
   });
 });

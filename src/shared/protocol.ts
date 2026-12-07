@@ -127,6 +127,9 @@ export type EditorContext = {
   cwd: string;
 };
 
+/** Whether the sound and the desktop notification are on: neither is "off" in its setting. */
+export type Alerts = { sound: boolean; notification: boolean };
+
 export type HostToWebview =
   | {
       type: "init";
@@ -142,6 +145,7 @@ export type HostToWebview =
       bionic: number;
       /** The font weights bionic reading uses for the light text and the bold word starts. */
       bionicWeights: BionicWeights;
+      alerts: Alerts;
     }
   | { type: "agent"; agent: AgentState }
   | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null }
@@ -159,6 +163,7 @@ export type HostToWebview =
   | { type: "detail"; detail: DetailPreset }
   | { type: "bionic"; bionic: number }
   | { type: "bionic/weights"; weights: BionicWeights }
+  | { type: "alerts"; alerts: Alerts }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
   /**
    * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
@@ -206,6 +211,8 @@ export type WebviewToHost =
   | { type: "session/fork"; sessionId: string }
   | { type: "bionic/set"; bionic: number }
   | { type: "bionic/weights/set"; weights: BionicWeights }
+  /** Turn the sound and/or the desktop notification on or off. What is left out stays as it is. */
+  | { type: "alerts/set"; alerts: Partial<Alerts> }
   | { type: "efforts/discover"; agentId: string }
   | {
       type: "session/model";
