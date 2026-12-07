@@ -3,6 +3,16 @@ import type { AgentConfig } from "../../shared/protocol";
 /** Tests put the agents they want here before the manager reads its settings. */
 export const testAgents: { current: AgentConfig[] } = { current: [] };
 
+/** Settings a test wants, besides the agents. */
+export const testSettings: Record<string, unknown> = {};
+
+/** What running a command does in a test: by default it is a command nobody has, as VS Code says. */
+export const testCommands: { run: (command: string, ...args: unknown[]) => unknown } = {
+  run: (command) => {
+    throw new Error(`command '${command}' not found`);
+  },
+};
+
 /** Just enough of the `vscode` API for the session manager to run outside VS Code. */
 export function createVscodeMock() {
   class EventEmitter<T> {
@@ -25,11 +35,15 @@ export function createVscodeMock() {
       workspaceFolders: [{ uri: { fsPath: process.cwd() } }],
       getWorkspaceFolder: () => undefined,
       getConfiguration: () => ({
-        get: (key: string) => (key === "agents" ? testAgents.current : undefined),
+        get: (key: string) => (key === "agents" ? testAgents.current : testSettings[key]),
       }),
       onDidChangeConfiguration: () => ({ dispose() {} }),
     },
     window: { activeTextEditor: undefined },
+    commands: {
+      executeCommand: async (command: string, ...args: unknown[]) =>
+        testCommands.run(command, ...args),
+    },
   };
 }
 

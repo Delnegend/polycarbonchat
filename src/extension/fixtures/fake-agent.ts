@@ -8,7 +8,8 @@
  * FAKE_PROMPT is what happens when it is prompted: "error" fails, "refusal", "max_tokens" and "cancelled" end the turn
  * that way, "ask" asks for permission first, "die" exits the process; anything else just finishes the turn;
  * any other mode opens sessions and can delete them. FAKE_FORK=off takes away its ability to fork a session.
- * It reports what it did on stderr.
+ * FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
+ * forked it reports the MCP servers it was given. It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
  * "fast" has none.
@@ -141,6 +142,7 @@ connection = acp
       agentInfo: { name: process.env.FAKE_NAME ?? "fake", version: "0.0.0" },
       agentCapabilities: {
         loadSession: loadable,
+        mcpCapabilities: { http: process.env.FAKE_MCP !== "off" },
         sessionCapabilities: {
           ...(persistent ? { list: {}, resume: {}, close: {} } : { delete: {} }),
           ...(process.env.FAKE_FORK === "off" ? {} : { fork: {} }),
@@ -176,7 +178,8 @@ connection = acp
   .onNotification(acp.methods.agent.session.cancel, ({ params }) => {
     console.error(`cancel=${params.sessionId}`);
   })
-  .onRequest(acp.methods.agent.session.new, () => {
+  .onRequest(acp.methods.agent.session.new, ({ params }) => {
+    console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
     if (signedOut) throw acp.RequestError.authRequired();
     const state = { model: "fast", effort: "low" };
     let sessionId: string;
@@ -194,24 +197,29 @@ connection = acp
   })
   // Forking is experimental, so it is not among the SDK's standard methods: it is handled as a custom one.
   .onRequest<
-    { sessionId: string },
+    { sessionId: string; mcpServers?: unknown[] },
     { sessionId: string; configOptions: acp.SessionConfigOption[] }
-  >("session/fork", { parse: (raw) => raw as { sessionId: string } }, ({ params }) => {
-    const source = stateOf(params.sessionId);
-    if (!source) throw acp.RequestError.invalidParams(undefined, "unknown session");
-    const state = { ...source };
-    let sessionId: string;
-    if (persistent) {
-      const all = saved();
-      sessionId = `fake-${all.length + 1}`;
-      keep([...all, { id: sessionId, state, used: true }]);
-    } else {
-      sessionId = `fake-${++counter}`;
-      sessions.set(sessionId, state);
-    }
-    console.error(`session-forked ${params.sessionId} -> ${sessionId}`);
-    return { sessionId, configOptions: options(state) };
-  })
+  >(
+    "session/fork",
+    { parse: (raw) => raw as { sessionId: string; mcpServers?: unknown[] } },
+    ({ params }) => {
+      console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
+      const source = stateOf(params.sessionId);
+      if (!source) throw acp.RequestError.invalidParams(undefined, "unknown session");
+      const state = { ...source };
+      let sessionId: string;
+      if (persistent) {
+        const all = saved();
+        sessionId = `fake-${all.length + 1}`;
+        keep([...all, { id: sessionId, state, used: true }]);
+      } else {
+        sessionId = `fake-${++counter}`;
+        sessions.set(sessionId, state);
+      }
+      console.error(`session-forked ${params.sessionId} -> ${sessionId}`);
+      return { sessionId, configOptions: options(state) };
+    },
+  )
   .onRequest(acp.methods.agent.session.list, () => ({
     sessions: saved().map((s) => ({
       sessionId: s.id,
@@ -221,6 +229,7 @@ connection = acp
     })),
   }))
   .onRequest(acp.methods.agent.session.resume, ({ params }) => {
+    console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
     const state = stateOf(params.sessionId);
     if (!state) throw acp.RequestError.invalidParams(undefined, "unknown session");
     console.error(`session-resumed ${params.sessionId}`);
@@ -244,6 +253,7 @@ connection = acp
     return {};
   })
   .onRequest(acp.methods.agent.session.load, async ({ params }) => {
+    console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
     const found = saved().find((s) => s.id === params.sessionId);
     if (!found) throw acp.RequestError.invalidParams(undefined, "unknown session");
     // Loading replays what is in the session; an unused one has nothing to replay.

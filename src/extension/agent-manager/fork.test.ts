@@ -35,7 +35,10 @@ describe("forking a chat", () => {
     try {
       const forked = await manager.forkSession(id);
       expect(forked).not.toBe(id);
-      expect(lines.some((l) => l.includes(`session-forked ${id} -> ${forked}`))).toBe(true);
+      // The agent's log can arrive a moment after its answer, so wait for it.
+      await vi.waitFor(() =>
+        expect(lines.some((l) => l.includes(`session-forked ${id} -> ${forked}`))).toBe(true),
+      );
 
       const snapshot = messages.find(
         (m) => m.type === "session/snapshot" && m.meta.sessionId === forked,
