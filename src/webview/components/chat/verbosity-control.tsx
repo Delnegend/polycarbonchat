@@ -25,30 +25,19 @@ export function VerbosityControl() {
         <span className="text-xs font-medium text-faint">Verbosity</span>
         <span className="text-ui font-medium">{current.label}</span>
       </div>
-      <div className="relative">
-        {/* A dot for each level, inset by half the handle so they line up with where it stops. */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-[7px] top-1/2 h-0">
-          {VERBOSITY_SCALE.map((id, i) => (
-            <span
-              key={id}
-              className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/30"
-              style={{ left: `${(i / LAST) * 100}%` }}
-            />
-          ))}
-        </div>
-        <Slider
-          aria-label="Verbosity"
-          min={0}
-          max={LAST}
-          step={1}
-          value={[index]}
-          onValueChange={([i]) => choose(i ?? index)}
-          onValueCommit={([i]) => {
-            const next = VERBOSITY_SCALE[i ?? index];
-            if (next) actions.setDetail(next);
-          }}
-        />
-      </div>
+      <Slider
+        notches
+        aria-label="Verbosity"
+        min={0}
+        max={LAST}
+        step={1}
+        value={[index]}
+        onValueChange={([i]) => choose(i ?? index)}
+        onValueCommit={([i]) => {
+          const next = VERBOSITY_SCALE[i ?? index];
+          if (next) actions.setDetail(next);
+        }}
+      />
       <div className="flex justify-between text-[11px] text-faint">
         <span>Less</span>
         <span>More</span>

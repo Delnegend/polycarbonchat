@@ -29,27 +29,16 @@ export function BionicControl() {
         <span className="text-xs font-medium text-faint">Bionic reading</span>
         <span className="text-ui font-medium">{bionicLabel(BIONIC_SCALE[index] ?? 0)}</span>
       </div>
-      <div className="relative">
-        {/* A dot for each stop, inset by half the handle so they line up with where it stops. */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-[7px] top-1/2 h-0">
-          {BIONIC_SCALE.map((stop, i) => (
-            <span
-              key={stop}
-              className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/30"
-              style={{ left: `${(i / LAST) * 100}%` }}
-            />
-          ))}
-        </div>
-        <Slider
-          aria-label="Bionic reading"
-          min={0}
-          max={LAST}
-          step={1}
-          value={[index]}
-          onValueChange={([i]) => actions.previewBionic(BIONIC_SCALE[i ?? index] ?? 0)}
-          onValueCommit={([i]) => actions.setBionic(BIONIC_SCALE[i ?? index] ?? 0)}
-        />
-      </div>
+      <Slider
+        notches
+        aria-label="Bionic reading"
+        min={0}
+        max={LAST}
+        step={1}
+        value={[index]}
+        onValueChange={([i]) => actions.previewBionic(BIONIC_SCALE[i ?? index] ?? 0)}
+        onValueCommit={([i]) => actions.setBionic(BIONIC_SCALE[i ?? index] ?? 0)}
+      />
       <div className="flex justify-between text-[11px] text-faint">
         <span>Off</span>
         <span>More bold</span>
@@ -90,6 +79,7 @@ export function BionicWeightControl({ kind }: { kind: keyof BionicWeights }) {
         <span className="text-ui font-medium">{weightName(weights[kind])}</span>
       </div>
       <Slider
+        notches
         aria-label={WEIGHT_LABEL[kind]}
         min={0}
         max={WEIGHT_SCALE.length - 1}
