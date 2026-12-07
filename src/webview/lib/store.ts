@@ -410,6 +410,10 @@ export const actions = {
   previewBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });
   },
+  /** Starts a new chat that is a copy of this one. The host brings it into view when it is ready. */
+  forkSession(sessionId: string): void {
+    bridge.post({ type: "session/fork", sessionId });
+  },
   setBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });
     bridge.post({ type: "bionic/weights/set", weights });

@@ -29,6 +29,7 @@ Open the PolycarbonChat icon in the activity bar. The look is quiet: neutral col
 - **A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, and command output with colours.
 - **Diagrams, formulas and HTML.** Mermaid diagrams are drawn in your theme's colours, LaTeX maths is typeset, and the HTML an agent writes (tables, collapsible sections, keys) is shown with anything that could run removed.
 - **A verbosity slider** with five levels, from every step down to just your prompt and the answer.
+- **A status line on every message.** Hover one of your messages or the agent's replies to see which mode and model it used, and to copy it. The reply that finishes a task also says how long the task took. On your latest message, with an agent that can fork a chat (OpenCode and Oh My Pi can), there is also a button that starts a new chat as a copy of the conversation so far.
 - **Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers, as a handhold for the eyes. Code is left alone.
 - **Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own.
 - **Permissions in one place.** When the agent asks, a prompt appears above the input.

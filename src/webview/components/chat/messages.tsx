@@ -25,11 +25,10 @@ import { formatDuration } from "@/lib/format";
 import { actions } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
-import type { TimelineItem } from "@shared/session";
-
-import { usePacedText } from "@/hooks/use-paced-text";
+import type { SessionState, TimelineItem } from "@shared/session";
 
 import { Markdown } from "./markdown";
+import { AssistantStatus, UserStatus } from "./message-status";
 
 type Item<K extends TimelineItem["kind"]> = Extract<TimelineItem, { kind: K }>;
 
@@ -70,10 +69,10 @@ function AttachmentChip({ attachment }: { attachment: AttachmentData }) {
   );
 }
 
-export function UserMessage({ item }: { item: Item<"user"> }) {
+export function UserMessage({ item, session }: { item: Item<"user">; session: SessionState }) {
   return (
     <Message align="end">
-      <MessageContent className="items-end">
+      <MessageContent className="group/status items-end">
         {item.attachments.length > 0 && (
           <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
             {item.attachments.map((a, index) => (
@@ -88,6 +87,7 @@ export function UserMessage({ item }: { item: Item<"user"> }) {
             </BubbleContent>
           </Bubble>
         )}
+        {item.text.trim() && <UserStatus item={item} session={session} />}
       </MessageContent>
     </Message>
   );
@@ -95,15 +95,16 @@ export function UserMessage({ item }: { item: Item<"user"> }) {
 
 export function AssistantMessage({
   item,
-  live = false,
+  status = true,
 }: {
   item: Item<"assistant">;
-  live?: boolean;
+  /** Show the status line under it. Left out inside a subagent, to keep that compact. */
+  status?: boolean;
 }) {
-  const text = usePacedText(item.text, live, item.startedAt);
+  const text = item.text;
   return (
     <Message>
-      <MessageContent>
+      <MessageContent className="group/status">
         {text && <Markdown text={text} bionic />}
         {item.images.map((image, index) => (
           <img
@@ -113,6 +114,7 @@ export function AssistantMessage({
             className="max-h-80 max-w-full self-start rounded-lg border"
           />
         ))}
+        {status && text.trim() && <AssistantStatus item={item} />}
       </MessageContent>
     </Message>
   );
@@ -126,7 +128,6 @@ export function ThoughtBlock({
   defaultOpen?: boolean;
 }) {
   const finished = item.endedAt !== undefined;
-  const thoughtText = usePacedText(item.text, !finished, item.startedAt);
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = userOpen ?? (defaultOpen || !finished);
   const hasText = item.text.trim().length > 0;
@@ -163,7 +164,7 @@ export function ThoughtBlock({
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="rail ml-[7px] pb-1 text-muted-foreground">
-          <Markdown text={thoughtText} className="text-[13px]" />
+          <Markdown text={item.text} className="text-[13px]" />
         </div>
       </CollapsibleContent>
     </Collapsible>

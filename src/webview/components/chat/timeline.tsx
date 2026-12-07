@@ -69,7 +69,6 @@ export function Timeline({
                   <ItemView
                     item={block.item}
                     open={block.open}
-                    live={session.running && block.item.id === session.items.at(-1)?.id}
                     session={session}
                     cwd={cwd}
                     detail={detail}

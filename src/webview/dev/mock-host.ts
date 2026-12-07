@@ -8,6 +8,7 @@
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { DEFAULT_WEIGHTS, bionicFromSettings } from "@shared/bionic";
+import { eventsToFork } from "@shared/fork";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detail";
 import { resolveAgent } from "@shared/agents";
 import type {
@@ -56,7 +57,8 @@ const AGENTS: AgentState[] = AGENT_SETTINGS.map(resolveAgent).map(({ id, name, i
         capabilities: {
           loadSession: true,
           promptCapabilities: { image: true, embeddedContext: true },
-          sessionCapabilities: { list: {}, delete: {}, close: {} },
+          // `fork` is experimental, so the SDK's standard type does not list it.
+          sessionCapabilities: { list: {}, delete: {}, close: {}, fork: {} } as never,
         },
       }
     : {}),
@@ -1095,7 +1097,7 @@ export function createMockHost(
   };
 
   const reply = (sessionId: string, text: string) => {
-    // A prompt containing "burst" gets the whole answer in one lump, to see how a sudden big chunk is paced.
+    // A prompt containing "burst" gets the whole answer in one lump, to see how a sudden big chunk shows up.
     if (/burst/i.test(text)) {
       const paragraph =
         "Streaming text should feel like it is being written, not like it lands in blocks. This paragraph is long enough to show the difference between everything appearing at once and a calm, steady reveal. ";
@@ -1190,6 +1192,18 @@ export function createMockHost(
         return;
       case "session/new": {
         const sessionId = create(message.agentId, [READY, COMMANDS]);
+        emit({ type: "session/focus", sessionId });
+        return;
+      }
+      case "session/fork": {
+        const source = sessions.get(message.sessionId);
+        if (!source) return;
+        const sessionId = `mock-${++counter}`;
+        const title = source.meta.title ? `${source.meta.title} (fork)` : undefined;
+        const meta: SessionMeta = { ...source.meta, sessionId, title };
+        const events = eventsToFork(source.events);
+        sessions.set(sessionId, { meta, events });
+        emit({ type: "session/snapshot", meta, events });
         emit({ type: "session/focus", sessionId });
         return;
       }

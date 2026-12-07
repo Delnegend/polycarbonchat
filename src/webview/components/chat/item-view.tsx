@@ -37,15 +37,12 @@ type Shared = {
 export function ItemView({
   item,
   open,
-  live,
   nested = false,
   onRestartAgent,
   ...shared
 }: Shared & {
   item: TimelineItem;
   open: boolean;
-  /** This is the message being written right now. */
-  live: boolean;
   /** Shown inside a subagent, whose first message is the task it was given rather than something the user wrote. */
   nested?: boolean;
   onRestartAgent?: (() => void) | undefined;
@@ -53,9 +50,13 @@ export function ItemView({
   const { session, cwd, pendingToolIds } = shared;
   switch (item.kind) {
     case "user":
-      return nested ? <TaskPrompt text={item.text} /> : <UserMessage item={item} />;
+      return nested ? (
+        <TaskPrompt text={item.text} />
+      ) : (
+        <UserMessage item={item} session={session} />
+      );
     case "assistant":
-      return <AssistantMessage item={item} live={live} />;
+      return <AssistantMessage item={item} status={!nested} />;
     case "thought":
       return <ThoughtBlock item={item} defaultOpen={open} />;
     case "tool": {
@@ -192,7 +193,6 @@ function ChildTimeline({
   ...shared
 }: Shared & { sub: SubagentState; active: boolean }) {
   const blocks = projectTimeline(sub.view.items, shared.detail, active);
-  const lastId = sub.view.items.at(-1)?.id;
   return blocks.map((block) =>
     block.type === "group" ? (
       <ActivityGroup
@@ -203,14 +203,7 @@ function ChildTimeline({
         pendingToolIds={shared.pendingToolIds}
       />
     ) : (
-      <ItemView
-        key={block.item.id}
-        item={block.item}
-        open={block.open}
-        live={active && block.item.id === lastId}
-        nested
-        {...shared}
-      />
+      <ItemView key={block.item.id} item={block.item} open={block.open} nested {...shared} />
     ),
   );
 }
