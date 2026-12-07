@@ -33,6 +33,8 @@ Special characters: © ® ™ – … → ← ↑ ↓ ✓ ✗ « » “curly quo
 - A relative link with a line: [the reducer](src/shared/session.ts#L120)
 - A link with formatting: [**bold** and `code` inside](https://example.com)
 - A blocked scheme (shown without a link target): [click me](javascript:alert(1))
+- GitHub links get the GitHub mark: [latest CI run](https://github.com/Delnegend/polycarbonchat/actions), a pull request [#12](https://github.com/Delnegend/polycarbonchat/pull/12), a bare address https://github.com/Delnegend/polycarbonchat and [a gist](https://gist.github.com/someone/abc123)
+- Other addresses do not, even ones that look close: [github.com.evil.example](https://github.com.evil.example/org/repo), [evilgithub.com](https://evilgithub.com/), [GitHub Pages](https://org.github.io/repo) and [the API](https://api.github.com/repos/org/repo)
 
 ![The PolycarbonChat icon](media/icon.png "An image")
 

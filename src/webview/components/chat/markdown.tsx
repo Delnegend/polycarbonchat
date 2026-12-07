@@ -7,11 +7,13 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 
 import { rehypeBionic } from "@/lib/bionic";
+import { isGithubLink } from "@/lib/github-link";
 import { rehypeLiteralUnknownHtml, schema, urlTransform } from "@/lib/markdown-html";
 import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 import { CodeBlock } from "./code-block";
+import { withGithubMark } from "./github-mark";
 import { Math } from "./math";
 import { MermaidDiagram } from "./mermaid-diagram";
 
@@ -123,7 +125,7 @@ function Link({ href, children, ...props }: ComponentProps<"a">) {
   }
   return (
     <a {...props} href={href}>
-      {children}
+      {isGithubLink(href) ? withGithubMark(children) : children}
     </a>
   );
 }
