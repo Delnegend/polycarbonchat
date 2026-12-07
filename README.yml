@@ -16,18 +16,11 @@ quick_start: |
   Open the PolycarbonChat icon in the activity bar. The look is quiet: neutral colours, hairline borders, and tool calls that stay out of your way. It adopts your VS Code theme.
 highlights:
   - "**Any ACP agent.** OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box. Add your own in the `polycarbonchat.agents` setting."
-  - "**A readable transcript.** Streaming Markdown with highlighted code, collapsible thinking, diffs with an Open diff button, command output with colours, and links to GitHub marked with the GitHub logo."
-  - "**Diagrams, formulas and HTML.** Mermaid diagrams are drawn in your theme's colours, LaTeX maths is typeset, and the HTML an agent writes (tables, collapsible sections, keys) is shown with anything that could run removed."
+  - "**A readable transcript.** Streaming Markdown with highlighted code, diffs with an Open diff button, safe HTML, LaTeX maths, Mermaid diagrams, and links to GitHub marked with the GitHub logo."
   - "**A verbosity slider** with five levels, from every step down to just your prompt and the answer."
-  - "**A status line on every message.** Hover one of your messages or the agent's replies to see which mode and model it used, and to copy it. The reply that finishes a task also says how long the task took. On your latest message, with an agent that can fork a chat (OpenCode and Oh My Pi can), there is also a button that starts a new chat as a copy of the conversation so far."
-  - "**Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers, as a handhold for the eyes. Code is left alone."
-  - "**A browser for your agent.** Turn on `polycarbonchat.browser` and an agent can open a page in VS Code's integrated browser, read it, click, type, take screenshots and read its console and network, to check the app it just changed. It works over Remote SSH and in dev containers too, through the companion. Adapted from [Integrated Browser MCP](https://github.com/thimo/vscode-integrated-browser-mcp) by Thimo Jansen, and described in [docs/browser.md](docs/browser.md)."
-  - "**Subagents, visible.** When the agent hands a task to a helper, its steps show under the task and you can stop it on its own."
-  - "**Permissions in one place.** When the agent asks, a prompt appears above the input."
-  - "**A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Turns you stop yourself are silent. Set `polycarbonchat.sounds` to `unfocused` to hear them only while VS Code is in the background, or `off`. Over Remote SSH, in a dev container or in WSL they play on your own computer."
-  - "**Context from your editor.** Type `@` to attach files, `/` for the agent's commands, paste images, or use Add Selection to Chat (`Ctrl+Alt+/`, `Cmd+Alt+/` on macOS) and the Explorer menu."
-  - "**Model, mode and reasoning pickers** for whatever the agent exposes, with search, favourites, and each model's reasoning levels, plus a context meter."
-  - "**Chat history** from the agent's own saved sessions, in the sidebar or an editor tab. For Oh My Pi, which saves a chat the moment it is opened, chats nobody wrote in are left out."
+  - "**Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers."
+  - "**A browser for your agent.** Turn on `polycarbonchat.browser` and an agent can open, read, click and screenshot in VS Code's integrated browser, to check the app it just changed. Works over Remote SSH too; see [docs/browser.md](docs/browser.md)."
+  - "**A sound when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error. Works over Remote SSH too (see Sounds)."
 sections:
   - title: Agents
     content: |
@@ -96,34 +89,10 @@ sections:
       just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-companion.vsix
       ```
 
-      Open `http://localhost:5173/` for one chat with everything in it: a long answer, every kind of markdown, every Mermaid diagram, and a live run at the end with helpers working and a permission question waiting (click + for the start screen). Any prompt plays the live run again. The options you can add to the address (theme, verbosity, bionic reading and more) are in [docs/development.md](docs/development.md). To press F5 in VS Code, run `just build` first.
-
-      The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place. `just build` also builds the PolycarbonChat Companion in `companion/` as `polycarbonchat-companion.vsix`. Performance is measured, not guessed: `bun scripts/bench-terminal.ts [MB]` (what is sent to the chat while a command prints a lot), `bun scripts/bench-batching.ts` (messages sent while an agent streams) and `bun scripts/bench-fuzzy.ts` (the `@` file search). The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
-
-      `POLYCARBONCHAT_E2E=1 vp test run src/extension` runs the session manager against a real agent (`POLYCARBONCHAT_E2E_COMMAND`, `POLYCARBONCHAT_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
+      More on all of the above: the dev harness's fake chat, every option its address takes, the benches that measure the chat's performance instead of guessing it, and running the session manager against a real agent, are in [docs/development.md](docs/development.md). To press F5 in VS Code, run `just build` first.
   - title: Releasing
     content: |
-      CI runs `just check` and the shared repository scans on every pull request and push to `main`. Dependencies are upgraded daily behind a 7-day cooldown, and GitHub Actions weekly.
-
-      To release, open **Actions > Release / Build Artifacts > Run workflow**. Leave `ref` empty to ship: the next version comes from the Conventional Commits since the last tag, the workflow bumps `package.json`, tags, builds `polycarbonchat-<version>.vsix`, attaches it to a GitHub release and publishes it to the VS Code Marketplace. Tick `dry-run` to preview, give a commit SHA to test-build without publishing, or give a tag to rebuild it.
-
-      One-time setup on GitHub:
-
-      - Add a repository secret `VSCE_PAT`: a Marketplace token for the `delnegend` publisher.
-      - Create the first tag on the root commit: `git tag -a v0.0.0 "$(git rev-list --max-parents=0 HEAD)"`, then push it.
-      - Branch protection on `main`: no force-push, no deletion, linear history, and no required status checks, so the release can push its version commit.
-  - title: Layout
-    content: |
-      | Path              | What lives there                                                     |
-      | ----------------- | -------------------------------------------------------------------- |
-      | `src/extension`   | Runs in VS Code: starts agents, speaks ACP, files, terminals, views  |
-      | `src/extension/browser` | The MCP server that gives agents the browser tools, and sends their calls to the companion |
-      | `src/companion` | The PolycarbonChat Companion, which runs on your own computer: plays the sounds and drives VS Code's integrated browser |
-      | `src/extension/agent-manager` | Agents and chats behind one class (`index.ts`), split by job: connections, sessions, prompting, blank chats, permissions |
-      | `src/extension/harnesses` | Special treatment for one agent where ACP has no way to say it (Oh My Pi's history) |
-      | `src/shared`      | The message contract and the pure session logic used by both sides   |
-      | `src/webview`     | The React chat UI                                                    |
-      | `src/webview/dev` | The fake host used by `just dev`                                       |
+      Open **Actions > Release / Build Artifacts > Run workflow**: the next version comes from the Conventional Commits since the last tag, the workflow bumps `package.json`, tags, builds both vsix files, attaches them to a GitHub release and publishes them to the VS Code Marketplace. One-time GitHub setup and the details are in [docs/development.md](docs/development.md).
 license:
   type: [MIT]
   holder: Delnegend

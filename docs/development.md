@@ -47,3 +47,40 @@ Everything else is set from inside the page, as it would be in VS Code. That inc
 The fake host is `src/webview/dev/mock-host.ts`. The chat it opens is built by `everythingScript`, and the live run is `playSubagents`. To add something to the page, add it there (or to the two sample files above), and it appears on the next reload.
 
 The fake host only exists under `just dev`. The built extension (`just build`) talks to the real host instead.
+
+## Commands
+
+```bash
+just dev      # the chat UI in a browser, with a scripted fake agent
+just check    # format, lint (type-aware), type check and tests, without changing any file
+just test     # unit tests, watching for changes
+just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-companion.vsix
+```
+
+`just build` also builds the PolycarbonChat Companion in `companion/` as `polycarbonchat-companion.vsix`. To press F5 in VS Code, run `just build` first.
+
+## Performance is measured, not guessed
+
+- `bun scripts/bench-terminal.ts [MB]` measures what is sent to the chat while a command prints a lot.
+- `bun scripts/bench-batching.ts` measures the messages sent while an agent streams.
+- `bun scripts/bench-fuzzy.ts` measures the `@` file search.
+
+The tests in `src/extension/terminals.test.ts`, `message-batcher.test.ts` and `workspace.test.ts` hold the same properties.
+
+The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they can be changed in one place.
+
+## Testing against a real agent
+
+`POLYCARBONCHAT_E2E=1 vp test run src/extension` runs the session manager against a real agent (`POLYCARBONCHAT_E2E_COMMAND`, `POLYCARBONCHAT_E2E_ARGS`; defaults to `opencode acp`). It uses a live model.
+
+## Releasing
+
+CI runs `just check` and the shared repository scans on every pull request and push to `main`. Dependencies are upgraded daily behind a 7-day cooldown, and GitHub Actions weekly.
+
+To release, open **Actions > Release / Build Artifacts > Run workflow**. Leave `ref` empty to ship: the next version comes from the Conventional Commits since the last tag, the workflow bumps `package.json`, tags, builds `polycarbonchat-<version>.vsix` and `polycarbonchat-companion-<version>.vsix`, attaches them to a GitHub release and publishes them to the VS Code Marketplace. Tick `dry-run` to preview, give a commit SHA to test-build without publishing, or give a tag to rebuild it.
+
+One-time setup on GitHub:
+
+- Add a repository secret `VSCE_PAT`: a Marketplace token for the `delnegend` publisher.
+- Create the first tag on the root commit: `git tag -a v0.0.0 "$(git rev-list --max-parents=0 HEAD)"`, then push it.
+- Branch protection on `main`: no force-push, no deletion, linear history, and no required status checks, so the release can push its version commit.
