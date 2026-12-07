@@ -25,3 +25,24 @@ export function canFork(capabilities: acp.AgentCapabilities | undefined): boolea
   const caps = capabilities?.sessionCapabilities as { fork?: unknown } | null | undefined;
   return !!caps?.fork;
 }
+
+/** The ending a fork's title carries: "(fork)", then "(fork 2)", "(fork 3)" and so on. */
+const FORK_SUFFIX = / \(fork(?: (\d+))?\)$/;
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The title for a new fork. Forks of one chat all start with its words, so they are told apart by an ending: the
+ * first is "Fix the login (fork)", the next "Fix the login (fork 2)". A fork of a fork carries on that count rather
+ * than piling endings up, and `taken` (the titles of the chats already open) says which numbers are used.
+ */
+export function forkTitle(source: string | null | undefined, taken: readonly string[]): string {
+  const base = (source?.trim() || "New chat").replace(FORK_SUFFIX, "");
+  const pattern = new RegExp(`^${escapeRegExp(base)}${FORK_SUFFIX.source}`);
+  let highest = 0;
+  for (const title of taken) {
+    const found = pattern.exec(title);
+    if (found) highest = Math.max(highest, found[1] ? Number(found[1]) : 1);
+  }
+  return highest === 0 ? `${base} (fork)` : `${base} (fork ${highest + 1})`;
+}

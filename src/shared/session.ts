@@ -679,11 +679,26 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
   }
 }
 
-const STOP_REASON_TEXT: Record<string, string> = {
+export const STOP_REASON_TEXT: Record<string, string> = {
   max_tokens: "The agent stopped because it reached its output limit.",
   max_turn_requests: "The agent stopped because it reached its turn limit.",
   refusal: "The agent declined to continue.",
 };
+
+/** The title the agent last gave a chat, as its events say it. */
+export function titleFromEvents(events: readonly SessionEvent[]): string | undefined {
+  for (const event of events.toReversed()) {
+    if (
+      event.type === "update" &&
+      !event.subagentId &&
+      event.update.sessionUpdate === "session_info_update" &&
+      typeof event.update.title === "string"
+    ) {
+      return event.update.title;
+    }
+  }
+  return undefined;
+}
 
 /** Merges a new event into an event log, folding streaming chunks so logs stay small. */
 export function appendEvent(log: SessionEvent[], event: SessionEvent): void {

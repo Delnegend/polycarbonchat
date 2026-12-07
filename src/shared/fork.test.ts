@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { canFork, eventsToFork } from "./fork";
+import { canFork, eventsToFork, forkTitle } from "./fork";
 import type { SessionEvent, SessionEventBody } from "./protocol";
 import { reduceAll } from "./session";
 
@@ -95,5 +95,53 @@ describe("canFork", () => {
     expect(canFork({ sessionCapabilities: { fork: null } } as never)).toBe(false);
     expect(canFork({})).toBe(false);
     expect(canFork(undefined)).toBe(false);
+  });
+});
+
+describe("forkTitle", () => {
+  it("ends a fork's title with (fork), so it is not taken for the chat it came from", () => {
+    expect(forkTitle("Fix the login", [])).toBe("Fix the login (fork)");
+    expect(forkTitle("Fix the login", ["Fix the login", "Something else"])).toBe(
+      "Fix the login (fork)",
+    );
+  });
+
+  it("numbers the next forks of the same chat, going on from the highest in use", () => {
+    expect(forkTitle("Fix the login", ["Fix the login (fork)"])).toBe("Fix the login (fork 2)");
+    expect(forkTitle("Fix the login", ["Fix the login (fork)", "Fix the login (fork 2)"])).toBe(
+      "Fix the login (fork 3)",
+    );
+    // A gap left by a closed fork is not filled, so a title is never reused while its chat may still be remembered.
+    expect(forkTitle("Fix the login", ["Fix the login (fork 4)"])).toBe("Fix the login (fork 5)");
+  });
+
+  it("carries on the count for a fork of a fork, instead of piling endings up", () => {
+    expect(forkTitle("Fix the login (fork)", ["Fix the login", "Fix the login (fork)"])).toBe(
+      "Fix the login (fork 2)",
+    );
+    expect(forkTitle("Fix the login (fork 3)", ["Fix the login (fork 3)"])).toBe(
+      "Fix the login (fork 4)",
+    );
+  });
+
+  it("keeps the forks of different chats apart", () => {
+    expect(forkTitle("Add search", ["Fix the login (fork)", "Fix the login (fork 2)"])).toBe(
+      "Add search (fork)",
+    );
+  });
+
+  it("is not fooled by what a title holds, such as brackets, dots and a dollar sign", () => {
+    for (const title of ["Fix (the) login", "v1.2 [beta] $5?", "a|b*c^d", "C:\\temp\\x"]) {
+      expect(forkTitle(title, [])).toBe(`${title} (fork)`);
+      expect(forkTitle(title, [`${title} (fork)`])).toBe(`${title} (fork 2)`);
+    }
+    // A dot is a dot, not any character.
+    expect(forkTitle("v1.2", ["v1x2 (fork)"])).toBe("v1.2 (fork)");
+  });
+
+  it("names the fork of a chat with no title, and of one whose title is only spaces", () => {
+    expect(forkTitle(undefined, [])).toBe("New chat (fork)");
+    expect(forkTitle(null, ["New chat (fork)"])).toBe("New chat (fork 2)");
+    expect(forkTitle("   ", [])).toBe("New chat (fork)");
   });
 });
