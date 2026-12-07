@@ -18,24 +18,15 @@ highlights:
 sections:
   - title: Agents
     content: |
-      Set `polycarbonchat.agents` in your settings. Only `id` and `command` are required:
+      OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box: pick one from the **+** menu and sign in if it asks. To add another ACP agent, set `polycarbonchat.agents` in your settings:
 
       ```json
       [
-        { "id": "claude", "command": "npx", "args": ["-y", "@agentclientprotocol/claude-agent-acp"] },
-        { "id": "my-agent", "name": "My agent", "icon": "https://example.com/logo.svg", "command": "my-agent", "args": ["--acp"], "env": { "KEY": "value" } }
+        { "id": "my-agent", "name": "My agent", "command": "my-agent", "args": ["--acp"] }
       ]
       ```
 
-      - `id` is the agent's key. Your favourite models, last-used model and chats are filed under it, so keep it stable.
-      - `name` is what the chat shows. Leave it out and it is worked out from the id: `claude` becomes "Claude Code", `my-agent` becomes "My Agent".
-      - `icon` is the logo shown beside the chat title and in the new chat menu. Leave it out and it is picked from the id (or from the command) when that is a known agent. Otherwise use a built-in one (`claude`, `codex`, `opencode`, `omp`, `agy`, `copilot`, `goose`, `cursor`, `qwen`, `kimi`, `mistral`, `amp`, `droid`, `cline`, `kilo`, `junie`, `auggie`, `kiro`, `grok`, `devin`, `codebuddy`, `qoder`) or a link to an image (`https://` or `data:image/`). Set it to `null` for no icon, and the agent's name is shown instead.
-
-      The **+** button in the chat header starts a new chat, and with more than one agent it asks which one.
-
-      The built-in logos are drawn in each brand's own colours where it has any, and in one colour that follows your theme where it does not. They come from the [ACP agent registry](https://github.com/agentclientprotocol/registry) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT), and Oh My Pi's is the one from [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) (MIT). All logos belong to their owners.
-
-      The command must be on the `PATH` VS Code sees. If an agent needs a login, PolycarbonChat shows the sign-in options the agent offers.
+      `id` files your models and chats under the agent (keep it stable), `name` is what the chat shows, and `icon` is a logo: leave it out and one is picked from a known agent, or set it to an image address. The command must be on the `PATH` VS Code sees.
   - title: Sounds and notifications
     content: |
       When the agent finishes, needs your answer or hits an error, PolycarbonChat plays a sound and can show a desktop notification that names the chat and says what happened (for example **Needs your answer: Fix the login**, with the command underneath). Set `polycarbonchat.sounds` and `polycarbonchat.notifications` to `always`, `unfocused` (the default: only while another window is in front) or `off`. Turns you stop yourself are silent.
