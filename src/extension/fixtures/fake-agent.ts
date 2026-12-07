@@ -7,7 +7,8 @@
  * FAKE_NAME is the name it gives itself when it starts (default "fake");
  * FAKE_PROMPT is what happens when it is prompted: "error" fails, "refusal", "max_tokens" and "cancelled" end the turn
  * that way, "ask" asks for permission first, "die" exits the process; anything else just finishes the turn;
- * any other mode opens sessions and can delete them. It reports what it did on stderr.
+ * any other mode opens sessions and can delete them. FAKE_FORK=off takes away its ability to fork a session.
+ * It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
  * "fast" has none.
@@ -140,7 +141,10 @@ connection = acp
       agentInfo: { name: process.env.FAKE_NAME ?? "fake", version: "0.0.0" },
       agentCapabilities: {
         loadSession: loadable,
-        sessionCapabilities: persistent ? { list: {}, resume: {}, close: {} } : { delete: {} },
+        sessionCapabilities: {
+          ...(persistent ? { list: {}, resume: {}, close: {} } : { delete: {} }),
+          ...(process.env.FAKE_FORK === "off" ? {} : { fork: {} }),
+        },
       },
       authMethods: [{ id: "login", name: "Sign in" }],
     };
@@ -186,6 +190,26 @@ connection = acp
       sessions.set(sessionId, state);
     }
     console.error("session-created");
+    return { sessionId, configOptions: options(state) };
+  })
+  // Forking is experimental, so it is not among the SDK's standard methods: it is handled as a custom one.
+  .onRequest<
+    { sessionId: string },
+    { sessionId: string; configOptions: acp.SessionConfigOption[] }
+  >("session/fork", { parse: (raw) => raw as { sessionId: string } }, ({ params }) => {
+    const source = stateOf(params.sessionId);
+    if (!source) throw acp.RequestError.invalidParams(undefined, "unknown session");
+    const state = { ...source };
+    let sessionId: string;
+    if (persistent) {
+      const all = saved();
+      sessionId = `fake-${all.length + 1}`;
+      keep([...all, { id: sessionId, state, used: true }]);
+    } else {
+      sessionId = `fake-${++counter}`;
+      sessions.set(sessionId, state);
+    }
+    console.error(`session-forked ${params.sessionId} -> ${sessionId}`);
     return { sessionId, configOptions: options(state) };
   })
   .onRequest(acp.methods.agent.session.list, () => ({

@@ -162,6 +162,11 @@ export class AgentManager implements vscode.Disposable {
     return this.sessions.newSession(agentId);
   }
 
+  /** Starts a new chat that is a copy of this one, and brings it into view. */
+  forkSession(sessionId: string): Promise<string> {
+    return this.sessions.fork(sessionId);
+  }
+
   openSession(agentId: string, sessionId: string): Promise<void> {
     return this.sessions.openSession(agentId, sessionId);
   }

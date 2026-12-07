@@ -1,6 +1,8 @@
 import * as acp from "@agentclientprotocol/sdk";
 
+import { canFork, eventsToFork } from "../../shared/fork";
 import type { SessionEvent, SessionMeta } from "../../shared/protocol";
+import { forkChat } from "../agent-connection";
 import { harnessFor } from "../harnesses";
 import { getContext } from "../workspace";
 import type { AgentRegistry } from "./agents";
@@ -31,11 +33,43 @@ export class Sessions {
     return record ? { meta: record.meta, events: record.events } : null;
   }
 
-  private register(meta: SessionMeta): SessionRecord {
-    const record: SessionRecord = { meta, fresh: false, events: [], pending: new Map() };
+  private register(meta: SessionMeta, events: SessionEvent[] = []): SessionRecord {
+    const record: SessionRecord = { meta, fresh: false, events, pending: new Map() };
     this.hub.sessions.set(meta.sessionId, record);
-    this.hub.fire({ type: "session/snapshot", meta, events: [] });
+    this.hub.fire({ type: "session/snapshot", meta, events });
     return record;
+  }
+
+  /**
+   * Starts a new chat that is a copy of this one. The agent forks its own conversation (so it carries on from the
+   * same place), and the chat shows the same history. The new chat is brought into view.
+   */
+  async fork(sessionId: string): Promise<string> {
+    const { hub } = this;
+    const source = hub.sessions.get(sessionId);
+    if (!source) throw new Error("This session is no longer open.");
+    const runtime = hub.runtime(source.meta.agentId);
+    const conn = runtime.conn;
+    if (!conn) throw new Error("The agent is not running. Restart it and try again.");
+    if (!canFork(conn.capabilities)) {
+      throw new Error(`${runtime.config.name} cannot fork a chat.`);
+    }
+    try {
+      const response = await forkChat(conn, { sessionId, cwd: source.meta.cwd });
+      const title = source.meta.title ? `${source.meta.title} (fork)` : undefined;
+      const meta = { ...source.meta, sessionId: response.sessionId, title, live: true };
+      this.register(meta, eventsToFork(source.events));
+      hub.push(response.sessionId, {
+        type: "ready",
+        modes: response.modes,
+        configOptions: response.configOptions,
+      });
+      hub.fire({ type: "session/focus", sessionId: response.sessionId });
+      return response.sessionId;
+    } catch (error) {
+      this.connections.noteAuth(runtime, error);
+      throw error;
+    }
   }
 
   async newSession(agentId: string): Promise<string> {

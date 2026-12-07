@@ -256,6 +256,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "session/close":
         await this.manager.closeSession(message.sessionId);
         return;
+      case "session/fork":
+        await this.manager.forkSession(message.sessionId);
+        return;
       case "session/discard":
         await this.manager.discardIfEmpty(message.sessionId);
         return;

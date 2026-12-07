@@ -27,6 +27,27 @@ export type ClientHandlers = {
 
 export class AgentStartError extends Error {}
 
+/** What the agent answers to `session/fork`: the new chat and its starting settings. */
+export type ForkResponse = {
+  sessionId: string;
+  modes?: acp.SessionModeState | null;
+  configOptions?: acp.SessionConfigOption[] | null;
+};
+
+/**
+ * Asks the agent to fork a chat into a new one. Being experimental, `session/fork` is not among the SDK's standard
+ * methods, so it is sent by its name as a custom method, with its parameters and answer typed here.
+ */
+export function forkChat(
+  conn: AgentConnection,
+  params: { sessionId: string; cwd: string },
+): Promise<ForkResponse> {
+  return conn.agent.request<ForkResponse, typeof params & { mcpServers: never[] }>("session/fork", {
+    ...params,
+    mcpServers: [],
+  });
+}
+
 export class AgentConnection {
   private constructor(
     readonly config: AgentConfig,
