@@ -51,7 +51,8 @@ describe("agent status after starting", () => {
     const unused = await manager.newSession("signed-in");
     await manager.discardIfEmpty(unused);
     expect(manager.snapshot(unused)).toBeNull();
-    expect(lines.some((l) => l.includes("session-deleted"))).toBe(true);
+    // The agent says so on its own output, which arrives a moment later.
+    await vi.waitFor(() => expect(lines.some((l) => l.includes("session-deleted"))).toBe(true));
 
     const used = await manager.newSession("signed-in");
     await manager.prompt(used, "m1", "hello", []);
@@ -71,7 +72,10 @@ describe("agent status after starting", () => {
     await manager.newSession("signed-in"); // a fresh one, still untouched
 
     await manager.shutdown();
-    expect(deleted()).toBe(1); // only the untouched one
+    // Only the untouched one. (The agent says so on its own output, which arrives a moment later.)
+    await vi.waitFor(() => expect(deleted()).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(deleted()).toBe(1);
     expect(manager.snapshot(used)).not.toBeNull();
     manager.dispose();
   });
