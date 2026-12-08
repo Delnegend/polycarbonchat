@@ -7,7 +7,7 @@
  * In any chat, any prompt plays one live run that shows everything: plan, helpers, permission questions. Only
  * a prompt containing "burst" does something else (one big chunk of text, to try how a sudden lump shows up).
  * Options in the address: `theme` (light or dark), `verbosity`, `bionic` (a share, such as 0.5), `surface=editor`,
- * `agents=1` (one agent only) and `agents=0` (none, as on first use).
+ * `agents=1` (one agent only), `agents=0` (none, as on first use) and `more=1` (an extra option in the `...` menu).
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { DEFAULT_WEIGHTS, bionicFromSettings } from "@shared/bionic";
@@ -117,6 +117,23 @@ const READY: SessionEventBody = {
         { value: "high", name: "High" },
       ],
     },
+    // `?more=1` adds an option that is not on the toolbar, so it goes in the `...` menu (as Claude Code's does).
+    ...(new URLSearchParams(location.search).get("more") === "1"
+      ? [
+          {
+            id: "ultracode",
+            name: "Ultracode",
+            description: "Dynamic workflows on every task, at any effort level",
+            category: "workflow",
+            type: "select" as const,
+            currentValue: "off",
+            options: [
+              { value: "off", name: "Off" },
+              { value: "on", name: "On" },
+            ],
+          },
+        ]
+      : []),
   ],
 };
 
