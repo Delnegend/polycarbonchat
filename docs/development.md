@@ -46,7 +46,20 @@ Everything else is set from inside the page, as it would be in VS Code. That inc
 
 ## Changing what the page shows
 
-The fake host is `src/webview/dev/mock-host.ts`. The chat it opens is built by `everythingScript`, and the live run is `playSubagents`. To add something to the page, add it there (or to the two sample files above), and it appears on the next reload.
+The fake host is `src/webview/dev/mock-host.ts`, which ties together the parts in `src/webview/dev/mock/`:
+
+| File                  | What it holds                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixtures.ts`         | The data: agents, models, the old chats and files it lists                                                                                    |
+| `scripts.ts`          | What the chats contain. The one it opens is `everythingScript`; to add something to that page, add it here (or to the two sample files above) |
+| `session-config.ts`   | The mode, model and option settings every chat starts with                                                                                    |
+| `chats.ts`            | The open chats: making, adding to, copying and closing them                                                                                   |
+| `agents.ts`           | The agent list, starting them, and the ones "found on this computer"                                                                          |
+| `settings.ts`         | Preferences, favourites, alerts and the `@` file search                                                                                       |
+| `session-messages.ts` | What each message about a chat does                                                                                                           |
+| `live-run/`           | The scripted live run (`play.ts`), and answering or stopping it (`respond.ts`)                                                                |
+
+Changes show on the next reload.
 
 The fake host only exists under `just dev`. The built extension (`just build`) talks to the real host instead.
 
