@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 
 import { resolveAgentIcon } from "../../shared/agent-icons";
-import { DEFAULT_AGENTS, resolveAgent, type ResolvedAgent } from "../../shared/agents";
+import { configuredAgents, resolveAgent, type ResolvedAgent } from "../../shared/agents";
 import type { AgentConfig, AgentState } from "../../shared/protocol";
 import type { Hub } from "./hub";
 
@@ -14,8 +14,7 @@ export class AgentRegistry {
     const configured = vscode.workspace
       .getConfiguration("polycarbonchat")
       .get<AgentConfig[]>("agents");
-    const valid = (configured ?? []).filter((a) => a?.id && a.command);
-    return (valid.length > 0 ? valid : DEFAULT_AGENTS).map(resolveAgent);
+    return configuredAgents(configured).map(resolveAgent);
   }
 
   /** Brings the running set in line with the settings: removed agents are stopped, new ones are added. */

@@ -11,11 +11,9 @@ export function resolveAgent(config: AgentConfig): ResolvedAgent {
   return { ...config, name, icon };
 }
 
-/** Used when the `polycarbonchat.agents` setting is empty. Keep in sync with package.json. */
-export const DEFAULT_AGENTS: AgentConfig[] = [
-  { id: "opencode", command: "opencode", args: ["acp"] },
-  { id: "claude", command: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"] },
-  { id: "codex", command: "npx", args: ["-y", "@agentclientprotocol/codex-acp"] },
-  { id: "agy", command: "agy", args: ["acp"] },
-  { id: "omp", command: "omp", args: ["acp"] },
-];
+/** The agents in the `polycarbonchat.agents` setting: its valid entries. There are none until the user adds some. */
+export function configuredAgents(
+  setting: readonly AgentConfig[] | null | undefined,
+): AgentConfig[] {
+  return (setting ?? []).filter((a) => a?.id && a.command);
+}

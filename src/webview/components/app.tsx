@@ -92,6 +92,7 @@ export function App() {
   useBionicWeights();
   const initialized = useStore((s) => s.initialized);
   const sessionId = useStore((s) => s.active?.sessionId ?? null);
+  const hasAgents = useStore((s) => s.agents.length > 0);
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -106,9 +107,12 @@ export function App() {
         ) : (
           <>
             <Home />
-            <Dock>
-              <Composer sessionId={null} />
-            </Dock>
+            {/* With no agent there is nobody to send a message to, so the start page only offers to set one up. */}
+            {hasAgents && (
+              <Dock>
+                <Composer sessionId={null} />
+              </Dock>
+            )}
           </>
         )}
         <Toaster />

@@ -8,6 +8,7 @@ import type {
   SessionEvent,
   SessionMeta,
 } from "@shared/protocol";
+import type { AgentSuggestion } from "@shared/agent-catalog";
 import { prefKey, type Alerts } from "@shared/protocol";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
@@ -27,6 +28,8 @@ export type Store = {
   surface: "sidebar" | "editor";
   context: EditorContext | null;
   agents: AgentState[];
+  /** Agents found on this computer that are not set up yet. `null` until the first scan has answered. */
+  suggestions: AgentSuggestion[] | null;
   defaultAgentId: string | null;
   /** Sessions this window knows about (open in the extension host). */
   metas: Record<string, SessionMeta>;
@@ -63,6 +66,7 @@ export const useStore = create<Store>(() => ({
   surface: "sidebar",
   context: null,
   agents: [],
+  suggestions: null,
   defaultAgentId: null,
   metas: {},
   listed: {},
@@ -169,7 +173,18 @@ export function handleHostMessage(message: HostToWebview): void {
       }));
       return;
     case "agents":
-      set({ agents: message.agents, defaultAgentId: message.defaultAgentId });
+      set((s) => ({
+        agents: message.agents,
+        defaultAgentId: message.defaultAgentId,
+        // The first agent ever added (there were none) becomes the one in use, and so does the default when the one
+        // that was in use has been removed.
+        selectedAgentId: message.agents.some((a) => a.id === s.selectedAgentId)
+          ? s.selectedAgentId
+          : message.defaultAgentId,
+      }));
+      return;
+    case "agents/found":
+      set({ suggestions: message.suggestions });
       return;
     case "context":
       set({ context: message.context });
@@ -291,6 +306,20 @@ function addAttachment(list: Attachment[], next: Attachment): Attachment[] {
 // ---- actions --------------------------------------------------------------
 
 export const actions = {
+  /** Asks which installed agents are not set up yet; the answer arrives as `suggestions`. */
+  scanAgents(): void {
+    bridge.post({ type: "agents/scan" });
+  },
+  addAgents(ids: string[]): void {
+    bridge.post({ type: "agents/add", ids });
+  },
+  /** Stops offering these agents (the start page's "No thanks"). */
+  dismissAgents(ids: string[]): void {
+    set((s) => ({
+      suggestions: (s.suggestions ?? []).filter((a) => a.added || !ids.includes(a.id)),
+    }));
+    bridge.post({ type: "agents/dismiss", ids });
+  },
   startAgent(agentId: string): void {
     bridge.post({ type: "agent/start", agentId });
   },

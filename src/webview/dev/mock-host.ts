@@ -7,13 +7,14 @@
  * In any chat, any prompt plays one live run that shows everything: plan, helpers, permission questions. Only
  * a prompt containing "burst" does something else (one big chunk of text, to try how a sudden lump shows up).
  * Options in the address: `theme` (light or dark), `verbosity`, `bionic` (a share, such as 0.5), `surface=editor`,
- * and `agents=1` (one agent only).
+ * `agents=1` (one agent only) and `agents=0` (none, as on first use).
  */
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { DEFAULT_WEIGHTS, bionicFromSettings } from "@shared/bionic";
 import { eventsToFork, forkTitle } from "@shared/fork";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "@shared/detail";
 import { resolveAgent } from "@shared/agents";
+import type { AgentSuggestion } from "@shared/agent-catalog";
 import type {
   AgentConfig,
   Alerts,
@@ -67,6 +68,12 @@ const AGENTS: AgentState[] = AGENT_SETTINGS.map(resolveAgent).map(({ id, name, i
       }
     : {}),
 }));
+
+/** The name and icon the chat shows for an agent, worked out the way the host does. */
+function pickNameAndIcon(config: AgentConfig): { name: string; icon: string | null } {
+  const { name, icon } = resolveAgent(config);
+  return { name, icon };
+}
 
 const MODEL_OPTIONS = [
   { value: "opencode/big-pickle", name: "OpenCode / Big Pickle" },
@@ -418,9 +425,23 @@ export function createMockHost(
     favorites: { "opencode:model": ["anthropic/claude-sonnet-5-5"] },
     defaults: {},
   };
-  // `?agents=1` shows a single agent, to check the + button without a menu.
-  const onlyOne = new URLSearchParams(location.search).get("agents") === "1";
-  const agents = (onlyOne ? AGENTS.slice(0, 1) : AGENTS).map((a) => ({ ...a }));
+  // `?agents=1` shows a single agent, to check the + button without a menu. `?agents=0` shows none, as on first use.
+  const agentsParam = new URLSearchParams(location.search).get("agents");
+  const agents = (agentsParam === "0" ? [] : agentsParam === "1" ? AGENTS.slice(0, 1) : AGENTS).map(
+    (a) => ({ ...a }),
+  );
+  // Agents "found on this computer". `?found=0` leaves none, to see the start page without the card. OpenCode is
+  // listed as already set up whenever the harness has agents, to show how those look.
+  const noneFound = new URLSearchParams(location.search).get("found") === "0";
+  let found: AgentSuggestion[] = noneFound
+    ? []
+    : [
+        { id: "opencode", command: "opencode", args: ["acp"], added: agents.length > 0 },
+        { id: "agy", command: "agy", args: ["acp"], added: false },
+        { id: "goose", command: "goose", args: ["acp"], added: false },
+        // Found only in an install folder, so it is started by its full path (shown when the card is hovered).
+        { id: "cline", command: "/home/me/.local/bin/cline", args: ["--acp"], added: false },
+      ].map((config) => ({ ...config, ...pickNameAndIcon(config) }));
   const setAgent = (id: string, patch: Partial<AgentState>) => {
     const agent = agents.find((a) => a.id === id);
     if (!agent) return;
@@ -942,7 +963,7 @@ export function createMockHost(
       context: { workspaceName: "acme-app", folders: [CWD], cwd: CWD },
       surface:
         new URLSearchParams(location.search).get("surface") === "editor" ? "editor" : "sidebar",
-      defaultAgentId: "opencode",
+      defaultAgentId: agents[0] ? "opencode" : null,
       prefs,
       efforts: {},
       detail: detailParam(),
@@ -950,6 +971,8 @@ export function createMockHost(
       bionicWeights: DEFAULT_WEIGHTS,
       alerts,
     });
+    // With no agents (`?agents=0`) there is no chat to open: the start page is all there is.
+    if (agents.length === 0) return;
     setAgent("opencode", { status: "ready" });
     const id = create("opencode", everythingScript());
     emit({ type: "session/focus", sessionId: id });
@@ -1116,6 +1139,25 @@ export function createMockHost(
       }
       case "detail/set":
         emit({ type: "detail", detail: message.detail });
+        return;
+      case "agents/scan":
+        emit({ type: "agents/found", suggestions: found });
+        return;
+      case "agents/add": {
+        const added = found.filter((a) => message.ids.includes(a.id) && !a.added);
+        found = found.map((a) => (message.ids.includes(a.id) ? { ...a, added: true } : a));
+        for (const { id, name, icon } of added) agents.push({ id, name, icon, status: "idle" });
+        emit({
+          type: "agents",
+          agents: agents.map((a) => ({ ...a })),
+          defaultAgentId: agents[0]?.id ?? null,
+        });
+        emit({ type: "agents/found", suggestions: found });
+        return;
+      }
+      case "agents/dismiss":
+        found = found.filter((a) => a.added || !message.ids.includes(a.id));
+        emit({ type: "agents/found", suggestions: found });
         return;
       case "alerts/set":
         alerts = { ...alerts, ...message.alerts };

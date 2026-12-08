@@ -2,9 +2,12 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
-import type { Attachment } from "../shared/protocol";
+import { configuredAgents } from "../shared/agents";
+import type { AgentConfig, Attachment } from "../shared/protocol";
 import { AgentManager } from "./agent-manager";
+import { AgentSetup } from "./agent-setup";
 import { ChatHost } from "./chat-host";
+import { findAgents } from "./find-agents";
 import type { SoundKind } from "../shared/attention";
 import { OsNotifier, NoticeSender, companionNoticeOutput, noticeMode } from "./notifications";
 import { OsSoundPlayer, SoundPlayer, chatViewOutput, companionOutput, soundMode } from "./sounds";
@@ -44,12 +47,28 @@ export function activate(context: vscode.ExtensionContext): void {
     soundMode(vscode.workspace.getConfiguration("polycarbonchat").get("sounds")) !== "off";
   // The chat is kept alive in the background only where it has to play the sounds, because that costs memory. This
   // is read once, when the view is made, so changing the setting takes a reload to take effect.
+  // Which agents the user has, and which installed ones are not set up yet (offered on the start page).
+  const agentSetup = new AgentSetup({
+    read: () =>
+      configuredAgents(
+        vscode.workspace.getConfiguration("polycarbonchat").get<AgentConfig[]>("agents"),
+      ),
+    write: (agents) =>
+      vscode.workspace
+        .getConfiguration("polycarbonchat")
+        .update("agents", agents, vscode.ConfigurationTarget.Global),
+    dismissed: {
+      read: () => context.globalState.get<string[]>("dismissedAgentSuggestions") ?? [],
+      write: (ids) => context.globalState.update("dismissedAgentSuggestions", ids),
+    },
+  });
   const host = new ChatHost(
     context.extensionUri,
     manager,
     new FileIndex(),
     diffs,
     remote && soundsOn,
+    agentSetup,
   );
   manager.onAttention = () => void host.reveal();
   const soundFile = (kind: SoundKind) =>
@@ -108,6 +127,9 @@ export function activate(context: vscode.ExtensionContext): void {
         );
       }
     }),
+    vscode.commands.registerCommand("polycarbonchat.findAgents", () =>
+      findAgents(agentSetup, () => void host.offerAgents()),
+    ),
     vscode.commands.registerCommand("polycarbonchat.openInEditor", () => host.openPanel()),
     vscode.commands.registerCommand("polycarbonchat.focus", () => host.reveal()),
     vscode.commands.registerCommand("polycarbonchat.addSelection", async () => {

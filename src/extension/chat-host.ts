@@ -12,6 +12,7 @@ import {
 } from "../shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Alerts, Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
+import type { AgentSetup } from "./agent-setup";
 import { noticeMode } from "./notifications";
 import { soundMode } from "./sounds";
 import { AgentManager, errorMessage } from "./agent-manager";
@@ -50,6 +51,8 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
      * one part that runs on the user's own machine, so there it is kept (see `sounds.ts`).
      */
     private readonly keepAlive = false,
+    /** Finds agents installed on this computer and sets them up. Left out, nothing is offered. */
+    private readonly agentSetup?: AgentSetup,
   ) {
     const forward = manager.onMessage((message) => {
       for (const client of this.clients) if (client.ready) this.post(client, message);
@@ -100,6 +103,19 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       config.get("bionicReadingTextWeight"),
       config.get("bionicReadingBoldWeight"),
     );
+  }
+
+  /** The agents on this computer that are not set up yet. A scan that fails offers nothing. */
+  private async suggestions() {
+    return (await this.agentSetup?.suggestions().catch(() => undefined)) ?? [];
+  }
+
+  /** Tells every open chat which agents are on offer now, after the scan or the settings changed. */
+  async offerAgents(): Promise<void> {
+    const suggestions = await this.suggestions();
+    for (const client of this.clients) {
+      if (client.ready) this.post(client, { type: "agents/found", suggestions });
+    }
   }
 
   /** Whether the sound and the desktop notification are on (the `sounds` and `notifications` settings). */
@@ -328,6 +344,17 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         await vscode.workspace
           .getConfiguration("polycarbonchat")
           .update("verbosity", message.detail, vscode.ConfigurationTarget.Global);
+        return;
+      case "agents/scan":
+        this.post(client, { type: "agents/found", suggestions: await this.suggestions() });
+        return;
+      case "agents/add":
+        await this.agentSetup?.add(message.ids);
+        await this.offerAgents();
+        return;
+      case "agents/dismiss":
+        await this.agentSetup?.dismiss(message.ids);
+        await this.offerAgents();
         return;
       case "alerts/set": {
         const config = vscode.workspace.getConfiguration("polycarbonchat");

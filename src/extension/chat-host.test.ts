@@ -296,6 +296,84 @@ describe("ChatHost and the sound and notification switches", () => {
     expect(posted.some((m) => m.type === "alerts")).toBe(false);
   });
 });
+
+describe("ChatHost and the agents found on this computer", () => {
+  const goose = { id: "goose", name: "Goose", icon: "goose", command: "goose", args: ["acp"] };
+
+  function withSetup(suggestions: unknown[] = [goose]) {
+    const calls: unknown[][] = [];
+    const agentSetup = {
+      suggestions: async () => suggestions,
+      add: async (...args: unknown[]) => {
+        calls.push(["add", ...args]);
+        suggestions = [];
+        return ["goose"];
+      },
+      dismiss: async (...args: unknown[]) => {
+        calls.push(["dismiss", ...args]);
+        suggestions = [];
+      },
+    };
+    return { calls, ...setup(false, agentSetup) };
+  }
+
+  const found = (posted: HostToWebview[]) => posted.filter((m) => m.type === "agents/found");
+
+  it("answers a scan with what was found", async () => {
+    const { posted, open, receive } = withSetup();
+    open();
+    posted.length = 0;
+    receive({ type: "agents/scan" });
+    await vi.waitFor(() =>
+      expect(found(posted)).toEqual([{ type: "agents/found", suggestions: [goose] }]),
+    );
+  });
+
+  it("offers nothing when there is nothing to find them with", async () => {
+    const { posted, open, receive } = setup();
+    open();
+    posted.length = 0;
+    receive({ type: "agents/scan" });
+    await vi.waitFor(() =>
+      expect(found(posted)).toEqual([{ type: "agents/found", suggestions: [] }]),
+    );
+  });
+
+  it("offers nothing when the scan fails", async () => {
+    const { posted, open, receive } = setup(false, {
+      suggestions: () => Promise.reject(new Error("no PATH")),
+    });
+    open();
+    posted.length = 0;
+    receive({ type: "agents/scan" });
+    await vi.waitFor(() =>
+      expect(found(posted)).toEqual([{ type: "agents/found", suggestions: [] }]),
+    );
+  });
+
+  it("adds the agents asked for, then tells every chat what is left", async () => {
+    const { posted, calls, open, receive } = withSetup();
+    open();
+    posted.length = 0;
+    receive({ type: "agents/add", ids: ["goose"] });
+    await vi.waitFor(() =>
+      expect(found(posted)).toEqual([{ type: "agents/found", suggestions: [] }]),
+    );
+    expect(calls).toEqual([["add", ["goose"]]]);
+  });
+
+  it("stops offering the ones the user said no thanks to", async () => {
+    const { posted, calls, open, receive } = withSetup();
+    open();
+    posted.length = 0;
+    receive({ type: "agents/dismiss", ids: ["goose"] });
+    await vi.waitFor(() =>
+      expect(found(posted)).toEqual([{ type: "agents/found", suggestions: [] }]),
+    );
+    expect(calls).toEqual([["dismiss", ["goose"]]]);
+  });
+});
+
 describe("ChatHost and restarting an agent", () => {
   const toasts = (posted: HostToWebview[]) => posted.filter((m) => m.type === "toast");
 

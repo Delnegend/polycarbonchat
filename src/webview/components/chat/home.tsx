@@ -1,4 +1,4 @@
-import { KeyRoundIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { KeyRoundIcon, RotateCcwIcon, SettingsIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { relativeTime } from "@/lib/format";
 import { actions, allSessions, sessionTitle, useStore } from "@/lib/store";
 
+import { AgentSuggestions } from "./agent-suggestions";
 import { StatusDot } from "./status-dot";
 import { Logo } from "./logo";
 
@@ -19,6 +20,7 @@ export function Home({ draft = false }: { draft?: boolean }) {
   const folder = store.context?.workspaceName ?? store.context?.cwd.split("/").pop();
   const agentId = agent?.id;
   const status = agent?.status;
+  const noAgents = store.agents.length === 0;
 
   // Start the chosen agent in the background so recent chats and models are ready when needed.
   useEffect(() => {
@@ -41,7 +43,9 @@ export function Home({ draft = false }: { draft?: boolean }) {
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo className="size-12 text-foreground" />
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">What should we work on?</h2>
+            <h2 className="text-lg font-semibold tracking-tight">
+              {noAgents ? "Let's set up an agent" : "What should we work on?"}
+            </h2>
             {folder && <p className="mt-1 text-ui text-muted-foreground">in {folder}</p>}
           </div>
         </div>
@@ -81,6 +85,20 @@ export function Home({ draft = false }: { draft?: boolean }) {
                 <RotateCcwIcon /> Check again
               </Button>
             </div>
+          </div>
+        )}
+
+        <AgentSuggestions />
+
+        {noAgents && store.suggestions?.length === 0 && (
+          <div className="flex w-full flex-col items-center gap-3 text-center text-ui text-muted-foreground">
+            <p>
+              No agents were found on this computer. Add one in the{" "}
+              <code>polycarbonchat.agents</code> setting, or install one and open this page again.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => actions.openSettings()}>
+              <SettingsIcon /> Open settings
+            </Button>
           </div>
         )}
 

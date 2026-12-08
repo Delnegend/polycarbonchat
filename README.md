@@ -19,7 +19,7 @@ Open the PolycarbonChat icon in the activity bar, pick an agent, and chat. The l
 
 ## Highlights
 
-- **Any ACP agent.** OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box. Add your own in the `polycarbonchat.agents` setting.
+- **Any ACP agent.** Nothing to configure: the start page finds the agents installed on your computer and adds the ones you tick. Add any other in the `polycarbonchat.agents` setting.
 - **A readable transcript.** Streaming Markdown with highlighted code, diffs with an Open diff button, safe HTML, LaTeX maths, Mermaid diagrams, and links to GitHub marked with the GitHub logo.
 - **A verbosity slider** with five levels, from every step down to just your prompt and the answer.
 - **Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers.
@@ -28,7 +28,9 @@ Open the PolycarbonChat icon in the activity bar, pick an agent, and chat. The l
 
 ## Agents
 
-OpenCode, Claude Code, Codex, Antigravity and Oh My Pi are set up out of the box: pick one from the **+** menu and sign in if it asks. To add another ACP agent, set `polycarbonchat.agents` in your settings:
+PolycarbonChat starts with no agents. Open it and the start page lists the ones it finds installed on your computer, as cards with their logos: tick the ones you want and press **Add all** (or **Add selected**). Pick an agent from the **+** menu and sign in if it asks. To add an ACP agent it does not know, set `polycarbonchat.agents` in your settings:
+
+It looks in the folders of the `PATH` VS Code sees, then in the usual install folders (`~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, Homebrew and a few more), and offers any of about 35 known agents that is installed and not set up yet. An agent found only in an install folder is saved with its full path, shown when you hover its card. **Add all** saves them to `polycarbonchat.agents`, and **No thanks** stops offering them. **PolycarbonChat: Find Agents on This Computer** in the Command Palette shows the list again, including the ones you said no thanks to. Over Remote SSH or in a dev container it looks on that machine, because that is where the agent would run. Claude Code and Codex talk ACP through a small adapter package, so they are offered when `claude` or `codex` is installed, and run with `bunx` if you have it, otherwise `npx`.
 
 ```json
 [

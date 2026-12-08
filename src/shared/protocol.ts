@@ -5,6 +5,7 @@
 import type * as acp from "@agentclientprotocol/sdk";
 
 import type { SoundKind } from "./attention";
+import type { AgentSuggestion } from "./agent-catalog";
 import type { BionicWeights } from "./bionic";
 import type { DetailPreset } from "./detail";
 
@@ -164,6 +165,8 @@ export type HostToWebview =
   | { type: "bionic"; bionic: number }
   | { type: "bionic/weights"; weights: BionicWeights }
   | { type: "alerts"; alerts: Alerts }
+  /** The agents found on this computer that are not set up yet. Sent when asked for, and after each change. */
+  | { type: "agents/found"; suggestions: AgentSuggestion[] }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
   /**
    * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
@@ -211,6 +214,12 @@ export type WebviewToHost =
   | { type: "session/fork"; sessionId: string }
   | { type: "bionic/set"; bionic: number }
   | { type: "bionic/weights/set"; weights: BionicWeights }
+  /** Look for agents installed on this computer that are not set up yet. */
+  | { type: "agents/scan" }
+  /** Set up some of the agents that were found. Only ids: what is saved is worked out again by the host. */
+  | { type: "agents/add"; ids: string[] }
+  /** Stop offering some of the agents that were found. */
+  | { type: "agents/dismiss"; ids: string[] }
   /** Turn the sound and/or the desktop notification on or off. What is left out stays as it is. */
   | { type: "alerts/set"; alerts: Partial<Alerts> }
   | { type: "efforts/discover"; agentId: string }

@@ -109,6 +109,11 @@
         "icon": "$(add)"
       },
       {
+        "command": "polycarbonchat.findAgents",
+        "title": "Find Agents on This Computer",
+        "category": "PolycarbonChat"
+      },
+      {
         "command": "polycarbonchat.openInEditor",
         "title": "Open Chat in Editor",
         "category": "PolycarbonChat",
@@ -192,46 +197,8 @@
       "properties": {
         "polycarbonchat.agents": {
           "type": "array",
-          "markdownDescription": "The ACP agents PolycarbonChat can talk to. Each agent is a program that speaks the Agent Client Protocol over stdin/stdout.",
-          "default": [
-            {
-              "id": "opencode",
-              "command": "opencode",
-              "args": [
-                "acp"
-              ]
-            },
-            {
-              "id": "claude",
-              "command": "npx",
-              "args": [
-                "-y",
-                "@agentclientprotocol/claude-agent-acp"
-              ]
-            },
-            {
-              "id": "codex",
-              "command": "npx",
-              "args": [
-                "-y",
-                "@agentclientprotocol/codex-acp"
-              ]
-            },
-            {
-              "id": "agy",
-              "command": "agy",
-              "args": [
-                "acp"
-              ]
-            },
-            {
-              "id": "omp",
-              "command": "omp",
-              "args": [
-                "acp"
-              ]
-            }
-          ],
+          "markdownDescription": "The ACP agents PolycarbonChat can talk to. Each agent is a program that speaks the Agent Client Protocol over stdin/stdout. It starts empty: the start page offers the agents it finds installed on your computer, and adds the ones you tick here.",
+          "default": [],
           "items": {
             "type": "object",
             "required": [

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
 import { AGENT_ICON_IDS, AGENT_NAMES, inferAgentIcon, inferAgentName } from "./agent-icons";
-import { DEFAULT_AGENTS, resolveAgent } from "./agents";
+import { configuredAgents, resolveAgent } from "./agents";
 
 describe("inferAgentName", () => {
   it("uses a known agent's own name", () => {
@@ -133,18 +133,26 @@ describe("the settings schema and the defaults", () => {
     expect(builtin?.enumItemLabels).toEqual(AGENT_ICON_IDS.map((id) => AGENT_NAMES[id]));
   });
 
-  it("shows the same default agents as the code does", () => {
-    expect(agents.default).toEqual(DEFAULT_AGENTS);
+  it("starts with no agents, so the start page can offer the ones found on the computer", () => {
+    expect(agents.default).toEqual([]);
+  });
+});
+
+describe("configuredAgents", () => {
+  it("keeps the entries that have an id and a command, and nothing else", () => {
+    expect(
+      configuredAgents([
+        { id: "a", command: "a" },
+        { id: "", command: "b" },
+        { id: "c", command: "" },
+        null as never,
+      ]),
+    ).toEqual([{ id: "a", command: "a" }]);
   });
 
-  it("names the default agents the way they have always been named", () => {
-    const resolved = DEFAULT_AGENTS.map(resolveAgent).map(({ id, name, icon }) => [id, name, icon]);
-    expect(resolved).toEqual([
-      ["opencode", "OpenCode", "opencode"],
-      ["claude", "Claude Code", "claude"],
-      ["codex", "Codex", "codex"],
-      ["agy", "Antigravity", "agy"],
-      ["omp", "Oh My Pi", "omp"],
-    ]);
+  it("is empty when nothing is set", () => {
+    expect(configuredAgents(undefined)).toEqual([]);
+    expect(configuredAgents(null)).toEqual([]);
+    expect(configuredAgents([])).toEqual([]);
   });
 });
