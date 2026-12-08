@@ -14,6 +14,9 @@ import type { AgentConnection } from "../agent-connection";
 import type { BrowserBridge } from "../browser/bridge";
 import type { Runtime, SessionRecord } from "./types";
 
+/** How many chats' early commands are kept at once. Ids that never turn up as chats (subagents) must not pile up. */
+const MAX_EARLY_CHATS = 20;
+
 /**
  * What every part of the manager shares: the agents and open chats, the way to tell the chat view about them, and
  * the log. The parts (`Connections`, `Sessions`, `Prompting` and the rest) each own one job and reach the others
@@ -33,6 +36,14 @@ export class Hub {
   onSound: ((kind: SoundKind) => void) | undefined;
   /** Called with the desktop notification that goes with a sound, when there is one. */
   onNotice: ((notice: Notice) => void) | undefined;
+
+  /**
+   * Slash commands an agent announced for a chat the host did not know yet. Some agents say them ahead of the answer
+   * that creates the chat, or right behind it, so they arrive before the chat is registered and, thrown away, would
+   * leave the chat with no commands to suggest. Kept (only the latest per chat, and only a few chats) until
+   * `releaseEarly`.
+   */
+  private readonly earlyCommands = new Map<string, acp.AvailableCommand[]>();
 
   /** Gives agents the browser tools, when the user has turned them on. */
   browser: BrowserBridge | null = null;
@@ -81,7 +92,10 @@ export class Hub {
   push(sessionId: string, body: SessionEventBody): void {
     const chatId = this.chatOf(sessionId);
     const record = chatId ? this.sessions.get(chatId) : undefined;
-    if (!chatId || !record) return;
+    if (!chatId || !record) {
+      this.holdEarly(sessionId, body);
+      return;
+    }
     const tagged =
       body.type === "update" && sessionId !== chatId ? { ...body, subagentId: sessionId } : body;
     const event = { ...tagged, at: Date.now() } as SessionEvent;
@@ -100,6 +114,27 @@ export class Hub {
         ),
       );
     }
+  }
+
+  private holdEarly(sessionId: string, body: SessionEventBody): void {
+    if (body.type !== "update" || body.update.sessionUpdate !== "available_commands_update") return;
+    this.earlyCommands.delete(sessionId); // so the oldest is the one that has waited longest
+    this.earlyCommands.set(sessionId, body.update.availableCommands);
+    if (this.earlyCommands.size > MAX_EARLY_CHATS) {
+      const oldest = this.earlyCommands.keys().next().value;
+      if (oldest !== undefined) this.earlyCommands.delete(oldest);
+    }
+  }
+
+  /** Gives a chat that has just been registered the commands its agent announced before that. */
+  releaseEarly(sessionId: string): void {
+    const availableCommands = this.earlyCommands.get(sessionId);
+    if (!availableCommands) return;
+    this.earlyCommands.delete(sessionId);
+    this.push(sessionId, {
+      type: "update",
+      update: { sessionUpdate: "available_commands_update", availableCommands },
+    });
   }
 
   /** The running agent behind a chat. Throws when the agent is not running. */

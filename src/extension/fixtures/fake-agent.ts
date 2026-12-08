@@ -8,7 +8,8 @@
  * FAKE_PROMPT is what happens when it is prompted: "error" fails, "refusal", "max_tokens" and "cancelled" end the turn
  * that way, "ask" asks for permission first, "die" exits the process; anything else just finishes the turn;
  * any other mode opens sessions and can delete them. FAKE_FORK=off takes away its ability to fork a session.
- * FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
+ * FAKE_COMMANDS announces two slash commands the moment a session is created: "after" right behind the answer
+ * that creates it, "before" ahead of that answer (agents differ in which they do). FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
  * forked it reports the MCP servers it was given. It reports what it did on stderr.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
@@ -178,7 +179,7 @@ connection = acp
   .onNotification(acp.methods.agent.session.cancel, ({ params }) => {
     console.error(`cancel=${params.sessionId}`);
   })
-  .onRequest(acp.methods.agent.session.new, ({ params }) => {
+  .onRequest(acp.methods.agent.session.new, async ({ params }) => {
     console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
     if (signedOut) throw acp.RequestError.authRequired();
     const state = { model: "fast", effort: "low" };
@@ -193,6 +194,20 @@ connection = acp
       sessions.set(sessionId, state);
     }
     console.error("session-created");
+    const announce = () =>
+      connection!.client.notify(acp.methods.client.session.update, {
+        sessionId,
+        update: {
+          sessionUpdate: "available_commands_update",
+          availableCommands: [
+            { name: "init", description: "guided AGENTS.md setup" },
+            { name: "review", description: "review changes" },
+          ],
+        },
+      });
+    if (process.env.FAKE_COMMANDS === "before") await announce();
+    // Right behind the answer to this request, which is when some agents say it.
+    if (process.env.FAKE_COMMANDS === "after") setTimeout(() => void announce(), 0);
     return { sessionId, configOptions: options(state) };
   })
   // Forking is experimental, so it is not among the SDK's standard methods: it is handled as a custom one.

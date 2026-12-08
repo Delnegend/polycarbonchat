@@ -40,6 +40,8 @@ export class Sessions {
     const record: SessionRecord = { meta, fresh: false, events, pending: new Map() };
     this.hub.sessions.set(meta.sessionId, record);
     this.hub.fire({ type: "session/snapshot", meta, events });
+    // Commands the agent announced before this chat was known are only now deliverable.
+    this.hub.releaseEarly(meta.sessionId);
     return record;
   }
 
