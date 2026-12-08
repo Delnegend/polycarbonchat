@@ -119,7 +119,8 @@ export type ModelEfforts = Record<string, EffortInfo | null>;
 
 export const prefKey = (agentId: string, configId: string): string => `${agentId}:${configId}`;
 
-export type FileHit = { path: string; name: string; dir: string };
+/** A file to suggest. `open` ones are open in an editor tab right now. */
+export type FileHit = { path: string; name: string; dir: string; open?: boolean };
 
 export type EditorContext = {
   workspaceName: string | null;

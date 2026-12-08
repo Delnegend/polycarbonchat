@@ -146,6 +146,12 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the mention's text
   }, [mentionKey]);
 
+  // Pressing Escape hides the list for that mention only. Once the text is no longer that mention (it was edited, or
+  // deleted and typed again) the list is allowed back, or a bare "@" would stay silent at the same spot for good.
+  useEffect(() => {
+    if (dismissed !== null && dismissed !== mentionKey && dismissed !== text) setDismissed(null);
+  }, [dismissed, mentionKey, text]);
+
   let suggestions: Suggestion[] = [];
   let suggestionTitle = "";
   if (slash && session && dismissed !== text) {
@@ -167,7 +173,8 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       detail: f.dir,
       icon: <FileTextIcon className="size-3.5" />,
     }));
-    suggestionTitle = mention.query ? "Files" : "Open files";
+    // Open tabs are listed first when nothing has been typed; with no tabs open it is plainly the workspace's files.
+    suggestionTitle = !mention.query && files.every((f) => f.open) ? "Open files" : "Files";
   }
   const suggestionsOpen = suggestions.length > 0;
   const activeSuggestion = Math.min(activeIndex, Math.max(suggestions.length - 1, 0));

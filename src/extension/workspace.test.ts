@@ -4,15 +4,35 @@ const settings: Record<string, unknown> = {};
 const findFiles =
   vi.fn<(glob: string, exclude: string, max: number) => Promise<{ fsPath: string }[]>>();
 
-vi.mock("vscode", () => ({
-  workspace: {
-    workspaceFolders: [{ uri: { fsPath: "/w" } }],
-    getConfiguration: () => ({ get: (key: string) => settings[key] }),
-    findFiles: (glob: string, exclude: string, max: number) => findFiles(glob, exclude, max),
-  },
-  window: { tabGroups: { all: [] } },
-  TabInputText: class {},
-}));
+/** The files open in editor tabs, which the tests set. */
+const openTabs: string[] = [];
+
+vi.mock("vscode", () => {
+  class TabInputText {
+    constructor(readonly uri: { scheme: string; fsPath: string }) {}
+  }
+  return {
+    workspace: {
+      workspaceFolders: [{ uri: { fsPath: "/w" } }],
+      getConfiguration: () => ({ get: (key: string) => settings[key] }),
+      findFiles: (glob: string, exclude: string, max: number) => findFiles(glob, exclude, max),
+    },
+    window: {
+      tabGroups: {
+        get all() {
+          return [
+            {
+              tabs: openTabs.map((fsPath) => ({
+                input: new TabInputText({ scheme: "file", fsPath }),
+              })),
+            },
+          ];
+        },
+      },
+    },
+    TabInputText,
+  };
+});
 
 const { FileIndex, excludeGlob } = await import("./workspace");
 
@@ -67,6 +87,7 @@ describe("FileIndex", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     findFiles.mockReset();
+    openTabs.length = 0;
     for (const key of Object.keys(settings)) delete settings[key];
   });
   afterEach(() => vi.useRealTimers());
@@ -151,10 +172,90 @@ describe("FileIndex", () => {
     expect(paths(await newer)).toContain("/w/ab.ts");
   });
 
-  it("lists nothing to scan for when the query is empty", async () => {
-    const hits = await new FileIndex().search("   ");
-    expect(hits).toEqual([]);
-    expect(findFiles).not.toHaveBeenCalled();
+  describe("before anything is typed (a bare @)", () => {
+    const workspace = uris(
+      "/w/src/deep/nested/file.ts",
+      "/w/src/app.ts",
+      "/w/README.md",
+      "/w/package.json",
+      "/w/docs/guide.md",
+    );
+
+    it("offers the workspace's top files when no tab is open, instead of nothing", async () => {
+      findFiles.mockResolvedValue(workspace);
+      const hits = await new FileIndex().search("");
+      // Fewest folders first, then by name; the deepest file last.
+      expect(paths(hits)).toEqual([
+        "/w/package.json",
+        "/w/README.md",
+        "/w/docs/guide.md",
+        "/w/src/app.ts",
+        "/w/src/deep/nested/file.ts",
+      ]);
+      expect(hits?.some((h) => h.open)).toBe(false);
+      expect(hits?.[2]).toMatchObject({ name: "guide.md", dir: "docs" });
+    });
+
+    it("offers the open tabs first, marked as open, then tops up from the workspace", async () => {
+      openTabs.push("/w/src/app.ts");
+      findFiles.mockResolvedValue(workspace);
+      const index = new FileIndex();
+      await index.search("x"); // a scan has happened by now, as it does in use
+      const hits = await index.search("  ");
+      expect(paths(hits)?.[0]).toBe("/w/src/app.ts");
+      expect(hits?.[0]?.open).toBe(true);
+      // The open file is not listed twice.
+      expect(paths(hits)?.filter((p) => p === "/w/src/app.ts")).toHaveLength(1);
+      expect(hits?.slice(1).every((h) => !h.open)).toBe(true);
+      expect(hits).toHaveLength(5);
+    });
+
+    it("shows the open tabs without waiting for the first scan when there are some", async () => {
+      openTabs.push("/w/src/app.ts");
+      const scan = deferred<{ fsPath: string }[]>();
+      findFiles.mockReturnValue(scan.promise);
+      const hits = await new FileIndex().search("");
+      expect(paths(hits)).toEqual(["/w/src/app.ts"]);
+      expect(findFiles).toHaveBeenCalledTimes(1); // started, for next time
+      scan.resolve(workspace);
+    });
+
+    it("lists only the open tabs when there are enough of them", async () => {
+      for (let i = 0; i < 12; i++) openTabs.push(`/w/open${i}.ts`);
+      findFiles.mockResolvedValue(workspace);
+      const hits = await new FileIndex().search("");
+      expect(hits).toHaveLength(12);
+      expect(hits?.every((h) => h.open)).toBe(true);
+      expect(findFiles).not.toHaveBeenCalled();
+    });
+
+    it("offers just the tabs, and does not fail, when the scan fails", async () => {
+      openTabs.push("/w/a.ts");
+      findFiles.mockRejectedValue(new Error("boom"));
+      const index = new FileIndex();
+      expect(paths(await index.search(""))).toEqual(["/w/a.ts"]);
+      openTabs.length = 0;
+      await expect(index.search("")).resolves.toEqual([]);
+    });
+
+    it("drops the answer when a newer search has started", async () => {
+      const scan = deferred<{ fsPath: string }[]>();
+      findFiles.mockReturnValue(scan.promise);
+      const index = new FileIndex();
+      const older = index.search("");
+      const newer = index.search("pack");
+      scan.resolve(workspace);
+      expect(await older).toBeNull();
+      expect(paths(await newer)).toContain("/w/package.json");
+    });
+
+    it("does not scan again for each @ while the list is fresh", async () => {
+      findFiles.mockResolvedValue(workspace);
+      const index = new FileIndex();
+      await index.search("");
+      await index.search("");
+      expect(findFiles).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("tries again after a scan fails", async () => {

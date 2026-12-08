@@ -102,12 +102,13 @@ export async function openFile(filePath: string, line?: number): Promise<void> {
   });
 }
 
-function toHit(file: string, root: string | undefined): FileHit {
+function toHit(file: string, root: string | undefined, open = false): FileHit {
   const relative = root ? path.relative(root, file) : file;
   return {
     path: file,
     name: path.basename(file),
     dir: path.dirname(relative) === "." ? "" : path.dirname(relative),
+    ...(open ? { open } : {}),
   };
 }
 
@@ -123,8 +124,13 @@ function openTabPaths(): string[] {
   return [...seen];
 }
 
+/** How many files an empty `@` offers at least: the open ones, filled up with the workspace's top files. */
+const EMPTY_QUERY_FILES = 12;
+
 export class FileIndex {
   private cache: { at: number; files: string[] } | null = null;
+  /** The shallowest files of `cache` (see `topFiles`), worked out once per scan. */
+  private top: { of: string[]; files: string[] } | null = null;
   private scan: Promise<string[]> | null = null;
   private latest = 0;
 
@@ -156,15 +162,54 @@ export class FileIndex {
     return this.cache.files;
   }
 
+  /** The files nearest the top of the workspace (fewest folders above them, then by name), worked out once per scan. */
+  private topFiles(files: string[], root: string | undefined): string[] {
+    if (this.top?.of === files) return this.top.files;
+    const depth = (relative: string) => relative.split(/[\\/]/).length;
+    const ranked = files
+      .map((file) => ({ file, relative: root ? path.relative(root, file) : file }))
+      .sort((a, b) => depth(a.relative) - depth(b.relative) || a.relative.localeCompare(b.relative))
+      .slice(0, EMPTY_QUERY_FILES * 5)
+      .map((entry) => entry.file);
+    this.top = { of: files, files: ranked };
+    return ranked;
+  }
+
+  /**
+   * What to suggest before the user has typed anything: the files open in editor tabs, then, if there are few of
+   * them (or none, which used to leave the box empty and so never shown), the files nearest the top of the
+   * workspace, where READMEs and manifests sit. With tabs open it does not wait for the first scan: it shows the
+   * tabs, and the scan is ready for next time. A scan that fails leaves just the tabs.
+   */
+  private async starting(mine: number, root: string | undefined, limit: number) {
+    const open = openTabPaths().slice(0, limit);
+    const hits = open.map((file) => toHit(file, root, true));
+    const want = Math.min(limit, EMPTY_QUERY_FILES);
+    if (hits.length >= want) return hits;
+    if (hits.length > 0 && !this.cache) {
+      void this.refresh().catch(() => undefined);
+      return hits;
+    }
+    let files: string[];
+    try {
+      files = await this.files();
+    } catch {
+      return hits;
+    }
+    if (mine !== this.latest) return null;
+    const have = new Set(open);
+    const more = this.topFiles(files, root)
+      .filter((file) => !have.has(file))
+      .slice(0, want - hits.length);
+    return [...hits, ...more.map((file) => toHit(file, root))];
+  }
+
   /** The best matches, or null if a newer search has started meanwhile (its answer is the one wanted). */
   async search(query: string, limit = 30): Promise<FileHit[] | null> {
     const mine = ++this.latest;
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const trimmed = query.trim();
-    if (!trimmed)
-      return openTabPaths()
-        .slice(0, limit)
-        .map((f) => toHit(f, root));
+    if (!trimmed) return this.starting(mine, root, limit);
     const files = await this.files();
     if (mine !== this.latest) return null;
     return rankFiles(
