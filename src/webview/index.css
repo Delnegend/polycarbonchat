@@ -551,6 +551,39 @@
 }
 
 /*
+ * Text that changes in place (the working status word): the old text rolls up out of its box while the new text
+ * rolls in from below, one full line each, so the two are never in the same place. A little blur and fade soften
+ * the edges as they cross the box's clip. (Reduced motion is handled at the end of this file.)
+ *
+ * Both use the same duration and curve on purpose: the new text starts one line below the old, so while they move
+ * the same share of the way they stay exactly one line apart. With different curves one catches up with the
+ * other mid-swap, and they overlap.
+ */
+@keyframes swap-text-out {
+  to {
+    transform: translateY(-100%);
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@keyframes swap-text-in {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@utility animate-swap-out {
+  animation: swap-text-out 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@utility animate-swap-in {
+  animation: swap-text-in 240ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+/*
  * While the agent is writing, the chat follows new lines with a glide instead of a jump. The scroller asks for
  * "auto" scrolling, which the browser resolves to this property, so no scrolling code has to change.
  */

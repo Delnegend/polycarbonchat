@@ -3,12 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** How long the old text takes to leave and the new to arrive. */
-const SWAP_MS = 200;
+const SWAP_MS = 240;
 
 /**
- * Text that changes with a short animation: the old text lifts away and fades while the new text rises in, and
- * the box glides to the new text's width, so whatever sits after it moves smoothly instead of jumping. The first
- * text is simply there, with no animation. A text too long for the room is cut short with "...".
+ * Text that changes with a short animation: the old text rolls up out of the box and the new text rolls in from
+ * below, a full line each so the two never overlap (see `animate-swap-out` in index.css), and the box glides to the
+ * new text's width, so whatever sits after it moves smoothly instead of jumping. The first text is simply there,
+ * with no animation. A text too long for the room is cut short with "...".
  */
 export function SwapText({ text, className }: { text: string; className?: string }) {
   const [layers, setLayers] = useState<{ current: string; leaving: string | null }>({
@@ -39,7 +40,7 @@ export function SwapText({ text, className }: { text: string; className?: string
     <span
       ref={box}
       className={cn(
-        "relative block min-w-0 overflow-hidden transition-[width] duration-200 ease-out",
+        "relative block min-w-0 overflow-hidden transition-[width] duration-240 ease-out",
         className,
       )}
     >
@@ -51,7 +52,7 @@ export function SwapText({ text, className }: { text: string; className?: string
         <span
           key={`leaving:${layers.leaving}`}
           aria-hidden
-          className="absolute top-0 left-0 block max-w-full animate-out truncate duration-200 ease-out fade-out fill-mode-forwards slide-out-to-top-1"
+          className="absolute top-0 left-0 block max-w-full animate-swap-out truncate"
         >
           {layers.leaving}
         </span>
@@ -61,7 +62,7 @@ export function SwapText({ text, className }: { text: string; className?: string
         ref={current}
         className={cn(
           "absolute top-0 left-0 block max-w-full truncate",
-          swapping && "animate-in duration-200 ease-out fade-in slide-in-from-bottom-1",
+          swapping && "animate-swap-in",
         )}
       >
         {layers.current}
