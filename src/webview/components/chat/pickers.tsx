@@ -312,7 +312,16 @@ export function OptionPicker({
           setTipOpen(next);
         }}
       >
-        <TooltipTrigger asChild>
+        <TooltipTrigger
+          asChild
+          // Focus opens a tooltip too, which is right when it comes from the Tab key. But a list that opens moves
+          // focus onto its first picker by itself (the `...` menu does), and that is not the user asking: only
+          // focus that the browser treats as the keyboard's (`:focus-visible`) may open it. Radix skips its own
+          // handler when this one cancels the event.
+          onFocus={(e) => {
+            if (!e.currentTarget.matches(":focus-visible")) e.preventDefault();
+          }}
+        >
           <PopoverTrigger asChild>
             <Button
               variant="ghost"
