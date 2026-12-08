@@ -62,7 +62,11 @@ const { EventEmitter } = await import("vscode");
 
 type Listener = (message: WebviewToHost) => void;
 
-function setup(keepAlive = false) {
+/** What the fake manager says each agent is doing, and which it was asked to restart. */
+let agentStates: { id: string; name: string; status: string }[] = [];
+const restarted: string[] = [];
+
+function setup(keepAlive = false, agentSetup?: unknown) {
   const emitter = new EventEmitter<HostToWebview>();
   const manager = {
     onMessage: emitter.event,
@@ -75,6 +79,10 @@ function setup(keepAlive = false) {
       efforts: {},
     }),
     snapshot: () => null,
+    restart: async (id: string) => {
+      restarted.push(id);
+    },
+    agentStates: () => agentStates,
   };
   const posted: HostToWebview[] = [];
   let listener: Listener | undefined;
@@ -92,7 +100,14 @@ function setup(keepAlive = false) {
       return { dispose() {} };
     },
   };
-  const host = new ChatHost({} as never, manager as never, {} as never, {} as never, keepAlive);
+  const host = new ChatHost(
+    {} as never,
+    manager as never,
+    {} as never,
+    {} as never,
+    keepAlive,
+    agentSetup as never,
+  );
   host.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) } as never);
   const open = () => listener!({ type: "ready" });
   const send = (sessionId: string, ...at: number[]) =>
@@ -279,5 +294,37 @@ describe("ChatHost and the sound and notification switches", () => {
       listener({ affectsConfiguration: (key) => key === "polycarbonchat.verbosity" });
     }
     expect(posted.some((m) => m.type === "alerts")).toBe(false);
+  });
+});
+describe("ChatHost and restarting an agent", () => {
+  const toasts = (posted: HostToWebview[]) => posted.filter((m) => m.type === "toast");
+
+  it("says so, to the chat that asked, once the agent is ready again", async () => {
+    restarted.length = 0;
+    agentStates = [{ id: "omp", name: "Oh My Pi", status: "ready" }];
+    const { posted, open, receive } = setup();
+    open();
+    posted.length = 0;
+    receive({ type: "agent/restart", agentId: "omp" });
+    await vi.waitFor(() =>
+      expect(toasts(posted)).toEqual([
+        { type: "toast", level: "info", message: "Oh My Pi restarted." },
+      ]),
+    );
+    expect(restarted).toEqual(["omp"]);
+  });
+
+  it("does not say it when the agent came back needing a sign-in, or did not come back", async () => {
+    for (const status of ["auth_required", "error"]) {
+      restarted.length = 0;
+      agentStates = [{ id: "omp", name: "Oh My Pi", status }];
+      const { posted, open, receive } = setup();
+      open();
+      posted.length = 0;
+      receive({ type: "agent/restart", agentId: "omp" });
+      await vi.waitFor(() => expect(restarted).toEqual(["omp"]));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(toasts(posted), status).toEqual([]);
+    }
   });
 });

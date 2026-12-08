@@ -263,6 +263,8 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "toast":
       toast(message.level, message.message);
+      // Good news is only shown. An error is also what a screen that was waiting for something has been waiting for.
+      if (message.level !== "error") return;
       set((s) => ({
         creating: false,
         opening: null,

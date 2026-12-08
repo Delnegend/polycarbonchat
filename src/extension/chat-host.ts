@@ -246,9 +246,16 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         // A failure is already shown on the start page from the agent's status, so no popup.
         await this.manager.start(message.agentId).catch(() => undefined);
         return;
-      case "agent/restart":
+      case "agent/restart": {
+        // A restart that fails is reported as an error by the catch around this (and shows on the start page).
         await this.manager.restart(message.agentId);
+        // Only a restart that ends with the agent usable is a success: one that asks to sign in again is not.
+        const agent = this.manager.agentStates().find((a) => a.id === message.agentId);
+        if (agent?.status === "ready") {
+          this.post(client, { type: "toast", level: "info", message: `${agent.name} restarted.` });
+        }
         return;
+      }
       case "agent/authenticate":
         await this.manager.authenticate(message.agentId, message.methodId);
         return;

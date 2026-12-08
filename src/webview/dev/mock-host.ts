@@ -457,7 +457,7 @@ export function createMockHost(
     return sessionId;
   };
 
-  const startAgent = (agentId: string) => {
+  const startAgent = (agentId: string, restarted = false) => {
     const agent = agents.find((a) => a.id === agentId);
     if (!agent || agent.status === "ready" || agent.status === "starting") return;
     setAgent(agentId, { status: "starting", error: undefined });
@@ -475,6 +475,7 @@ export function createMockHost(
         });
       } else {
         setAgent(agentId, { status: "ready" });
+        if (restarted) emit({ type: "toast", level: "info", message: `${agent.name} restarted.` });
       }
     }, 700);
   };
@@ -963,8 +964,12 @@ export function createMockHost(
         init();
         return;
       case "agent/start":
-      case "agent/restart":
         startAgent(message.agentId);
+        return;
+      case "agent/restart":
+        // Stopped and started again, so it goes through "starting" even when it was ready.
+        setAgent(message.agentId, { status: "idle", error: undefined });
+        startAgent(message.agentId, true);
         return;
       case "sessions/list":
         emit({
