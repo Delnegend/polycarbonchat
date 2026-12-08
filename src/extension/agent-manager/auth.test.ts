@@ -28,7 +28,8 @@ describe("agent status after starting", () => {
     await manager.start("signed-in");
     expect(manager.agentStates().find((a) => a.id === "signed-in")?.status).toBe("ready");
     const created = () => lines.filter((l) => l.includes("session-created")).length;
-    expect(created()).toBe(1);
+    // The agent's own output arrives a moment after the call that caused it, longer on a busy machine.
+    await vi.waitFor(() => expect(created()).toBe(1));
 
     const first = await manager.newSession("signed-in");
     expect(created()).toBe(1); // no second session was opened
@@ -40,7 +41,7 @@ describe("agent status after starting", () => {
     // Once it has been used, a new chat is a new session.
     await manager.prompt(first, "m1", "hello", []);
     expect(await manager.newSession("signed-in")).not.toBe(first);
-    expect(created()).toBe(2);
+    await vi.waitFor(() => expect(created()).toBe(2));
     manager.dispose();
   });
 

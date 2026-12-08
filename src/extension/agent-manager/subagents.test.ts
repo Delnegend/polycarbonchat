@@ -43,7 +43,8 @@ describe("subagents", () => {
     expect(sub?.view.items).toMatchObject([{ kind: "assistant", text: "found it" }]);
     // None of it leaks into the chat's own messages.
     expect(done.items.some((i) => i.kind === "assistant")).toBe(false);
-    expect(lines).toContain("[fake] permission=selected");
+    // The agent says so on its own output, which arrives a moment later.
+    await until(() => lines.includes("[fake] permission=selected"));
     // No session of its own is shown for the subagent.
     expect(messages.filter((m) => m.type === "session/events" && m.sessionId !== id)).toHaveLength(
       0,

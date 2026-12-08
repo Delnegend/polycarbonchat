@@ -44,7 +44,10 @@ describe("reasoning levels per model", () => {
       think2: expect.objectContaining({ configId: "effort" }),
     });
     // The probe chat is gone again.
-    expect(lines.filter((l) => l.includes("session-deleted"))).toHaveLength(1);
+    // (The agent says so on its own output, which arrives a moment later.)
+    await vi.waitFor(() =>
+      expect(lines.filter((l) => l.includes("session-deleted"))).toHaveLength(1),
+    );
     manager.dispose();
   });
 
