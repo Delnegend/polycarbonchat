@@ -110,6 +110,8 @@ export type SessionState = {
   modes: acp.SessionModeState | null;
   configOptions: acp.SessionConfigOption[];
   usage: { used: number; size: number; cost?: { amount: number; currency: string } | null } | null;
+  /** The prompt the agent predicts the user will send next, if it has said (see `activeNextPrompt`). */
+  nextPrompt: string | null;
   terminals: Record<string, TerminalSnapshot>;
   /** Every subagent in this chat, however deeply nested, by session id. */
   subagents: Record<string, SubagentState>;
@@ -136,6 +138,7 @@ export function createSessionState(id: string): SessionState {
     modes: null,
     configOptions: [],
     usage: null,
+    nextPrompt: null,
     terminals: {},
     subagents: {},
     seq: 0,
@@ -339,6 +342,33 @@ function upsertTool(
   return push(state, toolFromCall(base, at), at);
 }
 
+/**
+ * The text of the first suggestion that has any, or null. A suggestion is a prompt made of content blocks; only
+ * their text is used (a suggestion made of nothing else, such as an image, is passed over), joined by line breaks.
+ * An empty list is how an agent takes its suggestion back.
+ */
+function firstSuggestion(suggestions: acp.PromptSuggestionsUpdate["suggestions"]): string | null {
+  for (const suggestion of suggestions) {
+    const text = suggestion.prompt
+      .flatMap((block) =>
+        block.type === "text" && typeof block.text === "string" ? [block.text] : [],
+      )
+      .join("\n")
+      .trim();
+    if (text) return text;
+  }
+  return null;
+}
+
+/**
+ * The prompt to offer the user in the empty chat box, or null: the agent's prediction, but only while nothing else
+ * has the user's attention (the agent is idle and no question is waiting).
+ */
+export function activeNextPrompt(state: SessionState): string | null {
+  const busy = state.running || state.permissions.length > 0 || state.elicitations.length > 0;
+  return busy ? null : state.nextPrompt;
+}
+
 function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number): SessionState {
   switch (update.sessionUpdate) {
     case "user_message_chunk":
@@ -374,6 +404,8 @@ function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number)
       return update.title === undefined ? state : { ...state, title: update.title ?? null };
     case "usage_update":
       return { ...state, usage: { used: update.used, size: update.size, cost: update.cost } };
+    case "prompt_suggestions_update":
+      return { ...state, nextPrompt: firstSuggestion(update.suggestions) };
     case "notice": {
       const [id, seq] = nextId(state, "notice");
       return push(
@@ -585,7 +617,12 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       if (update.sessionUpdate === "subagent_update") {
         return applySubagentUpdate(state, update, event.subagentId ?? state.id, at);
       }
-      if (event.subagentId) return applyChildUpdate(state, event.subagentId, update, at);
+      if (event.subagentId) {
+        // What a helper thinks the user will say next is of no use to the user.
+        return update.sessionUpdate === "prompt_suggestions_update"
+          ? state
+          : applyChildUpdate(state, event.subagentId, update, at);
+      }
       return applyUpdate(state, update, at);
     }
     case "user_prompt": {
@@ -603,7 +640,8 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         at,
         seq,
       );
-      return { ...next, running: true, turnStartedAt: at };
+      // The prediction was for this prompt, and is spent.
+      return { ...next, running: true, turnStartedAt: at, nextPrompt: null };
     }
     case "turn_end": {
       const cancelled = event.stopReason === "cancelled";

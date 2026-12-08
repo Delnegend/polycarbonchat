@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { SessionEvent, SessionEventBody } from "./protocol";
-import { appendEvent, reduceAll } from "./session";
+import { activeNextPrompt, appendEvent, reduceAll } from "./session";
 
 let clock = 1000;
 const ev = (body: SessionEventBody): SessionEvent => ({ ...body, at: (clock += 10) });
@@ -564,5 +564,115 @@ describe("questions in the shape of a form", () => {
     const state = reduceAll("s", [ev(question("q1"))]);
     expect(state.items).toEqual([]);
     expect(state.elicitations).toHaveLength(1);
+  });
+});
+
+describe("the agent's guess at what the user will say next", () => {
+  const suggest = (...texts: string[]): SessionEvent =>
+    ev({
+      type: "update",
+      update: {
+        sessionUpdate: "prompt_suggestions_update",
+        suggestions: texts.map((text) => ({ prompt: [{ type: "text" as const, text }] })),
+      },
+    });
+  const prompt = (text = "hi") =>
+    ev({ type: "user_prompt", messageId: "m", text, attachments: [] });
+
+  it("starts with none, and is the first suggestion the agent gives", () => {
+    expect(reduceAll("s", []).nextPrompt).toBeNull();
+    expect(reduceAll("s", [suggest("Run the tests", "Show the diff")]).nextPrompt).toBe(
+      "Run the tests",
+    );
+  });
+
+  it("is replaced by a newer list, and taken back by an empty one", () => {
+    expect(reduceAll("s", [suggest("a"), suggest("b")]).nextPrompt).toBe("b");
+    expect(reduceAll("s", [suggest("a"), suggest()]).nextPrompt).toBeNull();
+  });
+
+  it("uses the text of a suggestion, joined by line breaks, and passes over one with none", () => {
+    const state = reduceAll("s", [
+      ev({
+        type: "update",
+        update: {
+          sessionUpdate: "prompt_suggestions_update",
+          suggestions: [
+            { prompt: [{ type: "text", text: "   " }] },
+            { prompt: [{ type: "image", data: "x", mimeType: "image/png" }] },
+            {
+              prompt: [
+                { type: "text", text: "First line" },
+                { type: "resource_link", name: "f", uri: "file:///f" },
+                { type: "text", text: "Second line" },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(state.nextPrompt).toBe("First line\nSecond line");
+  });
+
+  it("is spent when the user sends a prompt, and not when a turn ends", () => {
+    expect(reduceAll("s", [suggest("Run the tests"), prompt()]).nextPrompt).toBeNull();
+    // It can arrive just before or just after the turn ends, so the end of a turn must not clear it.
+    const ended = reduceAll("s", [
+      prompt(),
+      ev({ type: "turn_end", stopReason: "end_turn" }),
+      suggest("Go on"),
+    ]);
+    expect(ended.nextPrompt).toBe("Go on");
+    const before = reduceAll("s", [
+      prompt(),
+      suggest("Go on"),
+      ev({ type: "turn_end", stopReason: "end_turn" }),
+    ]);
+    expect(before.nextPrompt).toBe("Go on");
+  });
+
+  it("ignores what a helper says the user will say next", () => {
+    const state = reduceAll("s", [
+      ev({
+        type: "update",
+        subagentId: "child",
+        update: {
+          sessionUpdate: "prompt_suggestions_update",
+          suggestions: [{ prompt: [{ type: "text", text: "no" }] }],
+        },
+      }),
+    ]);
+    expect(state.nextPrompt).toBeNull();
+  });
+
+  it("is offered only while the agent is idle and nothing is asking for the user", () => {
+    const idle = reduceAll("s", [
+      prompt(),
+      ev({ type: "turn_end", stopReason: "end_turn" }),
+      suggest("Run the tests"),
+    ]);
+    expect(activeNextPrompt(idle)).toBe("Run the tests");
+    // Working: a prediction that arrives now is not offered until the work is over.
+    const working = reduceAll("s", [prompt(), suggest("Run the tests")]);
+    expect(working.nextPrompt).not.toBeNull();
+    expect(activeNextPrompt(working)).toBeNull();
+    const asked = reduceAll("s", [
+      suggest("Run the tests"),
+      ev({
+        type: "permission_request",
+        requestId: "p",
+        toolCall: { toolCallId: "t" },
+        options: [],
+      }),
+    ]);
+    expect(activeNextPrompt(asked)).toBeNull();
+    const form = reduceAll("s", [
+      suggest("Run the tests"),
+      ev({
+        type: "elicitation_request",
+        request: { requestId: "q", mode: "form", message: "?", fields: [] },
+      }),
+    ]);
+    expect(activeNextPrompt(form)).toBeNull();
   });
 });

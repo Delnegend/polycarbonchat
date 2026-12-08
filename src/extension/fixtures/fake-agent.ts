@@ -5,6 +5,7 @@
  * unused one stays in the list for good, and the list never gives a session a title;
  * FAKE_MODE=persist-resume is the same but it can only resume sessions, and it titles the ones that were used;
  * FAKE_NAME is the name it gives itself when it starts (default "fake");
+ * FAKE_SUGGEST=on sends a prompt suggestion ("Run the tests") after each turn, to a client that said it can offer one.
  * FAKE_PROMPT "elicit" asks the user a form question and reports the answer on stderr, "elicit-custom" asks a
  * choice question with a box to type an answer of one's own (as Claude Code does), "elicit-url" sends the user to
  * the page in FAKE_URL, "elicit-bad" asks for a field nobody can show, "elicit-other" asks in a way nobody knows;
@@ -86,6 +87,7 @@ function options(state: State): acp.SessionConfigOption[] {
   return list;
 }
 
+let suggestionsOffered = false;
 let subagentsOffered = false;
 let connection: acp.AgentConnection | null = null;
 
@@ -144,6 +146,11 @@ connection = acp
     console.error(
       `client-elicitation=${JSON.stringify(params.clientCapabilities?.elicitation ?? null)}`,
     );
+    const offered = (
+      params.clientCapabilities as { session?: { promptSuggestions?: unknown } } | undefined
+    )?.session?.promptSuggestions;
+    suggestionsOffered = Boolean(offered);
+    console.error(`client-suggestions=${JSON.stringify(offered ?? null)}`);
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentInfo: { name: process.env.FAKE_NAME ?? "fake", version: "0.0.0" },
@@ -247,6 +254,16 @@ connection = acp
           options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
         });
         break;
+    }
+    // Only to a client that said it can offer one, as the protocol asks.
+    if (process.env.FAKE_SUGGEST === "on" && suggestionsOffered) {
+      await connection!.client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "prompt_suggestions_update",
+          suggestions: [{ prompt: [{ type: "text", text: "Run the tests" }] }],
+        },
+      } as never);
     }
     return { stopReason: "end_turn" };
   })

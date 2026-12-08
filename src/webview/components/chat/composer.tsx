@@ -17,11 +17,13 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import { bridge } from "@/lib/bridge";
 import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
+import { activeNextPrompt } from "@shared/session";
 
 import { ContextMeter } from "./context-meter";
 import { FilePicker } from "./file-picker";
@@ -208,6 +210,24 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Tab takes the agent's guess at the next prompt, only while the box is empty (it sends nothing).
+    if (
+      e.key === "Tab" &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      nextPrompt &&
+      !text
+    ) {
+      e.preventDefault();
+      setText(nextPrompt);
+      setCaret(nextPrompt.length);
+      requestAnimationFrame(() =>
+        input.current?.setSelectionRange(nextPrompt.length, nextPrompt.length),
+      );
+      return;
+    }
     if (suggestionsOpen) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -278,6 +298,8 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
     if (uris.length === 0) void addImages([...e.dataTransfer.files]);
   };
 
+  // What the agent expects the user to send next, offered in the empty box (Tab fills it in).
+  const nextPrompt = session ? activeNextPrompt(session) : null;
   const placeholder = sessionId
     ? running
       ? "The agent is working…"
@@ -306,16 +328,17 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
             {!text && (
               <span
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 truncate px-1.5 py-1 text-sm leading-6 text-faint"
+                className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-1.5 py-1 text-sm leading-6 text-faint"
               >
-                {placeholder}
+                <span className="min-w-0 truncate">{nextPrompt ?? placeholder}</span>
+                {nextPrompt && <Kbd className="shrink-0">Tab</Kbd>}
               </span>
             )}
             <textarea
               ref={input}
               value={text}
               rows={1}
-              aria-placeholder={placeholder}
+              aria-placeholder={nextPrompt ? `${nextPrompt} (Tab to use)` : placeholder}
               aria-label="Message"
               onChange={(e) => {
                 setText(e.target.value);

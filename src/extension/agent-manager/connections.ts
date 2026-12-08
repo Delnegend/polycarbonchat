@@ -97,6 +97,11 @@ export class Connections {
         getContext().cwd,
         this.handlersFor(runtime),
         version,
+        {
+          // Read as the agent starts: it is told once, so changing the setting applies when the agent restarts.
+          promptSuggestions:
+            vscode.workspace.getConfiguration("polycarbonchat").get("promptSuggestions") !== false,
+        },
       );
       runtime.conn = conn;
       hub.setState(runtime, {

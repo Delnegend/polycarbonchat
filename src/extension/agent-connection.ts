@@ -75,6 +75,10 @@ export class AgentConnection {
     cwd: string,
     handlers: ClientHandlers,
     version: string,
+    options: {
+      /** Ask the agent to guess what the user will say next (it costs the agent a request per turn). */
+      promptSuggestions?: boolean;
+    } = {},
   ): Promise<AgentConnection> {
     const child = spawn(config.command, config.args ?? [], {
       cwd,
@@ -172,6 +176,8 @@ export class AgentConnection {
             subagents: {},
             // Lets the agent ask the user questions in the shape of a form, or to visit a page.
             elicitation: { form: {}, url: {} },
+            // Lets the agent say what it expects the user to send next, to be offered in the empty chat box.
+            ...(options.promptSuggestions ? { session: { promptSuggestions: {} } } : {}),
           },
           clientInfo: { name: "polycarbonchat", title: "PolycarbonChat", version },
         }),

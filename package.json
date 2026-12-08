@@ -345,6 +345,11 @@
           ],
           "markdownDescription": "Show a desktop notification at the same moments the sounds play: the agent finished, needs your answer (a permission request) or hit an error. It names the chat and says what happened. Turns you stop yourself are silent. It is shown by a program of your system (`notify-send` or `kdialog` on Linux, `osascript` on macOS, PowerShell on Windows), so your system's Do Not Disturb mode silences it, and clicking it does not switch to VS Code. Over Remote SSH, in a dev container or in WSL it needs the PolycarbonChat Companion extension on your own computer."
         },
+        "polycarbonchat.promptSuggestions": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Offer the prompt an agent expects you to send next, as grey text in the empty chat box (press Tab to use it). Only agents that make such a prediction send one: Claude Code does, and it costs it one extra request per turn. Turn this off to stop that. It is read when the agent starts, so restart the agent (the `...` menu) for a change to apply."
+        },
         "polycarbonchat.verbosity": {
           "type": "string",
           "default": "detailed",
