@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import type { Notice, SoundKind } from "../../shared/attention";

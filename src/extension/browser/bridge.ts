@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import { BROWSER_COMMAND, BROWSER_SERVER_NAME, type BrowserResult } from "../../shared/browser";

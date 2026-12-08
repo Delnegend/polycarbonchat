@@ -8,7 +8,7 @@ import type {
   SessionEventBody,
 } from "../../shared/protocol";
 import { appendEvent, titleFromEvents } from "../../shared/session";
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { AgentConnection } from "../agent-connection";
 import type { BrowserBridge } from "../browser/bridge";

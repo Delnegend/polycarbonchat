@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import * as path from "node:path";
 
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import { rankFiles } from "../shared/fuzzy";

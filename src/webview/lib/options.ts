@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { fuzzyScore } from "@shared/fuzzy";
 
 export type PickerOption = {

@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { describe, expect, it } from "vite-plus/test";
 
 import { chosenLabels } from "./efforts";

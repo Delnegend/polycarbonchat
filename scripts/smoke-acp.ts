@@ -4,7 +4,7 @@
  */
 import { writeFileSync } from "node:fs";
 
-import * as acp from "@agentclientprotocol/sdk";
+import * as acp from "@agentclientprotocol/sdk/unstable";
 
 import { AgentConnection, type ClientHandlers } from "../src/extension/agent-connection";
 

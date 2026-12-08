@@ -1,4 +1,4 @@
-import * as acp from "@agentclientprotocol/sdk";
+import * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import { AgentConnection, AgentStartError, type ClientHandlers } from "../agent-connection";

@@ -2,7 +2,7 @@
  * The contract between the extension host (Node) and the chat webview (browser).
  * Only types and tiny pure helpers live here, so both sides can import it.
  */
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { SoundKind } from "./attention";
 import type { AgentSuggestion } from "./agent-catalog";

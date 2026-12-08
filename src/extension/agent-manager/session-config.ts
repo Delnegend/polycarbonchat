@@ -1,4 +1,4 @@
-import * as acp from "@agentclientprotocol/sdk";
+import * as acp from "@agentclientprotocol/sdk/unstable";
 
 import { prefKey } from "../../shared/protocol";
 import { selectValues } from "../../shared/efforts";

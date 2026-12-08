@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { effortInfoOf } from "@shared/efforts";
 import { prefKey } from "@shared/protocol";
 import {

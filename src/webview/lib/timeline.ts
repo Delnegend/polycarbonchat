@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import type { Detail, DetailCategory } from "@shared/detail";
 import { subagentIdsOf, type TimelineItem } from "@shared/session";
 

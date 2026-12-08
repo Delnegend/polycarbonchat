@@ -1,4 +1,4 @@
-import type { SessionUpdate } from "@agentclientprotocol/sdk";
+import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 import { CWD, NEW_CODE, OLD_CODE } from "../fixtures";
 import { MAIN, cancelTimers, type Run, type RunHost } from "./run";

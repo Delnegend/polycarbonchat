@@ -2,7 +2,7 @@
  * Turns the stream of session events into the state the chat UI renders.
  * Pure and immutable so it is easy to test and cheap to re-render with React.
  */
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
 import { chosenLabels } from "./efforts";

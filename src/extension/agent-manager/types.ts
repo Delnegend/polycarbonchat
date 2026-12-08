@@ -1,4 +1,4 @@
-import type * as acp from "@agentclientprotocol/sdk";
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { ResolvedAgent } from "../../shared/agents";
 import type { AgentState, SessionEvent, SessionMeta } from "../../shared/protocol";
