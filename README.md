@@ -17,6 +17,20 @@ Install it from the VS Code Marketplace (search for **PolycarbonChat**), or from
 
 Open the PolycarbonChat icon in the activity bar, pick an agent, and chat. The look is quiet: neutral colours, hairline borders, and tool calls that stay out of your way. It adopts your VS Code theme.
 
+## What you get
+
+**One chat for every agent.** Claude Code, OpenCode, Codex and the rest look and work the same: the same transcript, the same shortcuts, the same pickers. Switch agents without relearning anything, and each chat is filed under its agent.
+
+**See the work, and stop part of it.** When an agent reports its helpers, each helper's own steps show up, and you can stop one helper while the rest carry on. The plan stays above the chat box, with a live word for what the agent is doing and how long it has been at it.
+
+**Answer once, in the right place.** Permission requests queue up with a count. When an agent asks a structured question (choices, yes or no, a text, a number), you get a card that asks one thing at a time and checks your answer before it is sent. A chime and a desktop notification tell you when you are needed, over Remote SSH too.
+
+**Pick up where you left off.** Earlier chats are listed per agent. Fork a chat from its latest message (agents that support it). Every reply shows how long the task took and has a copy button.
+
+**Set the amount of detail.** Five verbosity levels, from every step to just your prompt and the answer. Model and reasoning pickers with starred favourites, and a context meter. Optional bionic reading for long answers.
+
+**Point at things.** `@` attaches files (open tabs first), `/` runs the agent's commands, and "Add selection" sends the code you have selected. Turn on the browser tool and the agent can check its own work in VS Code's integrated browser.
+
 ## Highlights
 
 - **Any ACP agent.** Nothing to configure: it finds the agents installed on your computer and adds the ones you tick. Add any other in the `polycarbonchat.agents` setting.
@@ -39,6 +53,15 @@ It looks in the folders of the `PATH` VS Code sees, then in the usual install fo
 ```
 
 `id` files your models and chats under the agent (keep it stable), `name` is what the chat shows, and `icon` is a logo: leave it out and one is picked from a known agent, or set it to an image address. The command must be on the `PATH` VS Code sees.
+
+## Questions from agents
+
+When an agent needs an answer it asks in a card above the chat box. Two kinds:
+
+- **Permission** ("may I run this?"): buttons for the choices the agent offers.
+- **A form**: the agent describes what it needs (pick one, pick several, yes or no, a text, a number, with limits such as a length or a range) and the card asks it one question at a time, with Previous, Next, Skip for optional ones and Send at the end. Answers are checked before they are sent, and the agent only receives answers of the type it asked for. **Decline** refuses the question. An agent can also ask you to open a web page (to sign in, say): the card shows where it leads, and the page opens only when you press the button.
+
+A question the card cannot show (a required field of a kind it does not know) is skipped, and a toast says so. A chime and a notification announce a waiting question, like a permission request.
 
 ## Sounds and notifications
 
