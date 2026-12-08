@@ -522,3 +522,47 @@ describe("how long a task took", () => {
     expect(took([ask(0), say(1000, "working on it", "a")])).toEqual([undefined]);
   });
 });
+
+describe("questions in the shape of a form", () => {
+  const question = (requestId: string, message = "Which one?"): SessionEventBody => ({
+    type: "elicitation_request",
+    request: { requestId, mode: "form", message, fields: [] },
+  });
+
+  it("wait in the chat until they are answered", () => {
+    const state = reduceAll("s", [ev(question("q1"))]);
+    expect(state.elicitations.map((q) => q.requestId)).toEqual(["q1"]);
+    expect(
+      reduceAll("s", [ev(question("q1")), ev({ type: "elicitation_resolved", requestId: "q1" })])
+        .elicitations,
+    ).toEqual([]);
+  });
+
+  it("queue in the order they were asked, and a question asked again replaces itself", () => {
+    const state = reduceAll("s", [
+      ev(question("q1")),
+      ev(question("q2")),
+      ev(question("q1", "Which one, really?")),
+    ]);
+    expect(state.elicitations.map((q) => [q.requestId, q.message])).toEqual([
+      ["q2", "Which one?"],
+      ["q1", "Which one, really?"],
+    ]);
+  });
+
+  it("are dropped when the turn ends or fails, as the question is moot", () => {
+    expect(
+      reduceAll("s", [ev(question("q1")), ev({ type: "turn_end", stopReason: "cancelled" })])
+        .elicitations,
+    ).toEqual([]);
+    expect(
+      reduceAll("s", [ev(question("q1")), ev({ type: "error", message: "boom" })]).elicitations,
+    ).toEqual([]);
+  });
+
+  it("do not make a chat look empty", () => {
+    const state = reduceAll("s", [ev(question("q1"))]);
+    expect(state.items).toEqual([]);
+    expect(state.elicitations).toHaveLength(1);
+  });
+});

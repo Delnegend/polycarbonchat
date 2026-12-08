@@ -5,6 +5,9 @@
  * unused one stays in the list for good, and the list never gives a session a title;
  * FAKE_MODE=persist-resume is the same but it can only resume sessions, and it titles the ones that were used;
  * FAKE_NAME is the name it gives itself when it starts (default "fake");
+ * FAKE_PROMPT "elicit" asks the user a form question and reports the answer on stderr, "elicit-custom" asks a
+ * choice question with a box to type an answer of one's own (as Claude Code does), "elicit-url" sends the user to
+ * the page in FAKE_URL, "elicit-bad" asks for a field nobody can show, "elicit-other" asks in a way nobody knows;
  * FAKE_PROMPT is what happens when it is prompted: "error" fails, "refusal", "max_tokens" and "cancelled" end the turn
  * that way, "ask" asks for permission first, "die" exits the process; anything else just finishes the turn;
  * any other mode opens sessions and can delete them. FAKE_FORK=off takes away its ability to fork a session.
@@ -138,6 +141,9 @@ connection = acp
   .agent({ name: "fake" })
   .onRequest(acp.methods.agent.initialize, ({ params }) => {
     subagentsOffered = Boolean(params.clientCapabilities?.subagents);
+    console.error(
+      `client-elicitation=${JSON.stringify(params.clientCapabilities?.elicitation ?? null)}`,
+    );
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentInfo: { name: process.env.FAKE_NAME ?? "fake", version: "0.0.0" },
@@ -166,6 +172,74 @@ connection = acp
       case "die":
         process.exit(1);
         break;
+      case "elicit":
+      case "elicit-url":
+      case "elicit-bad":
+      case "elicit-custom":
+      case "elicit-other": {
+        const base = { sessionId: params.sessionId, message: "Set up the project" };
+        const asked =
+          process.env.FAKE_PROMPT === "elicit"
+            ? {
+                ...base,
+                mode: "form",
+                requestedSchema: {
+                  type: "object",
+                  required: ["name", "flavour"],
+                  properties: {
+                    name: { type: "string", title: "Name", minLength: 2 },
+                    flavour: { type: "string", enum: ["apple", "banana"] },
+                    count: { type: "integer", minimum: 1, maximum: 9 },
+                    ok: { type: "boolean" },
+                    tags: { type: "array", items: { type: "string", enum: ["x", "y"] } },
+                  },
+                },
+              }
+            : process.env.FAKE_PROMPT === "elicit-custom"
+              ? {
+                  // As Claude Code's adapter asks a question: a select field and a companion text field "Other".
+                  ...base,
+                  mode: "form",
+                  requestedSchema: {
+                    type: "object",
+                    required: ["question_0"],
+                    properties: {
+                      question_0: {
+                        type: "string",
+                        title: "How should errors reach the caller?",
+                        oneOf: [
+                          { const: "Throw", title: "Throw" },
+                          { const: "Return a result", title: "Return a result" },
+                        ],
+                      },
+                      question_0_custom: { type: "string", title: "Other" },
+                    },
+                  },
+                }
+              : process.env.FAKE_PROMPT === "elicit-url"
+                ? {
+                    ...base,
+                    mode: "url",
+                    elicitationId: "e-1",
+                    url: process.env.FAKE_URL ?? "https://example.com/login",
+                  }
+                : process.env.FAKE_PROMPT === "elicit-bad"
+                  ? {
+                      ...base,
+                      mode: "form",
+                      requestedSchema: {
+                        required: ["odd"],
+                        properties: { odd: { type: "_custom" } },
+                      },
+                    }
+                  : { ...base, mode: "_weird" };
+        const answer = await connection!.client.request(
+          acp.methods.client.elicitation.create,
+          asked as never,
+        );
+        console.error(`elicitation=${JSON.stringify(answer)}`);
+        break;
+      }
       case "ask":
         await connection!.client.request(acp.methods.client.session.requestPermission, {
           sessionId: params.sessionId,

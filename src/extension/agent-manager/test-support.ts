@@ -6,6 +6,9 @@ export const testAgents: { current: AgentConfig[] } = { current: [] };
 /** Settings a test wants, besides the agents. */
 export const testSettings: Record<string, unknown> = {};
 
+/** The addresses the extension opened in the user's browser, for a test to look at. */
+export const testOpened: string[] = [];
+
 /** What running a command does in a test: by default it is a command nobody has, as VS Code says. */
 export const testCommands: { run: (command: string, ...args: unknown[]) => unknown } = {
   run: (command) => {
@@ -40,6 +43,13 @@ export function createVscodeMock() {
       onDidChangeConfiguration: () => ({ dispose() {} }),
     },
     window: { activeTextEditor: undefined },
+    Uri: { parse: (value: string) => ({ toString: () => value }) },
+    env: {
+      openExternal: async (uri: { toString(): string }) => {
+        testOpened.push(uri.toString());
+        return true;
+      },
+    },
     commands: {
       executeCommand: async (command: string, ...args: unknown[]) =>
         testCommands.run(command, ...args),

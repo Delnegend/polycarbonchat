@@ -2,6 +2,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import type { Notice, SoundKind } from "../../shared/attention";
+import type { ElicitationAnswer } from "../../shared/elicitation";
 import type {
   AgentState,
   Attachment,
@@ -20,7 +21,9 @@ import { BlankChats } from "./blank-chats";
 import { Connections } from "./connections";
 import { Efforts } from "./efforts";
 import { Hub } from "./hub";
+import { Elicitations } from "./elicitations";
 import { Permissions } from "./permissions";
+import { Questions } from "./questions";
 import { Preferences } from "./preferences";
 import { Prompting } from "./prompting";
 import { SessionConfig } from "./session-config";
@@ -40,6 +43,8 @@ export class AgentManager implements vscode.Disposable {
   private readonly agents: AgentRegistry;
   private readonly prefs: Preferences;
   private readonly permissions: Permissions;
+  private readonly elicitations: Elicitations;
+  private readonly questions: Questions;
   private readonly connections: Connections;
   private readonly config: SessionConfig;
   private readonly sessions: Sessions;
@@ -61,19 +66,29 @@ export class AgentManager implements vscode.Disposable {
     });
     this.blanks = new BlankChats(this.hub);
     this.permissions = new Permissions(this.hub);
+    this.elicitations = new Elicitations(this.hub, (url) =>
+      vscode.env.openExternal(vscode.Uri.parse(url)),
+    );
+    this.questions = new Questions(this.hub, this.permissions, this.elicitations);
     this.prefs = new Preferences(this.hub);
     this.agents = new AgentRegistry(this.hub);
-    this.connections = new Connections(this.hub, this.blanks, this.permissions);
+    this.connections = new Connections(
+      this.hub,
+      this.blanks,
+      this.permissions,
+      this.elicitations,
+      this.questions,
+    );
     this.config = new SessionConfig(this.hub, this.prefs);
     this.sessions = new Sessions(
       this.hub,
       this.connections,
       this.blanks,
-      this.permissions,
+      this.questions,
       this.config,
       this.agents,
     );
-    this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.permissions);
+    this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.questions);
     this.efforts = new Efforts(this.hub, this.blanks);
 
     this.agents.sync();
@@ -252,10 +267,18 @@ export class AgentManager implements vscode.Disposable {
     return this.efforts.discover(agentId);
   }
 
-  // ---- permissions ------------------------------------------------------
+  // ---- questions the agent waits on ---------------------------------------
 
   respondPermission(sessionId: string, requestId: string, optionId: string | null): void {
     this.permissions.respond(sessionId, requestId, optionId);
+  }
+
+  respondElicitation(sessionId: string, requestId: string, answer: ElicitationAnswer): void {
+    this.elicitations.respond(sessionId, requestId, answer);
+  }
+
+  openElicitationUrl(sessionId: string, requestId: string): Promise<void> {
+    return this.elicitations.open(sessionId, requestId);
   }
 
   // ---- ending -----------------------------------------------------------
@@ -273,7 +296,7 @@ export class AgentManager implements vscode.Disposable {
   }
 
   dispose(): void {
-    this.permissions.resolveEverywhere();
+    this.questions.resolveEverywhere();
     this.connections.dispose();
     for (const d of this.disposables) d.dispose();
   }

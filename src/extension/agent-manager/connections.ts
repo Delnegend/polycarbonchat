@@ -7,7 +7,9 @@ import { getContext, readTextFile, writeTextFile } from "../workspace";
 import type { BlankChats } from "./blank-chats";
 import { AUTH_REQUIRED, errorMessage } from "./errors";
 import type { Hub } from "./hub";
+import type { Elicitations } from "./elicitations";
 import type { Permissions } from "./permissions";
+import type { Questions } from "./questions";
 import type { Runtime } from "./types";
 
 /** Starting, restarting and signing in to the agent processes, and handing them what they ask of the editor. */
@@ -18,6 +20,8 @@ export class Connections {
     private readonly hub: Hub,
     private readonly blanks: BlankChats,
     private readonly permissions: Permissions,
+    private readonly elicitations: Elicitations,
+    private readonly questions: Questions,
   ) {
     this.terminals = new TerminalManager(
       () => getContext().cwd,
@@ -51,6 +55,8 @@ export class Connections {
         }
       },
       requestPermission: (request, signal) => this.permissions.request(request, signal),
+      createElicitation: (request, signal) => this.elicitations.create(request, signal),
+      completeElicitation: (id) => this.elicitations.noteComplete(id),
       readTextFile,
       writeTextFile,
       createTerminal: async (request) => this.terminals.create(request),
@@ -64,7 +70,7 @@ export class Connections {
         hub.setState(runtime, { status: "error", error: reason });
         for (const [id, record] of hub.sessions) {
           if (record.meta.agentId !== runtime.config.id) continue;
-          this.permissions.resolveAll(id);
+          this.questions.resolveAll(id);
           hub.push(id, { type: "error", message: reason });
         }
       },

@@ -328,6 +328,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "permission/respond":
         this.manager.respondPermission(message.sessionId, message.requestId, message.optionId);
         return;
+      case "elicitation/respond":
+        this.manager.respondElicitation(message.sessionId, message.requestId, message.answer);
+        return;
+      case "elicitation/open":
+        await this.manager.openElicitationUrl(message.sessionId, message.requestId);
+        return;
       case "file/open":
         await openFile(message.path, message.line);
         return;

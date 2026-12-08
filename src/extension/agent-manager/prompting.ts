@@ -7,7 +7,7 @@ import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
-import type { Permissions } from "./permissions";
+import type { Questions } from "./questions";
 
 /**
  * What to send the agent for a message: the text, and each attachment in the form the agent accepts (a link to a
@@ -50,7 +50,7 @@ export class Prompting {
     private readonly hub: Hub,
     private readonly connections: Connections,
     private readonly blanks: BlankChats,
-    private readonly permissions: Permissions,
+    private readonly questions: Questions,
   ) {}
 
   async prompt(
@@ -91,7 +91,7 @@ export class Prompting {
     const { hub } = this;
     const record = hub.sessions.get(sessionId);
     if (!record) return;
-    if (!subagentId) this.permissions.resolveAll(sessionId);
+    if (!subagentId) this.questions.resolveAll(sessionId);
     else if (hub.children.get(subagentId) !== sessionId) return;
     const conn = hub.runtimes.get(record.meta.agentId)?.conn;
     await conn?.agent.notify(acp.methods.agent.session.cancel, {

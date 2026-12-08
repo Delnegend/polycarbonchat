@@ -16,6 +16,7 @@ export function isSoundKind(value: unknown): value is SoundKind {
 export function attentionSound(event: SessionEventBody): SoundKind | null {
   switch (event.type) {
     case "permission_request":
+    case "elicitation_request":
       return "input";
     case "error":
       return "error";
@@ -96,7 +97,9 @@ export function noticeFor(
         body:
           (event.type === "permission_request"
             ? shortText(event.toolCall.title ?? undefined, MAX_BODY)
-            : "") || "The agent is asking for permission.",
+            : event.type === "elicitation_request"
+              ? shortText(event.request.message, MAX_BODY)
+              : "") || "The agent is asking for permission.",
       };
     case "error": {
       const what =

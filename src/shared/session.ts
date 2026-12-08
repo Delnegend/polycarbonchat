@@ -4,6 +4,7 @@
  */
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 
+import type { ElicitationRequest } from "./elicitation";
 import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
 import { chosenLabels } from "./efforts";
 import { mergeTerminal } from "./terminal";
@@ -102,6 +103,8 @@ export type SessionState = {
   running: boolean;
   turnStartedAt: number | null;
   permissions: PermissionRequest[];
+  /** Questions in the shape of a form that the agent is waiting on. */
+  elicitations: ElicitationRequest[];
   plan: PlanState | null;
   commands: acp.AvailableCommand[];
   modes: acp.SessionModeState | null;
@@ -127,6 +130,7 @@ export function createSessionState(id: string): SessionState {
     running: false,
     turnStartedAt: null,
     permissions: [],
+    elicitations: [],
     plan: null,
     commands: [],
     modes: null,
@@ -637,6 +641,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         running: false,
         turnStartedAt: null,
         permissions: [],
+        elicitations: [],
         subagents: settleSubagents(state.subagents, cancelled, at),
       };
     }
@@ -648,6 +653,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         running: false,
         turnStartedAt: null,
         permissions: [],
+        elicitations: [],
         subagents: settleSubagents(state.subagents, false, at),
       };
     }
@@ -663,6 +669,19 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       return {
         ...state,
         permissions: state.permissions.filter((p) => p.requestId !== event.requestId),
+      };
+    case "elicitation_request":
+      return {
+        ...state,
+        elicitations: [
+          ...state.elicitations.filter((q) => q.requestId !== event.request.requestId),
+          event.request,
+        ],
+      };
+    case "elicitation_resolved":
+      return {
+        ...state,
+        elicitations: state.elicitations.filter((q) => q.requestId !== event.requestId),
       };
     case "terminal":
       return {

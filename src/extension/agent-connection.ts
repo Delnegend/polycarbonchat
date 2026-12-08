@@ -11,6 +11,13 @@ export type ClientHandlers = {
     request: acp.RequestPermissionRequest,
     signal: AbortSignal,
   ): Promise<acp.RequestPermissionResponse>;
+  /** The agent asks the user a question in the shape of a form, or to visit a page. */
+  createElicitation(
+    request: acp.CreateElicitationRequest,
+    signal: AbortSignal,
+  ): Promise<acp.CreateElicitationResponse>;
+  /** The agent says a page it sent the user to has been dealt with. */
+  completeElicitation(elicitationId: string): void;
   readTextFile(request: acp.ReadTextFileRequest): Promise<acp.ReadTextFileResponse>;
   writeTextFile(request: acp.WriteTextFileRequest): Promise<void>;
   createTerminal(request: acp.CreateTerminalRequest): Promise<acp.CreateTerminalResponse>;
@@ -127,6 +134,12 @@ export class AgentConnection {
         .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) =>
           handlers.requestPermission(params, signal),
         )
+        .onRequest(acp.methods.client.elicitation.create, ({ params, signal }) =>
+          handlers.createElicitation(params, signal),
+        )
+        .onNotification(acp.methods.client.elicitation.complete, ({ params }) =>
+          handlers.completeElicitation(params.elicitationId),
+        )
         .onRequest(acp.methods.client.fs.readTextFile, ({ params }) =>
           handlers.readTextFile(params),
         )
@@ -157,6 +170,8 @@ export class AgentConnection {
             terminal: true,
             // Lets the agent show the work of subagents it starts, instead of hiding it.
             subagents: {},
+            // Lets the agent ask the user questions in the shape of a form, or to visit a page.
+            elicitation: { form: {}, url: {} },
           },
           clientInfo: { name: "polycarbonchat", title: "PolycarbonChat", version },
         }),

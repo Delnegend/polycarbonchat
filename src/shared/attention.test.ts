@@ -23,6 +23,17 @@ describe("attentionSound", () => {
     expect(attentionSound(request)).toBe("input");
   });
 
+  it("plays 'input' when the agent asks a question in the shape of a form", () => {
+    expect(
+      attentionSound({
+        type: "elicitation_request",
+        request: { requestId: "q1", mode: "form", message: "Which branch?", fields: [] },
+      }),
+    ).toBe("input");
+    // Answering it is not a moment to wait for.
+    expect(attentionSound({ type: "elicitation_resolved", requestId: "q1" })).toBeNull();
+  });
+
   it("plays 'error' for an error", () => {
     expect(attentionSound({ type: "error", message: "boom" })).toBe("error");
   });
@@ -85,6 +96,23 @@ describe("noticeFor", () => {
   it("says plainly that the agent finished when it said nothing", () => {
     expect(noticeFor("done", "Chat", end, []).body).toBe("The agent has finished.");
     expect(noticeFor("done", "Chat", end, [reply("   \n  ")]).body).toBe("The agent has finished.");
+  });
+
+  it("shows the agent's own words when it asks a question in the shape of a form", () => {
+    const ask: SessionEventBody = {
+      type: "elicitation_request",
+      request: {
+        requestId: "q1",
+        mode: "form",
+        message: "Which branch should I  deploy?\nSecond line",
+        fields: [],
+      },
+    };
+    expect(noticeFor("input", "Ship it", ask, [])).toEqual({
+      kind: "input",
+      title: "Needs your answer: Ship it",
+      body: "Which branch should I deploy?",
+    });
   });
 
   it("says what the agent wants to run when it asks for permission", () => {

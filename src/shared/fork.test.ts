@@ -145,3 +145,28 @@ describe("forkTitle", () => {
     expect(forkTitle("   ", [])).toBe("New chat (fork)");
   });
 });
+
+describe("eventsToFork and what belongs to the moment", () => {
+  it("leaves out questions in the shape of a form and the agent's guess at the next prompt", () => {
+    const at = 1;
+    const events: SessionEvent[] = [
+      { type: "user_prompt", messageId: "m", text: "hi", attachments: [], at },
+      {
+        type: "elicitation_request",
+        request: { requestId: "q", mode: "form", message: "?", fields: [] },
+        at,
+      },
+      { type: "elicitation_resolved", requestId: "q", at },
+      {
+        type: "update",
+        update: {
+          sessionUpdate: "prompt_suggestions_update",
+          suggestions: [{ prompt: [{ type: "text", text: "Run the tests" }] }],
+        },
+        at,
+      },
+      { type: "turn_end", stopReason: "end_turn", at },
+    ];
+    expect(eventsToFork(events).map((e) => e.type)).toEqual(["user_prompt", "turn_end"]);
+  });
+});

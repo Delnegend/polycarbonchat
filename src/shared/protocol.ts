@@ -7,6 +7,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import type { SoundKind } from "./attention";
 import type { AgentSuggestion } from "./agent-catalog";
 import type { BionicWeights } from "./bionic";
+import type { ElicitationAnswer, ElicitationRequest } from "./elicitation";
 import type { DetailPreset } from "./detail";
 
 export type AgentConfig = {
@@ -90,6 +91,9 @@ export type SessionEventBody =
       options: acp.PermissionOption[];
     }
   | { type: "permission_resolved"; requestId: string }
+  /** The agent asks a question in the shape of a form (see `shared/elicitation.ts`) and waits for the answer. */
+  | { type: "elicitation_request"; request: ElicitationRequest }
+  | { type: "elicitation_resolved"; requestId: string }
   | {
       type: "terminal";
       terminal: TerminalSnapshot;
@@ -200,6 +204,9 @@ export type WebviewToHost =
   | { type: "session/mode"; sessionId: string; modeId: string }
   | { type: "session/config"; sessionId: string; configId: string; value: string | boolean }
   | { type: "permission/respond"; sessionId: string; requestId: string; optionId: string | null }
+  | { type: "elicitation/respond"; sessionId: string; requestId: string; answer: ElicitationAnswer }
+  /** Open the page an agent's question points to. Only the question's id is sent: the host knows the address. */
+  | { type: "elicitation/open"; sessionId: string; requestId: string }
   | { type: "file/open"; path: string; line?: number }
   | { type: "diff/open"; path: string; oldText: string | null; newText: string }
   | { type: "files/search"; reqId: number; query: string }

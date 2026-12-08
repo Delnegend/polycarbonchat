@@ -11,7 +11,7 @@ import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
-import type { Permissions } from "./permissions";
+import { Questions } from "./questions";
 import type { SessionConfig } from "./session-config";
 import type { SessionRecord } from "./types";
 
@@ -26,7 +26,7 @@ export class Sessions {
     private readonly hub: Hub,
     private readonly connections: Connections,
     private readonly blanks: BlankChats,
-    private readonly permissions: Permissions,
+    private readonly questions: Questions,
     private readonly config: SessionConfig,
     private readonly agents: AgentRegistry,
   ) {}
@@ -37,7 +37,13 @@ export class Sessions {
   }
 
   private register(meta: SessionMeta, events: SessionEvent[] = []): SessionRecord {
-    const record: SessionRecord = { meta, fresh: false, events, pending: new Map() };
+    const record: SessionRecord = {
+      meta,
+      fresh: false,
+      events,
+      pending: new Map(),
+      elicitations: new Map(),
+    };
     this.hub.sessions.set(meta.sessionId, record);
     this.hub.fire({ type: "session/snapshot", meta, events });
     // Commands the agent announced before this chat was known are only now deliverable.
@@ -212,7 +218,7 @@ export class Sessions {
     const { hub } = this;
     const record = hub.sessions.get(sessionId);
     if (!record) return;
-    this.permissions.resolveAll(sessionId);
+    this.questions.resolveAll(sessionId);
     const conn = hub.runtimes.get(record.meta.agentId)?.conn;
     if (conn?.capabilities.sessionCapabilities?.close) {
       await conn.agent
@@ -228,7 +234,7 @@ export class Sessions {
   async discardIfEmpty(sessionId: string): Promise<void> {
     const { hub } = this;
     const record = hub.sessions.get(sessionId);
-    if (!record?.fresh || record.pending.size > 0) return;
+    if (!record?.fresh || Questions.isWaiting(record)) return;
     const conn = hub.runtimes.get(record.meta.agentId)?.conn;
     hub.sessions.delete(sessionId);
     hub.dropChildren(sessionId);
@@ -258,7 +264,7 @@ export class Sessions {
     const jobs: Promise<void>[] = [];
     for (const [id, record] of this.hub.sessions) {
       const conn = this.hub.runtimes.get(record.meta.agentId)?.conn;
-      if (conn && record.fresh && record.pending.size === 0) {
+      if (conn && record.fresh && !Questions.isWaiting(record)) {
         jobs.push(this.blanks.discardRemote(conn, id));
       }
     }

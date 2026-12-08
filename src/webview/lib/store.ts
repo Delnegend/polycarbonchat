@@ -9,6 +9,7 @@ import type {
   SessionMeta,
 } from "@shared/protocol";
 import type { AgentSuggestion } from "@shared/agent-catalog";
+import type { ElicitationAnswer } from "@shared/elicitation";
 import { prefKey, type Alerts } from "@shared/protocol";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
@@ -412,6 +413,14 @@ export const actions = {
   respondPermission(sessionId: string, requestId: string, optionId: string | null): void {
     bridge.post({ type: "permission/respond", sessionId, requestId, optionId });
   },
+  /** Answers a question the agent asked in the shape of a form. */
+  respondElicitation(sessionId: string, requestId: string, answer: ElicitationAnswer): void {
+    bridge.post({ type: "elicitation/respond", sessionId, requestId, answer });
+  },
+  /** Opens the page an agent's question points to, in the browser. */
+  openElicitationUrl(sessionId: string, requestId: string): void {
+    bridge.post({ type: "elicitation/open", sessionId, requestId });
+  },
   openFile(path: string, line?: number): void {
     bridge.post({ type: "file/open", path, line });
   },
@@ -507,7 +516,13 @@ export const actions = {
 
 /** A chat with nothing in it yet: no messages, nothing running, nothing waiting on the user. */
 export function isEmptySession(state: SessionState | undefined): boolean {
-  return !!state && state.items.length === 0 && !state.running && state.permissions.length === 0;
+  return (
+    !!state &&
+    state.items.length === 0 &&
+    !state.running &&
+    state.permissions.length === 0 &&
+    state.elicitations.length === 0
+  );
 }
 
 // Leaving an untouched chat behind asks the host to throw it away (it only does so for chats it opened itself).

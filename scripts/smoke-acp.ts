@@ -32,6 +32,9 @@ const handlers: ClientHandlers = {
       ? { outcome: { outcome: "selected", optionId: allow.optionId } }
       : { outcome: { outcome: "cancelled" } };
   },
+  // This smoke test has nobody to ask, so a question the agent puts to the user is cancelled.
+  createElicitation: async () => ({ action: "cancel" }),
+  completeElicitation: () => undefined,
   readTextFile: async () => ({ content: "" }),
   writeTextFile: async () => undefined,
   createTerminal: async () => ({ terminalId: "t" }),
