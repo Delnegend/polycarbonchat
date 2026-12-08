@@ -56,3 +56,7 @@ build:
     # The browser tools are adapted from MIT licensed work, whose licence asks that its notice travels with them.
     cp THIRD-PARTY-NOTICES.md "$stage/"
     (cd "$stage" && bunx vsce package --no-dependencies --out ../../polycarbonchat-companion.vsix)
+
+install:
+    code --install-extension polycarbonchat.vsix
+    code --install-extension polycarbonchat-companion.vsix
