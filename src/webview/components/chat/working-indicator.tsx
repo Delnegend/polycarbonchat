@@ -49,7 +49,9 @@ export function WorkingIndicator({
         </span>
         <SwapText
           text={label ?? statusWord(began.current, since === null ? 0 : now - since)}
-          className={cn("font-medium", active && "shimmer")}
+          className="font-medium"
+          // On the words, not on the box that holds the moving old and new word (see `SwapText`).
+          textClassName={cn(active && "shimmer")}
         />
         {since !== null && (
           <span className="shrink-0 tabular-nums">{formatDuration(now - since)}</span>
