@@ -2,6 +2,7 @@ import { THINKING_MODELS, oldChats } from "./fixtures";
 import type { Chats } from "./chats";
 import type { Emit, Handler } from "./handler";
 import type { createLiveRuns } from "./live-run";
+import type { Questions } from "./questions";
 import { earlierChatScript, blankScript } from "./scripts";
 import { currentOption, optionsFor } from "./session-config";
 
@@ -10,8 +11,9 @@ export function createSessionMessages(deps: {
   emit: Emit;
   chats: Chats;
   runs: ReturnType<typeof createLiveRuns>;
+  questions: Questions;
 }): Handler {
-  const { emit, chats, runs } = deps;
+  const { emit, chats, runs, questions } = deps;
   const { push } = chats;
 
   return (message) => {
@@ -47,6 +49,12 @@ export function createSessionMessages(deps: {
           attachments: message.attachments,
         });
         runs.reply(message.sessionId, message.text);
+        return true;
+      case "elicitation/respond":
+        questions.respond(message.sessionId, message.requestId, message.answer);
+        return true;
+      case "elicitation/open":
+        questions.open(message.sessionId, message.requestId);
         return true;
       case "session/cancel":
         // Stopping one subagent leaves the rest of the turn running.

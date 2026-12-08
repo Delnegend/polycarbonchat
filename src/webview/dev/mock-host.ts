@@ -6,6 +6,8 @@
  * chat with + to see the start screen.
  * In any chat, any prompt plays one live run that shows everything: plan, helpers, permission questions. Only
  * a prompt containing "burst" does something else (one big chunk of text, to try how a sudden lump shows up).
+ * The live run includes a question in the shape of a form and one that sends the user to a web page (see
+ * `mock/questions.ts`), after the helpers are done.
  * Options in the address: `theme` (light or dark), `verbosity`, `bionic` (a share, such as 0.5), `surface=editor`,
  * `agents=1` (one agent only), `agents=0` (none, as on first use) and `more=1` (an extra option in the `...` menu).
  *
@@ -20,6 +22,7 @@ import { createChats } from "./mock/chats";
 import { CWD } from "./mock/fixtures";
 import { createLiveRuns } from "./mock/live-run";
 import { bionicParam, detailParam, surfaceParam } from "./mock/params";
+import { createQuestions } from "./mock/questions";
 import { LIVE_PROMPT, everythingScript } from "./mock/scripts";
 import { createSessionMessages } from "./mock/session-messages";
 import { createSettings } from "./mock/settings";
@@ -30,8 +33,13 @@ export function createMockHost(
   const chats = createChats(emit);
   const agents = createAgents(emit);
   const settings = createSettings(emit);
-  const runs = createLiveRuns({ push: chats.push, exists: chats.has });
-  const handlers = [agents.handle, createSessionMessages({ emit, chats, runs }), settings.handle];
+  const questions = createQuestions({ push: chats.push });
+  const runs = createLiveRuns({ push: chats.push, exists: chats.has, questions });
+  const handlers = [
+    agents.handle,
+    createSessionMessages({ emit, chats, runs, questions }),
+    settings.handle,
+  ];
 
   /** The chat view is ready: tell it everything, and open the one chat that has it all. */
   const init = () => {

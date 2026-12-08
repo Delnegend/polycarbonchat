@@ -28,6 +28,13 @@ export function createLiveRuns(host: RunHost) {
           },
         });
         host.push(sessionId, { type: "turn_end", stopReason: "end_turn" });
+        host.push(sessionId, {
+          type: "update",
+          update: {
+            sessionUpdate: "prompt_suggestions_update",
+            suggestions: [{ prompt: [{ type: "text", text: "Shorten that to two sentences" }] }],
+          },
+        });
         return;
       }
       playSubagents(host, runs, ++counter, sessionId);

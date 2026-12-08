@@ -24,7 +24,21 @@ export function answerRun(
     const finishTurn = () => {
       run.setPlan(4);
       runs.delete(sessionId);
+      // What the turn used, for the context meter.
+      upd({
+        sessionUpdate: "usage_update",
+        used: 18420,
+        size: 200000,
+        cost: { amount: 0.0421, currency: "USD" },
+      });
       push(sessionId, { type: "turn_end", stopReason: "end_turn" });
+      // Then, as Claude Code does, what the agent expects to be asked next.
+      upd({
+        sessionUpdate: "prompt_suggestions_update",
+        suggestions: [
+          { prompt: [{ type: "text", text: "Run the tests again and show me the output" }] },
+        ],
+      });
     };
     if (!allowed) {
       upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.edit, status: "failed" });
@@ -104,6 +118,8 @@ export function stopRun(
   if (!run) return false;
   if (!subagentId) {
     cancelTimers(run);
+    // A question the agent had put to the user is no longer waiting.
+    host.questions.cancelAll(sessionId);
     runs.delete(sessionId);
     return false;
   }

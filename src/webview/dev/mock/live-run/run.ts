@@ -1,9 +1,15 @@
 import type { SessionEventBody } from "@shared/protocol";
 
-/** What a run needs of the fake host: to add to a chat, and to know whether the chat still exists. */
+import type { Questions } from "../questions";
+
+/**
+ * What a run needs of the fake host: to add to a chat, to know whether the chat still exists, and the questions it
+ * can put to the user.
+ */
 export type RunHost = {
   push: (sessionId: string, body: SessionEventBody) => void;
   exists: (sessionId: string) => boolean;
+  questions: Questions;
 };
 
 /** Who a timer belongs to when it is the chat's own agent and not one of its helpers. */
@@ -12,7 +18,8 @@ export const MAIN = "main";
 /**
  * The mock agent's answer to any prompt, so there is no trigger word to remember. It plays the lot: a plan,
  * thinking, a read, two helpers (one reads code and finishes; the other asks before running a command and can be
- * stopped on its own), then the agent's own edit, which asks for permission too, and a streamed final answer.
+ * stopped on its own), then a question in the shape of a form and a page to visit, then the agent's own edit, which
+ * asks for permission too, and a streamed final answer.
  */
 export type Run = {
   timers: Map<string, Set<ReturnType<typeof setTimeout>>>;
@@ -39,6 +46,7 @@ export type Run = {
     task1: string;
     task2: string;
     bash: string;
+    fetch: string;
     edit: string;
   };
 };

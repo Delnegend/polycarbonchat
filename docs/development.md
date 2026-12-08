@@ -9,11 +9,11 @@ The page opens one chat, titled **Everything**, so there is one place to look at
 1. A long answer with attachments, thinking, tool calls, a diff, a table and a plan.
 2. Every kind of markdown (`src/webview/dev/markdown-sample.md`).
 3. One of every Mermaid diagram (`src/webview/dev/mermaid-samples.ts`).
-4. A live run, started when the page loads: two helpers working, an edit with a diff, a permission question waiting, the plan moving along, and a status line counting seconds.
+4. A live run, started when the page loads: two helpers working, a permission question waiting, the plan moving along, and a status line counting seconds. Answering carries it on through everything an agent can do: it thinks and looks something up on the web, asks a question in the shape of a form (one of each kind of field), sends you to a web page, asks to make an edit with a diff, and finishes with a usage report.
 
 Things to try:
 
-- **Click "Allow once" (or "Reject")** to let the live run carry on to its end.
+- **Click "Allow once" (or "Reject")**, then answer the form (or decline it) and open the page (or decline it), to let the live run carry on to its end. The form checks its answers as the real host does, and what the agent received is shown in its next message. Its two choice questions have an "Other" box (as Claude Code asks): type in it and the agent receives your text under `approach_custom` or `also_custom`.
 - **Send any prompt** to play the live run again. There is no trigger word to remember.
 - **Send a prompt containing `burst`** to get the whole answer in one big lump instead, to see how a sudden chunk of text shows up.
 - **Click `+`** for the start screen (an empty chat), and the clock icon for a list of fake earlier chats.

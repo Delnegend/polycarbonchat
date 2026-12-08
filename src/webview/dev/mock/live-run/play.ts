@@ -5,7 +5,8 @@ import { MAIN, cancelTimers, type Run, type RunHost } from "./run";
 
 /**
  * Starts the live run for a chat: the chat's agent speaks, starts two helpers, and (see `run.ts`) one waits for the
- * user's permission. Everything it does later is a timer of the run (`run.at`), so it can be stopped.
+ * user's permission. When both are done the agent asks a form and sends the user to a page, then asks to edit.
+ * Everything it does later is a timer of the run (`run.at`), so it can be stopped.
  */
 export function playSubagents(
   host: RunHost,
@@ -17,12 +18,14 @@ export function playSubagents(
   // A new run replaces the chat's old one, so the old one must not go on talking.
   const previous = runs.get(sessionId);
   if (previous) cancelTimers(previous);
+  host.questions.cancelAll(sessionId);
   const ids = {
     explore: `mock-explore-${n}`,
     tests: `mock-tests-${n}`,
     task1: `task-${n}-1`,
     task2: `task-${n}-2`,
     bash: `bash-${n}`,
+    fetch: `fetch-${n}`,
     edit: `edit-${n}`,
   };
   const run: Run = {
@@ -104,44 +107,107 @@ export function playSubagents(
     const end = words(MAIN, 100, text);
     at(MAIN, end + 150, then);
   };
-  run.afterHelpers = () => {
-    run.setPlan(2);
-    const end = words(
-      MAIN,
-      300,
-      run.stopped
-        ? "The explorer is done: errors are caught in `request()` and rethrown as `ApiError`. The tests were not run, because that helper was stopped. Next I'll fix `greet`."
-        : "Both helpers are done. Errors are caught in `request()` and rethrown as `ApiError`, and the tests pass. Next I'll fix `greet`.",
-    );
-    at(MAIN, end + 300, () => {
-      upd({
-        sessionUpdate: "tool_call",
+  // The story after the helpers, from the last step back: the agent asks to edit (a permission question), after a
+  // page it sends the user to, after a form it asks.
+  const askEdit = () => {
+    upd({
+      sessionUpdate: "tool_call",
+      toolCallId: ids.edit,
+      title: "edit",
+      kind: "edit",
+      status: "pending",
+      locations: [{ path: `${CWD}/src/greet.ts` }],
+      content: [
+        { type: "diff", path: `${CWD}/src/greet.ts`, oldText: OLD_CODE, newText: NEW_CODE },
+      ],
+    });
+    const requestId = `perm-${Date.now()}`;
+    run.asking = { requestId, child: null };
+    push(sessionId, {
+      type: "permission_request",
+      requestId,
+      toolCall: {
         toolCallId: ids.edit,
         title: "edit",
         kind: "edit",
-        status: "pending",
         locations: [{ path: `${CWD}/src/greet.ts` }],
-        content: [
-          { type: "diff", path: `${CWD}/src/greet.ts`, oldText: OLD_CODE, newText: NEW_CODE },
-        ],
-      });
-      const requestId = `perm-${Date.now()}`;
-      run.asking = { requestId, child: null };
-      push(sessionId, {
-        type: "permission_request",
-        requestId,
-        toolCall: {
-          toolCallId: ids.edit,
-          title: "edit",
-          kind: "edit",
-          locations: [{ path: `${CWD}/src/greet.ts` }],
-        },
-        options: [
-          { optionId: "once", name: "Allow once", kind: "allow_once" },
-          { optionId: "reject", name: "Reject", kind: "reject_once" },
-        ],
-      });
+      },
+      options: [
+        { optionId: "once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject", name: "Reject", kind: "reject_once" },
+      ],
     });
+  };
+  const askPage = () => {
+    host.questions.page(sessionId, ({ opened }) =>
+      at(MAIN, 200, () =>
+        run.say(
+          opened
+            ? "Thanks, I can reach the staging service now. Time to make the change."
+            : "Okay, I'll skip the staging check. Time to make the change.",
+          askEdit,
+        ),
+      ),
+    );
+  };
+  const askForm = () => {
+    host.questions.form(sessionId, (outcome) =>
+      at(MAIN, 200, () =>
+        run.say(
+          outcome.accepted
+            ? `Thanks. I'll handle errors like this:\n\n\`\`\`json\n${JSON.stringify(outcome.content, null, 2)}\n\`\`\`\n\nOne more thing before I edit.`
+            : "Okay, I'll use my own defaults. One more thing before I edit.",
+          askPage,
+        ),
+      ),
+    );
+  };
+  run.afterHelpers = () => {
+    run.setPlan(2);
+    // Before it speaks the agent thinks, and looks something up on the web.
+    at(MAIN, 100, () =>
+      upd({
+        sessionUpdate: "agent_thought_chunk",
+        content: {
+          type: "text",
+          text: "Both findings agree. I should check how the docs describe the error type before I change anything.",
+        },
+      }),
+    );
+    at(MAIN, 700, () =>
+      upd({
+        sessionUpdate: "tool_call",
+        toolCallId: ids.fetch,
+        title: "fetch",
+        kind: "fetch",
+        status: "in_progress",
+        rawInput: { url: "https://example.com/docs/errors" },
+      }),
+    );
+    at(MAIN, 1500, () =>
+      upd({
+        sessionUpdate: "tool_call_update",
+        toolCallId: ids.fetch,
+        status: "completed",
+        content: [
+          {
+            type: "content",
+            content: {
+              type: "text",
+              text: "ApiError: thrown when a request fails. Fields: status, body.",
+            },
+          },
+        ],
+      }),
+    );
+    const end = words(
+      MAIN,
+      1800,
+      run.stopped
+        ? "The explorer is done: errors are caught in `request()` and rethrown as `ApiError`. The tests were not run, because that helper was stopped. Next I'll fix `greet`, and I have a few questions first."
+        : "Both helpers are done. Errors are caught in `request()` and rethrown as `ApiError`, and the tests pass. Next I'll fix `greet`, and I have a few questions first.",
+    );
+    at(MAIN, end + 300, askForm);
   };
   const finishChild = (child: string, taskId: string, stopReason: string, failed = false) => {
     run.working.delete(child);
