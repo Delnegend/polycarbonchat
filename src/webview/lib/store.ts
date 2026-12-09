@@ -10,7 +10,8 @@ import type {
 } from "@shared/protocol";
 import type { AgentSuggestion } from "@shared/agent-catalog";
 import type { ElicitationAnswer } from "@shared/elicitation";
-import { prefKey, type Alerts } from "@shared/protocol";
+import type { Alerts } from "@shared/protocol";
+import { withFavorite } from "@shared/preferences";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
@@ -721,16 +722,7 @@ export const actions = {
     bridge.post({ type: "bionic/weights/set", weights });
   },
   toggleFavorite(agentId: string, configId: string, value: string, favorite: boolean): void {
-    const key = prefKey(agentId, configId);
-    set((s) => {
-      const rest = (s.prefs.favorites[key] ?? []).filter((v) => v !== value);
-      return {
-        prefs: {
-          ...s.prefs,
-          favorites: { ...s.prefs.favorites, [key]: favorite ? [...rest, value] : rest },
-        },
-      };
-    });
+    set((s) => ({ prefs: withFavorite(s.prefs, agentId, configId, value, favorite) }));
     bridge.post({ type: "prefs/favorite", agentId, configId, value, favorite });
   },
   notify(level: ToastLevel, message: string): void {

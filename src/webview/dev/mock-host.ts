@@ -38,9 +38,12 @@ export function createMockHost(
   const runs = createLiveRuns({ push: chats.push, exists: chats.has, questions });
   const handlers = [
     agents.handle,
-    createSessionMessages({ emit, chats, runs, questions }),
+    createSessionMessages({ emit, chats, runs, questions, settings }),
     settings.handle,
   ];
+
+  const showDemo = !agents.isEmpty();
+  let started = false;
 
   /** The chat view is ready: tell it everything, and open the one chat that has it all. */
   const init = () => {
@@ -50,7 +53,7 @@ export function createMockHost(
       sessions: chats.all().map((s) => s.meta),
       context: { workspaceName: "acme-app", folders: [CWD], cwd: CWD },
       surface: surfaceParam(),
-      defaultAgentId: agents.isEmpty() ? null : "opencode",
+      defaultAgentId: agents.defaultId(),
       prefs: settings.prefs(),
       efforts: {},
       detail: detailParam(),
@@ -76,8 +79,9 @@ export function createMockHost(
         emit({ type: "composer/attach", attachment });
       }
     }
-    // With no agents (`?agents=0`) there is no chat to open: the start page is all there is.
-    if (agents.isEmpty()) return;
+    // Only seed the demo once; first-use previews stay on the setup path after adding agents.
+    if (!showDemo || started) return;
+    started = true;
     agents.setAgent("opencode", { status: "ready" });
     const id = chats.create("opencode", everythingScript());
     emit({ type: "session/focus", sessionId: id });

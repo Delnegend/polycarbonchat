@@ -1,5 +1,5 @@
-import type { AgentSuggestion } from "@shared/agent-catalog";
-import type { AgentState } from "@shared/protocol";
+import { savedConfig, suggestAgents } from "@shared/agent-catalog";
+import type { AgentConfig, AgentState } from "@shared/protocol";
 
 import { AGENTS, pickNameAndIcon } from "./fixtures";
 import type { Emit, Handler } from "./handler";
@@ -23,17 +23,27 @@ export function createAgents(emit: Emit) {
     (a) => ({ ...a }),
   );
 
-  // OpenCode is listed as already set up whenever the harness has agents, to show how those look.
-  let found: AgentSuggestion[] =
-    param("found") === "0"
-      ? []
-      : [
-          { id: "opencode", command: "opencode", args: ["acp"], added: agents.length > 0 },
-          { id: "agy", command: "agy", args: ["acp"], added: false },
-          { id: "goose", command: "goose", args: ["acp"], added: false },
-          // Found only in an install folder, so it is started by its full path (shown when the card is hovered).
-          { id: "cline", command: "/home/me/.local/bin/cline", args: ["--acp"], added: false },
-        ].map((config) => ({ ...config, ...pickNameAndIcon(config) }));
+  const programs: Record<string, string> = {
+    opencode: "opencode",
+    agy: "agy",
+    goose: "goose",
+    cline: "/home/me/.local/bin/cline",
+  };
+  const scanEnabled = param("found") !== "0";
+  const configured: AgentConfig[] = agents.map(({ id }) => ({ id, command: id }));
+  const dismissed = new Set<string>();
+  const scan = () =>
+    suggestAgents({
+      configured,
+      dismissed: [...dismissed],
+      locate: (program) => (scanEnabled ? (programs[program] ?? null) : null),
+    });
+  let defaultId = agents[0]?.id ?? null;
+  const list = (): AgentState[] => agents.map((a) => ({ ...a }));
+  const broadcast = () => emit({ type: "agents", agents: list(), defaultAgentId: defaultId });
+  const announceFound = () => emit({ type: "agents/found", suggestions: scan() });
+  let signedIn = false;
+  const starting = new Map<string, ReturnType<typeof setTimeout>>();
 
   const setAgent = (id: string, patch: Partial<AgentState>) => {
     const agent = agents.find((a) => a.id === id);
@@ -44,25 +54,36 @@ export function createAgents(emit: Emit) {
 
   const start = (agentId: string, restarted = false) => {
     const agent = agents.find((a) => a.id === agentId);
-    if (!agent || agent.status === "ready" || agent.status === "starting") return;
-    setAgent(agentId, { status: "starting", error: undefined });
-    setTimeout(() => {
-      if (agentId === ERROR_AGENT) {
-        setAgent(agentId, {
-          status: "error",
-          error:
-            'Could not find "npx". Install it, or fix the command in the polycarbonchat.agents setting.',
-        });
-      } else if (agentId === SIGN_IN_AGENT) {
-        setAgent(agentId, {
-          status: "auth_required",
-          authMethods: [{ id: "login", name: "Sign in" }],
-        });
-      } else {
-        setAgent(agentId, { status: "ready" });
-        if (restarted) emit({ type: "toast", level: "info", message: `${agent.name} restarted.` });
-      }
-    }, START_MS);
+    if (
+      !agent ||
+      agent.status === "ready" ||
+      agent.status === "starting" ||
+      agent.status === "auth_required"
+    )
+      return;
+    setAgent(agentId, { status: "starting", error: undefined, authMethods: undefined });
+    starting.set(
+      agentId,
+      setTimeout(() => {
+        starting.delete(agentId);
+        if (agentId === ERROR_AGENT) {
+          setAgent(agentId, {
+            status: "error",
+            error:
+              'Could not find "npx". Install it, or fix the command in the polycarbonchat.agents setting.',
+          });
+        } else if (agentId === SIGN_IN_AGENT && !signedIn) {
+          setAgent(agentId, {
+            status: "auth_required",
+            authMethods: [{ id: "login", name: "Sign in" }],
+          });
+        } else {
+          setAgent(agentId, { status: "ready" });
+          if (restarted)
+            emit({ type: "toast", level: "info", message: `${agent.name} restarted.` });
+        }
+      }, START_MS),
+    );
   };
 
   const handle: Handler = (message) => {
@@ -71,28 +92,51 @@ export function createAgents(emit: Emit) {
         start(message.agentId);
         return true;
       case "agent/restart":
+        clearTimeout(starting.get(message.agentId));
         // Stopped and started again, so it goes through "starting" even when it was ready.
         setAgent(message.agentId, { status: "idle", error: undefined });
         start(message.agentId, true);
         return true;
+      case "agent/authenticate": {
+        const agent = agents.find((a) => a.id === message.agentId);
+        if (
+          agent?.status === "auth_required" &&
+          agent.authMethods?.some((m) => m.id === message.methodId)
+        ) {
+          signedIn = true;
+          setAgent(agent.id, { status: "ready", authMethods: undefined });
+        } else {
+          emit({ type: "toast", level: "error", message: "That sign-in method is not available." });
+        }
+        return true;
+      }
+      case "agent/default":
+        if (agents.some((a) => a.id === message.agentId)) {
+          defaultId = message.agentId;
+          broadcast();
+        }
+        return true;
       case "agents/scan":
-        emit({ type: "agents/found", suggestions: found });
+        announceFound();
         return true;
       case "agents/add": {
-        const added = found.filter((a) => message.ids.includes(a.id) && !a.added);
-        found = found.map((a) => (message.ids.includes(a.id) ? { ...a, added: true } : a));
-        for (const { id, name, icon } of added) agents.push({ id, name, icon, status: "idle" });
-        emit({
-          type: "agents",
-          agents: agents.map((a) => ({ ...a })),
-          defaultAgentId: agents[0]?.id ?? null,
-        });
-        emit({ type: "agents/found", suggestions: found });
+        for (const suggestion of scan()) {
+          if (suggestion.added || !message.ids.includes(suggestion.id)) continue;
+          const config = savedConfig(suggestion);
+          configured.push(config);
+          agents.push({ id: config.id, ...pickNameAndIcon(config), status: "idle" });
+          defaultId ??= config.id;
+        }
+        broadcast();
+        announceFound();
         return true;
       }
       case "agents/dismiss":
-        found = found.filter((a) => a.added || !message.ids.includes(a.id));
-        emit({ type: "agents/found", suggestions: found });
+        for (const suggestion of scan()) {
+          if (!suggestion.added && message.ids.includes(suggestion.id))
+            dismissed.add(suggestion.id);
+        }
+        announceFound();
         return true;
       default:
         return false;
@@ -102,8 +146,8 @@ export function createAgents(emit: Emit) {
   return {
     handle,
     setAgent,
-    /** The agents as the chat is told of them. */
-    list: (): AgentState[] => agents.map((a) => ({ ...a })),
+    list,
+    defaultId: () => defaultId,
     isEmpty: () => agents.length === 0,
   };
 }

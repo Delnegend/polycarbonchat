@@ -1,14 +1,33 @@
+import { rankFiles } from "@shared/fuzzy";
+import { withFavorite } from "@shared/preferences";
 import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
-import type { Alerts, EffortInfo, Prefs } from "@shared/protocol";
+import {
+  prefKey,
+  type Alerts,
+  type EffortInfo,
+  type Prefs,
+  type SessionEventBody,
+} from "@shared/protocol";
 
 import { CWD, EFFORT_CHOICES, MODEL_OPTIONS, THINKING_MODELS, WORKSPACE_FILES } from "./fixtures";
 import type { Emit, Handler } from "./handler";
+import { applyDefaults } from "./session-config";
 
 /** How often the fake agent learns another model's reasoning levels. */
 const DISCOVER_MS = 250;
 
+export interface Settings {
+  handle: Handler;
+  prefs(): Prefs;
+  alerts(): Alerts;
+  marks(): Marks;
+  rememberChoice(agentId: string, configId: string, value: string | boolean): void;
+  applyDefaults(agentId: string, script: SessionEventBody[]): SessionEventBody[];
+  forgetMark(agentId: string, sessionId: string): void;
+}
+
 /** The settings, favourites and lookups the chat asks the fake host about. */
-export function createSettings(emit: Emit) {
+export function createSettings(emit: Emit): Settings {
   let alerts: Alerts = { sound: true, notification: true };
   let marks: Marks = NO_MARKS;
   let prefs: Prefs = {
@@ -64,33 +83,53 @@ export function createSettings(emit: Emit) {
         return true;
       }
       case "prefs/favorite": {
-        const key = `${message.agentId}:${message.configId}`;
-        const rest = (prefs.favorites[key] ?? []).filter((v) => v !== message.value);
-        prefs = {
-          ...prefs,
-          favorites: {
-            ...prefs.favorites,
-            [key]: message.favorite ? [...rest, message.value] : rest,
-          },
-        };
+        prefs = withFavorite(
+          prefs,
+          message.agentId,
+          message.configId,
+          message.value,
+          message.favorite,
+        );
         emit({ type: "prefs", prefs });
         return true;
       }
-      case "files/search":
+      case "files/search": {
+        const query = message.query.trim();
+        const files = query
+          ? rankFiles(WORKSPACE_FILES, query, (file) => file, 30)
+          : WORKSPACE_FILES.slice(0, 30);
         emit({
           type: "files/results",
           reqId: message.reqId,
-          files: WORKSPACE_FILES.filter((f) =>
-            f.toLowerCase().includes(message.query.toLowerCase()),
-          ).map((f, index) => ({
+          files: files.map((f, index) => ({
             path: `${CWD}/${f}`,
             name: f.split("/").pop() ?? f,
             dir: f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "",
             // With nothing typed the first two are "open in a tab", as the real host lists those first.
-            ...(message.query === "" && index < 2 ? { open: true } : {}),
+            ...(!query && index < 2 ? { open: true } : {}),
           })),
         });
         return true;
+      }
+      case "settings/open":
+      case "editor/open":
+      case "file/open":
+      case "diff/open": {
+        const target =
+          message.type === "settings/open"
+            ? "extension settings"
+            : message.type === "editor/open"
+              ? "the VS Code editor"
+              : message.type === "diff/open"
+                ? `the diff for ${message.path}`
+                : message.path;
+        emit({
+          type: "toast",
+          level: "info",
+          message: `The browser preview cannot open ${target}.`,
+        });
+        return true;
+      }
       default:
         return false;
     }
@@ -101,5 +140,16 @@ export function createSettings(emit: Emit) {
     prefs: () => prefs,
     alerts: () => alerts,
     marks: () => marks,
+    rememberChoice(agentId, configId, value) {
+      prefs = { ...prefs, defaults: { ...prefs.defaults, [prefKey(agentId, configId)]: value } };
+      emit({ type: "prefs", prefs });
+    },
+    applyDefaults: (agentId, script) => applyDefaults(agentId, script, prefs.defaults),
+    forgetMark(agentId, sessionId) {
+      const key = markKey(agentId, sessionId);
+      if (!marks.pinned.includes(key) && !Object.hasOwn(marks.names, key)) return;
+      marks = withName(withPinned(marks, key, false), key, null);
+      emit({ type: "marks", marks });
+    },
   };
 }

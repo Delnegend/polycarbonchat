@@ -13,7 +13,7 @@ The page opens one chat, titled **Everything**, so there is one place to look at
 
 Things to try:
 
-- **Click "Allow once" (or "Reject")**, then answer the form (or decline it) and open the page (or decline it), to let the live run carry on to its end. The form checks its answers as the real host does, and what the agent received is shown in its next message. Its two choice questions have an "Other" box (as Claude Code asks): type in it and the agent receives your text under `approach_custom` or `also_custom`.
+- **Click the helper's command preview** to see the full multiline command in a scrollable dialog. Close it to try the four permission choices. Both reject choices leave the command unrun; the later edit uses a two-choice prompt. Then answer or decline the form and page questions. The form uses the same validation as the live host, including the two "Other" fields (`approach_custom` and `also_custom`). The page question simulates opening a page.
 - **Send any prompt** to play the live run again. There is no trigger word to remember.
 - **Send a prompt containing `burst`** to get the whole answer in one big lump instead, to see how a sudden chunk of text shows up.
 - **Click `+`** for the start screen (an empty chat), and the clock icon for a list of fake earlier chats.
@@ -44,7 +44,7 @@ http://localhost:5173/?bionic=0.4&theme=dark
 http://localhost:5173/?surface=editor&agents=1
 ```
 
-Everything else is set from inside the page, as it would be in VS Code. That includes the two weights of bionic reading (the Text weight and Bold weight sliders, which start at Extra Light and Medium). A reload goes back to the defaults, because the fake host remembers nothing.
+The fake host keeps chat history and settings in memory until reload. The chat box's drafts and prompt history are kept in browser storage. This preview does not exercise VS Code, agent processes, or desktop integration.
 
 ## Changing what the page shows
 

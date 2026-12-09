@@ -1,10 +1,11 @@
-import { AGENTS, THINKING_MODELS, oldChats } from "./fixtures";
+import { AGENTS } from "./fixtures";
 import type { Chats } from "./chats";
 import type { Emit, Handler } from "./handler";
 import type { createLiveRuns } from "./live-run";
 import type { Questions } from "./questions";
-import { earlierChatScript, blankScript } from "./scripts";
-import { currentOption, optionsFor } from "./session-config";
+import { blankScript } from "./scripts";
+import { changeOption, currentOptions } from "./session-config";
+import type { Settings } from "./settings";
 
 /** The messages about one chat: opening, prompting, stopping, answering a question, changing its options. */
 export function createSessionMessages(deps: {
@@ -12,41 +13,47 @@ export function createSessionMessages(deps: {
   chats: Chats;
   runs: ReturnType<typeof createLiveRuns>;
   questions: Questions;
+  settings: Settings;
 }): Handler {
-  const { emit, chats, runs, questions } = deps;
+  const { emit, chats, runs, questions, settings } = deps;
   const { push } = chats;
 
   return (message) => {
     switch (message.type) {
       case "sessions/list":
-        emit({ type: "sessions", agentId: message.agentId, sessions: oldChats(message.agentId) });
+        emit({ type: "sessions", agentId: message.agentId, sessions: chats.list(message.agentId) });
         return true;
       case "session/new": {
-        const sessionId = chats.create(message.agentId, blankScript());
-        emit({ type: "session/focus", sessionId });
+        const { agentId, focusId } = message;
+        const sessionId = chats.create(
+          agentId,
+          settings.applyDefaults(agentId, blankScript()),
+          true,
+        );
+        emit({ type: "session/focus", sessionId, ...(focusId === undefined ? {} : { focusId }) });
         return true;
       }
       case "session/fork":
         chats.fork(message.sessionId);
         return true;
       case "session/open": {
-        const existing = chats.get(message.sessionId);
-        if (existing) {
-          emit({ type: "session/snapshot", meta: existing.meta, events: existing.events });
-        } else {
-          const id = chats.create(message.agentId, earlierChatScript());
-          emit({ type: "session/focus", sessionId: id });
-          return true;
-        }
-        emit({ type: "session/focus", sessionId: message.sessionId });
+        const { agentId, sessionId, focusId } = message;
+        const scope = focusId === undefined ? {} : { focusId };
+        if (chats.open(agentId, sessionId)) emit({ type: "session/focus", sessionId, ...scope });
+        else
+          emit({
+            type: "toast",
+            level: "error",
+            message: "This chat is no longer in the agent's history.",
+            ...scope,
+          });
         return true;
       }
       case "session/rewind":
-        // The fake agent goes back at once, as the real one does for a chat that is not at work.
-        push(message.sessionId, { type: "rewound", userIndex: message.userIndex });
+        chats.rewind(message.sessionId, message.cursorId, message.userIndex);
         return true;
       case "session/edit-fork":
-        chats.forkBefore(message.sessionId, message.fromEnd, message.text);
+        chats.forkBefore(message.sessionId, message.fromEnd, message.text, message.focusId);
         return true;
       case "session/prompt": {
         push(message.sessionId, {
@@ -78,55 +85,94 @@ export function createSessionMessages(deps: {
         questions.open(message.sessionId, message.requestId);
         return true;
       case "session/cancel":
-        // Stopping one subagent leaves the rest of the turn running.
-        if (runs.stop(message.sessionId, message.subagentId) && message.subagentId) return true;
-        push(message.sessionId, { type: "turn_end", stopReason: "cancelled" });
+        runs.stop(message.sessionId, message.subagentId);
         return true;
       case "permission/respond":
-        if (runs.answer(message.sessionId, message.requestId, message.optionId)) return true;
-        push(message.sessionId, { type: "permission_resolved", requestId: message.requestId });
-        if (message.optionId && message.optionId !== "reject") {
-          push(message.sessionId, {
-            type: "update",
-            update: { sessionUpdate: "tool_call_update", toolCallId: "p1", status: "completed" },
-          });
-        }
-        push(message.sessionId, { type: "turn_end", stopReason: "end_turn" });
+        runs.answer(message.sessionId, message.requestId, message.optionId);
         return true;
       case "session/config":
       case "session/model": {
         const session = chats.get(message.sessionId);
         if (!session) return true;
-        let model = String(currentOption(session.events, "model") ?? "anthropic/claude-sonnet-5-5");
-        let effort = String(currentOption(session.events, "effort") ?? "medium");
-        if (message.type === "session/model") {
-          model = message.value;
-          if (message.effort && THINKING_MODELS.has(model)) effort = message.effort.value;
-        } else if (message.configId === "model") model = String(message.value);
-        else if (message.configId === "effort") effort = String(message.value);
-        push(message.sessionId, {
-          type: "update",
-          update: {
-            sessionUpdate: "config_option_update",
-            configOptions: optionsFor(model, effort),
-          },
-        });
+        const set = (configId: string, value: string | boolean) => {
+          const options = changeOption(currentOptions(session.events), configId, value);
+          if (!options) return false;
+          push(message.sessionId, {
+            type: "update",
+            update: { sessionUpdate: "config_option_update", configOptions: options },
+          });
+          settings.rememberChoice(session.meta.agentId, configId, value);
+          return true;
+        };
+        const isModel = currentOptions(session.events).some(
+          (o) => o.id === message.configId && o.category === "model" && o.type === "select",
+        );
+        if (
+          (message.type === "session/model" && !isModel) ||
+          !set(message.configId, message.value)
+        ) {
+          emit({
+            type: "toast",
+            level: "error",
+            message: "That configuration choice is not available.",
+          });
+        } else if (message.type === "session/model" && message.effort) {
+          const { configId, value } = message.effort;
+          if (
+            currentOptions(session.events).some(
+              (o) => o.id === configId && o.type === "select" && o.category === "thought_level",
+            )
+          ) {
+            set(configId, value);
+          }
+        }
         return true;
       }
-      case "session/mode":
+      case "session/mode": {
+        const session = chats.get(message.sessionId);
+        if (!session) return true;
+        const ready = session.events.findLast((e) => e.type === "ready" && e.modes);
+        if (
+          ready?.type !== "ready" ||
+          !ready.modes?.availableModes.some((mode) => mode.id === message.modeId)
+        ) {
+          emit({ type: "toast", level: "error", message: "That mode is not available." });
+          return true;
+        }
         push(message.sessionId, {
           type: "update",
           update: { sessionUpdate: "current_mode_update", currentModeId: message.modeId },
         });
         return true;
+      }
       case "session/discard":
-        if (chats.remove(message.sessionId))
-          emit({ type: "session/removed", sessionId: message.sessionId });
+      case "session/close": {
+        const { sessionId } = message;
+        const agentId =
+          message.type === "session/close" ? chats.close(sessionId) : chats.discard(sessionId);
+        if (agentId !== undefined) {
+          runs.drop(sessionId);
+          emit({ type: "session/removed", sessionId });
+          emit({ type: "sessions", agentId, sessions: chats.list(agentId) });
+        }
         return true;
-      case "session/close":
-        chats.remove(message.sessionId);
-        emit({ type: "session/removed", sessionId: message.sessionId });
+      }
+      case "session/delete": {
+        const { agentId, sessionId } = message;
+        if (!chats.remove(agentId, sessionId)) {
+          emit({
+            type: "toast",
+            level: "error",
+            message: "This chat is not in the agent's history or open chats.",
+          });
+          return true;
+        }
+        runs.drop(sessionId);
+        emit({ type: "session/removed", sessionId });
+        emit({ type: "sessions", agentId, sessions: chats.list(agentId) });
+        settings.forgetMark(agentId, sessionId);
         return true;
+      }
       default:
         return false;
     }

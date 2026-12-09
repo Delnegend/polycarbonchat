@@ -108,7 +108,7 @@ export function farewell(name: string): string {
 export function oldChats(agentId: string) {
   return [
     {
-      sessionId: "old-1",
+      sessionId: `old-${agentId}-1`,
       agentId,
       cwd: CWD,
       title: "Fix flaky login test",
@@ -116,7 +116,7 @@ export function oldChats(agentId: string) {
       live: false,
     },
     {
-      sessionId: "old-2",
+      sessionId: `old-${agentId}-2`,
       agentId,
       cwd: CWD,
       title: "Add pagination to the users table",
@@ -124,7 +124,7 @@ export function oldChats(agentId: string) {
       live: false,
     },
     {
-      sessionId: "old-3",
+      sessionId: `old-${agentId}-3`,
       agentId,
       cwd: CWD,
       title: "Explain the billing module",

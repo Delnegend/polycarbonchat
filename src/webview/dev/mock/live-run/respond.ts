@@ -1,6 +1,6 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
-import { MAIN, cancelTimers, type Run, type RunHost } from "./run";
+import { MAIN, clearPermission, finishChild, removeRun, type Run, type RunHost } from "./run";
 
 export function answerRun(
   host: RunHost,
@@ -12,12 +12,13 @@ export function answerRun(
   const { push } = host;
   const run = runs.get(sessionId);
   if (!run || run.asking?.requestId !== requestId) return false;
-  const child = run.asking.child;
-  run.asking = null;
-  push(sessionId, { type: "permission_resolved", requestId });
+  const { child, options } = run.asking;
+  const option = options.find((option) => option.optionId === optionId);
+  if (optionId !== null && !option) return false;
+  clearPermission(host, sessionId, run);
   const upd = (update: SessionUpdate, subagentId?: string) =>
     push(sessionId, { type: "update", update, subagentId });
-  const allowed = !!optionId && optionId !== "reject";
+  const allowed = option?.kind === "allow_once" || option?.kind === "allow_always";
 
   // The chat's own agent asked to edit a file.
   if (child === null) {
@@ -35,9 +36,7 @@ export function answerRun(
       // Then, as Claude Code does, what the agent expects to be asked next.
       upd({
         sessionUpdate: "prompt_suggestions_update",
-        suggestions: [
-          { prompt: [{ type: "text", text: "Run the tests again and show me the output" }] },
-        ],
+        suggestions: [{ prompt: [{ type: "text", text: "Run the tests and show me the output" }] }],
       });
     };
     if (!allowed) {
@@ -49,33 +48,14 @@ export function answerRun(
     run.at(MAIN, 900, () => {
       upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.edit, status: "completed" });
       run.setPlan(3);
-      run.say(
-        "Done. `src/greet.ts` now takes and returns a string, and the tests still pass.",
-        finishTurn,
-      );
+      run.say("Done. `src/greet.ts` now takes and returns a string.", finishTurn);
     });
     return true;
   }
 
   // A helper asked to run a command.
-  const finish = (stopReason: string, failed: boolean) => {
-    run.working.delete(child);
-    run.stopped = run.stopped || failed;
-    upd({
-      sessionUpdate: "subagent_update",
-      sessionId: child,
-      state: { state: "idle", stopReason } as never,
-    });
-    upd({
-      sessionUpdate: "tool_call_update",
-      toolCallId: run.ids.task2,
-      status: failed ? "failed" : "completed",
-    });
-    if (run.working.size === 0) run.at(MAIN, 400, () => run.afterHelpers());
-  };
   if (!allowed) {
-    upd({ sessionUpdate: "tool_call_update", toolCallId: run.ids.bash, status: "failed" }, child);
-    finish("end_turn", true);
+    finishChild(host, sessionId, run, child, "denied");
     return true;
   }
   upd(
@@ -102,7 +82,7 @@ export function answerRun(
       },
       child,
     );
-    finish("end_turn", false);
+    finishChild(host, sessionId, run, child, "completed");
   });
   return true;
 }
@@ -113,37 +93,10 @@ export function stopRun(
   sessionId: string,
   subagentId?: string,
 ): boolean {
-  const { push } = host;
   const run = runs.get(sessionId);
   if (!run) return false;
-  if (!subagentId) {
-    cancelTimers(run);
-    // A question the agent had put to the user is no longer waiting.
-    host.questions.cancelAll(sessionId);
-    runs.delete(sessionId);
-    return false;
-  }
-  if (!run.working.has(subagentId)) return true;
-  cancelTimers(run, subagentId);
-  if (run.asking?.child === subagentId) {
-    push(sessionId, { type: "permission_resolved", requestId: run.asking.requestId });
-    run.asking = null;
-  }
-  run.working.delete(subagentId);
-  run.stopped = true;
-  const taskId = subagentId === run.ids.explore ? run.ids.task1 : run.ids.task2;
-  push(sessionId, {
-    type: "update",
-    update: {
-      sessionUpdate: "subagent_update",
-      sessionId: subagentId,
-      state: { state: "idle", stopReason: "cancelled" } as never,
-    },
-  });
-  push(sessionId, {
-    type: "update",
-    update: { sessionUpdate: "tool_call_update", toolCallId: taskId, status: "failed" },
-  });
-  if (run.working.size === 0) run.at(MAIN, 300, () => run.afterHelpers());
+  if (subagentId !== undefined) return finishChild(host, sessionId, run, subagentId, "cancelled");
+  removeRun(host, runs, sessionId, true);
+  host.push(sessionId, { type: "turn_end", stopReason: "cancelled" });
   return true;
 }

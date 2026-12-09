@@ -1,7 +1,10 @@
 import type { SessionEventBody } from "@shared/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { createChats } from "../chats";
 import { createQuestions } from "../questions";
+import { createSessionMessages } from "../session-messages";
+import { createSettings } from "../settings";
 import { createLiveRuns } from "./index";
 
 /** A fake chat to run against: everything pushed to it is recorded. */
@@ -10,10 +13,8 @@ function setup() {
   const push = (_id: string, body: SessionEventBody) => pushed.push(body);
   const questions = createQuestions({ push });
   const runs = createLiveRuns({ push, exists: () => true, questions });
-  const lastPermission = () => {
-    const request = pushed.findLast((b) => b.type === "permission_request");
-    return request?.type === "permission_request" ? request.requestId : "none";
-  };
+  const lastPermission = () =>
+    pushed.findLast((b) => b.type === "permission_request")?.requestId ?? "none";
   const lastQuestion = () => {
     const request = pushed.findLast((b) => b.type === "elicitation_request");
     return request?.type === "elicitation_request" ? request.request : undefined;
@@ -73,6 +74,54 @@ const said = (pushed: SessionEventBody[]) =>
 describe("the mock agent's live run", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it("offers all four options on the command but only once or reject on the edit", async () => {
+    const { runs, lastPermission, toTheEdit, advance, pushed } = setup();
+    await toTheEdit();
+    const requests = pushed.filter((b) => b.type === "permission_request");
+    expect(requests.map((b) => b.options.map((option) => option.kind))).toEqual([
+      ["allow_once", "allow_always", "reject_once", "reject_always"],
+      ["allow_once", "reject_once"],
+    ]);
+    expect(runs.answer("c", lastPermission(), "always")).toBe(false);
+    expect(runs.answer("c", lastPermission(), "never")).toBe(false);
+    await advance(9000);
+    expect(pushed.some((b) => b.type === "turn_end")).toBe(false);
+    expect(runs.answer("c", lastPermission(), null)).toBe(true);
+    await advance(9000);
+    expect(said(pushed)).toContain("I left the file alone.");
+  });
+
+  it.each(["reject", "never", null])("does not run the command after %s", async (optionId) => {
+    const { runs, pushed, lastPermission, lastQuestion, advance } = setup();
+    runs.reply("c", "go");
+    await advance(9000);
+    const requestId = lastPermission();
+    expect(runs.answer("c", requestId, "invalid")).toBe(false);
+    expect(runs.answer("c", requestId, optionId)).toBe(true);
+    expect(runs.answer("c", requestId, "once")).toBe(false);
+    await advance(9000);
+    expect(lastQuestion()?.mode).toBe("form");
+    expect(pushed.filter((b) => b.type === "elicitation_request")).toHaveLength(1);
+    expect(said(pushed)).toContain("The tests were not run.");
+    const command = pushed.flatMap((b) =>
+      b.type === "update" &&
+      b.update.sessionUpdate === "tool_call_update" &&
+      b.update.toolCallId === "bash-1"
+        ? [b.update.status]
+        : [],
+    );
+    expect(command).toEqual(["failed"]);
+  });
+
+  it("accepts the command's always-allow option", async () => {
+    const { runs, lastPermission, pushed, advance } = setup();
+    runs.reply("c", "go");
+    await advance(9000);
+    expect(runs.answer("c", lastPermission(), "always")).toBe(true);
+    await advance(9000);
+    expect(said(pushed)).toContain("The tests pass.");
+  });
 
   it("plays through: helpers, then a form, a page, the agent's own edit, and the end of the turn", async () => {
     const { runs, pushed, lastPermission, toTheEdit, advance } = setup();
@@ -224,6 +273,36 @@ describe("the mock agent's live run", () => {
     await advance(10_000);
     // The helper was stopped before its tests finished, so it never says they passed.
     expect(heardFromHelper()).toBe(0);
+    expect(said(pushed)).toContain("The tests were not run.");
+  });
+
+  it("waits for the test helper when the explorer is stopped before the test helper is announced", async () => {
+    const { runs, pushed, lastPermission, lastQuestion, advance } = setup();
+    runs.reply("c", "go");
+    await advance(900);
+    expect(runs.stop("c", "mock-explore-1")).toBe(true);
+    await advance(9000);
+    expect(lastQuestion()).toBeUndefined();
+    expect(runs.answer("c", lastPermission(), "once")).toBe(true);
+    await advance(9000);
+    expect(pushed.filter((b) => b.type === "elicitation_request")).toHaveLength(1);
+    expect(said(pushed)).toContain("The explorer was stopped before it finished. The tests pass.");
+  });
+
+  it("takes back a stopped helper's permission without ending the parent turn", async () => {
+    const { runs, pushed, lastPermission, lastQuestion, advance } = setup();
+    runs.reply("c", "go");
+    await advance(9000);
+    const requestId = lastPermission();
+    expect(runs.stop("c", "mock-tests-1")).toBe(true);
+    expect(runs.stop("c", "mock-tests-1")).toBe(false);
+    expect(runs.answer("c", requestId, "once")).toBe(false);
+    await advance(9000);
+    expect(pushed.filter((b) => b.type === "permission_resolved")).toEqual([
+      { type: "permission_resolved", requestId },
+    ]);
+    expect(pushed.some((b) => b.type === "turn_end")).toBe(false);
+    expect(lastQuestion()?.mode).toBe("form");
   });
 
   it("stops the old run from talking, and takes back its question, when a new one starts in the same chat", async () => {
@@ -248,6 +327,108 @@ describe("the mock agent's live run", () => {
     // One run's worth of helpers was announced, not two.
     expect(announced("Explore")).toHaveLength(1);
     expect(announced("Run tests")).toHaveLength(1);
+  });
+
+  it.each(["second ordinary prompt", "burst"])(
+    "resolves the old permission when replaced by a %s",
+    async (text) => {
+      const { runs, pushed, lastPermission, advance } = setup();
+      runs.reply("c", "first");
+      await advance(3500); // The test permission is pending and the explorer still has timers.
+      const requestId = lastPermission();
+      expect(requestId).not.toBe("none");
+      pushed.length = 0;
+      runs.reply("c", text);
+      expect(pushed[0]).toEqual({ type: "permission_resolved", requestId });
+      expect(runs.answer("c", requestId, "once")).toBe(false);
+      await advance(9000);
+      expect(pushed.some((b) => b.type === "update" && b.subagentId === "mock-explore-1")).toBe(
+        false,
+      );
+      if (text === "burst") {
+        expect(pushed).toHaveLength(4);
+        expect(runs.stop("c")).toBe(false);
+      } else {
+        expect(lastPermission()).not.toBe(requestId);
+        expect(runs.answer("c", lastPermission(), "once")).toBe(true);
+      }
+    },
+  );
+
+  it("drops a run silently, including its permission and timers", async () => {
+    const { runs, pushed, lastPermission, advance } = setup();
+    runs.reply("c", "go");
+    await advance(3500);
+    const requestId = lastPermission();
+    expect(requestId).not.toBe("none");
+    pushed.length = 0;
+    runs.drop("c");
+    expect(runs.answer("c", requestId, null)).toBe(false);
+    expect(runs.stop("c")).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(20_000);
+    expect(pushed).toEqual([]);
+  });
+
+  it("drops a pending elicitation silently and no longer accepts its answer", async () => {
+    const { runs, pushed, questions, lastQuestion, lastPermission, advance } = setup();
+    runs.reply("c", "go");
+    await advance(9000);
+    runs.answer("c", lastPermission(), "once");
+    await advance(9000);
+    const form = lastQuestion()!;
+    expect(form.mode).toBe("form");
+    pushed.length = 0;
+    runs.drop("c");
+    expect(questions.respond("c", form.requestId, { action: "decline" })).toBe(false);
+    await advance(20_000);
+    expect(pushed).toEqual([]);
+  });
+
+  it("does not end a turn for stray replies or cancels sent to the mock host", async () => {
+    const emit = vi.fn();
+    const chats = createChats(emit);
+    const sessionId = chats.create("claude", []);
+    const events = chats.get(sessionId)!.events;
+    const questions = createQuestions({ push: chats.push });
+    const runs = createLiveRuns({ push: chats.push, exists: chats.has, questions });
+    const handle = createSessionMessages({
+      emit,
+      chats,
+      runs,
+      questions,
+      settings: createSettings(emit),
+    });
+    const respond = (requestId: string, optionId: string) =>
+      handle({ type: "permission/respond", sessionId, requestId, optionId });
+    const cancel = (subagentId?: string) =>
+      handle({ type: "session/cancel", sessionId, subagentId });
+
+    cancel();
+    cancel("unknown");
+    handle({ type: "session/cancel", sessionId: "unknown" });
+    respond("unknown", "never");
+    runs.reply(sessionId, "first");
+    await vi.advanceTimersByTimeAsync(9000);
+    const first = events.findLast((b) => b.type === "permission_request")!;
+    runs.reply(sessionId, "second");
+    await vi.advanceTimersByTimeAsync(9000);
+    const second = events.findLast((b) => b.type === "permission_request")!;
+    expect(first.requestId).not.toBe(second.requestId);
+    cancel("unknown");
+    respond(first.requestId, "never");
+    respond(second.requestId, "invalid");
+    expect(events.filter((b) => b.type === "turn_end")).toEqual([]);
+    cancel();
+    cancel();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(events.filter((b) => b.type === "permission_resolved").map((b) => b.requestId)).toEqual([
+      first.requestId,
+      second.requestId,
+    ]);
+    expect(events.filter((b) => b.type === "turn_end").map((b) => b.stopReason)).toEqual([
+      "cancelled",
+    ]);
   });
 
   it("answers a prompt with 'burst' in one lump, with no run", async () => {

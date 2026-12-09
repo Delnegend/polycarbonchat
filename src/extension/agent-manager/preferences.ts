@@ -1,5 +1,6 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 
+import { withFavorite } from "../../shared/preferences";
 import type { Prefs } from "../../shared/protocol";
 import { prefKey } from "../../shared/protocol";
 import type { Hub } from "./hub";
@@ -19,13 +20,7 @@ export class Preferences {
   }
 
   setFavorite(agentId: string, configId: string, value: string, favorite: boolean): void {
-    const prefs = this.get();
-    const key = prefKey(agentId, configId);
-    const rest = (prefs.favorites[key] ?? []).filter((v) => v !== value);
-    this.save({
-      ...prefs,
-      favorites: { ...prefs.favorites, [key]: favorite ? [...rest, value] : rest },
-    });
+    this.save(withFavorite(this.get(), agentId, configId, value, favorite));
   }
 
   /** What the agent settled on is what the next chat starts with. */

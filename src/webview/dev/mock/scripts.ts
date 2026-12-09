@@ -217,26 +217,43 @@ export const LIVE_PROMPT =
   "Check how errors are handled in the API layer and make sure the tests still pass.";
 
 /** What a chat opened from the history shows: one old exchange. */
-export function earlierChatScript(): SessionEventBody[] {
-  return [
+export function earlierChatScript(meta: {
+  agentId: string;
+  title: string;
+  updatedAt: string;
+}): SessionEventBody[] {
+  const events: SessionEventBody[] = [
     READY,
-    { type: "user_prompt", messageId: "o", text: "Earlier request", attachments: [] },
+    COMMANDS,
+    {
+      type: "update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        messageId: "earlier-request",
+        content: { type: "text", text: `${meta.title}.` },
+      },
+    },
     {
       type: "update",
       update: {
         sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: "Here is what I did earlier." },
+        messageId: "earlier-reply",
+        content: {
+          type: "text",
+          text: `I finished the earlier request: ${meta.title.toLowerCase()}.`,
+        },
       },
     },
-    { type: "turn_end", stopReason: "end_turn" },
-    // Claude Code's recap of where the chat stood, as the host shows it when a chat is opened from the history.
-    {
+  ];
+  if (meta.agentId === "claude") {
+    events.push({
       type: "recap",
       id: "mock-recap",
-      text: "Goal: convert greet.js to TypeScript. The change is made and the tests pass. Next: update the README example.",
-      when: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-    },
-  ];
+      text: `Goal: ${meta.title}. The requested work is complete; the next step is to review it.`,
+      when: meta.updatedAt,
+    });
+  }
+  return events;
 }
 
 /** What a new, empty chat starts with. */

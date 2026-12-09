@@ -1,7 +1,7 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 import { CWD, NEW_CODE, OLD_CODE } from "../fixtures";
-import { MAIN, cancelTimers, type Run, type RunHost } from "./run";
+import { MAIN, askPermission, finishChild, type Run, type RunHost } from "./run";
 
 /**
  * Starts the live run for a chat: the chat's agent speaks, starts two helpers, and (see `run.ts`) one waits for the
@@ -15,10 +15,6 @@ export function playSubagents(
   sessionId: string,
 ): void {
   const { push } = host;
-  // A new run replaces the chat's old one, so the old one must not go on talking.
-  const previous = runs.get(sessionId);
-  if (previous) cancelTimers(previous);
-  host.questions.cancelAll(sessionId);
   const ids = {
     explore: `mock-explore-${n}`,
     tests: `mock-tests-${n}`,
@@ -31,8 +27,11 @@ export function playSubagents(
   const run: Run = {
     timers: new Map(),
     working: new Set(),
+    helpersRemaining: 2,
     asking: null,
-    stopped: false,
+    explored: false,
+    testsPassed: false,
+    testCommandPending: false,
     ids,
     at: () => {},
     say: () => {},
@@ -44,11 +43,12 @@ export function playSubagents(
   const TESTS = ids.tests;
 
   const at = (owner: string, ms: number, fn: () => void) => {
+    if (runs.get(sessionId) !== run) return;
     const set = run.timers.get(owner) ?? new Set();
     run.timers.set(owner, set);
     const timer = setTimeout(() => {
       set.delete(timer);
-      if (host.exists(sessionId)) fn();
+      if (runs.get(sessionId) === run && host.exists(sessionId)) fn();
     }, ms);
     set.add(timer);
   };
@@ -88,7 +88,7 @@ export function playSubagents(
       upd({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }, subagentId),
     );
 
-  const planSteps = ["Read the API layer", "Run the tests", "Fix `greet`", "Verify the change"];
+  const planSteps = ["Review the API layer", "Check tests", "Fix `greet`", "Summarize the change"];
   run.setPlan = (done) =>
     upd({
       sessionUpdate: "plan",
@@ -121,21 +121,11 @@ export function playSubagents(
         { type: "diff", path: `${CWD}/src/greet.ts`, oldText: OLD_CODE, newText: NEW_CODE },
       ],
     });
-    const requestId = `perm-${Date.now()}`;
-    run.asking = { requestId, child: null };
-    push(sessionId, {
-      type: "permission_request",
-      requestId,
-      toolCall: {
-        toolCallId: ids.edit,
-        title: "edit",
-        kind: "edit",
-        locations: [{ path: `${CWD}/src/greet.ts` }],
-      },
-      options: [
-        { optionId: "once", name: "Allow once", kind: "allow_once" },
-        { optionId: "reject", name: "Reject", kind: "reject_once" },
-      ],
+    askPermission(host, sessionId, run, null, {
+      toolCallId: ids.edit,
+      title: "edit",
+      kind: "edit",
+      locations: [{ path: `${CWD}/src/greet.ts` }],
     });
   };
   const askPage = () => {
@@ -170,7 +160,7 @@ export function playSubagents(
         sessionUpdate: "agent_thought_chunk",
         content: {
           type: "text",
-          text: "Both findings agree. I should check how the docs describe the error type before I change anything.",
+          text: "I should check how the docs describe the error type before I change anything.",
         },
       }),
     );
@@ -200,28 +190,16 @@ export function playSubagents(
         ],
       }),
     );
+    const exploration = run.explored
+      ? "The explorer found that errors are caught in `request()` and rethrown as `ApiError`."
+      : "The explorer was stopped before it finished.";
+    const tests = run.testsPassed ? "The tests pass." : "The tests were not run.";
     const end = words(
       MAIN,
       1800,
-      run.stopped
-        ? "The explorer is done: errors are caught in `request()` and rethrown as `ApiError`. The tests were not run, because that helper was stopped. Next I'll fix `greet`, and I have a few questions first."
-        : "Both helpers are done. Errors are caught in `request()` and rethrown as `ApiError`, and the tests pass. Next I'll fix `greet`, and I have a few questions first.",
+      `${exploration} ${tests} Next I'll fix \`greet\`, and I have a few questions first.`,
     );
     at(MAIN, end + 300, askForm);
-  };
-  const finishChild = (child: string, taskId: string, stopReason: string, failed = false) => {
-    run.working.delete(child);
-    upd({
-      sessionUpdate: "subagent_update",
-      sessionId: child,
-      state: { state: "idle", stopReason } as never,
-    });
-    upd({
-      sessionUpdate: "tool_call_update",
-      toolCallId: taskId,
-      status: failed ? "failed" : "completed",
-    });
-    if (run.working.size === 0) run.afterHelpers();
   };
   const announce = (
     child: string,
@@ -324,40 +302,66 @@ export function playSubagents(
     "Errors are caught in `request()` and rethrown as `ApiError`. Callers never see raw fetch failures.",
     EXPLORE,
   );
-  at(EXPLORE, eEnd + 200, () => finishChild(EXPLORE, ids.task1, "end_turn"));
+  at(EXPLORE, eEnd + 200, () => finishChild(host, sessionId, run, EXPLORE, "completed"));
 
   // Helper 2: wants to run a command, so it waits for the user.
-  const t0 = spoken + 1300;
-  thought(TESTS, t0, "Running the suite with the project's script.", TESTS);
-  call(
-    TESTS,
-    t0 + 900,
-    {
-      sessionUpdate: "tool_call",
-      toolCallId: ids.bash,
-      title: "bun test",
-      kind: "execute",
-      status: "pending",
-      rawInput: { command: "bun test" },
+  const testTool = {
+    toolCallId: ids.bash,
+    title: "Run the API test suite",
+    kind: "execute" as const,
+    // Long enough to exercise the permission preview and its scrolling details in the stock mock.
+    rawInput: {
+      command: String.raw`set -eu
+
+printf 'Checking API request handling\n'
+bun test \
+  src/api/request.test.ts \
+  src/api/response.test.ts \
+  src/api/headers.test.ts \
+  src/api/serialization.test.ts \
+  src/api/validation.test.ts \
+  src/api/errors.test.ts \
+  src/api/retries.test.ts \
+  src/api/timeouts.test.ts \
+  src/api/cancellation.test.ts \
+  src/api/pagination.test.ts
+
+printf 'Checking routes\n'
+bun test \
+  src/api/routes/users.test.ts \
+  src/api/routes/projects.test.ts \
+  src/api/routes/teams.test.ts \
+  src/api/routes/billing.test.ts \
+  src/api/routes/notifications.test.ts \
+  src/api/routes/preferences.test.ts \
+  src/api/routes/search.test.ts \
+  src/api/routes/status.test.ts
+
+printf 'Checking integration behavior\n'
+bun test \
+  src/api/integration/request-lifecycle.test.ts \
+  src/api/integration/error-responses.test.ts \
+  src/api/integration/invalid-requests.test.ts \
+  src/api/integration/paginated-results.test.ts \
+  src/api/integration/empty-results.test.ts
+
+printf 'API test suite complete\n'`,
     },
-    TESTS,
-  );
-  at(TESTS, t0 + 1300, () => {
-    const requestId = `perm-${Date.now()}`;
-    run.asking = { requestId, child: TESTS };
-    push(sessionId, {
-      type: "permission_request",
-      requestId,
-      toolCall: {
-        toolCallId: ids.bash,
-        title: "bun test",
-        kind: "execute",
-        rawInput: { command: "bun test" },
+  };
+  const t0 = spoken + 1300;
+  thought(TESTS, t0, "I'll ask before running the project's test script.", TESTS);
+  at(TESTS, t0 + 900, () => {
+    run.testCommandPending = true;
+    upd(
+      {
+        sessionUpdate: "tool_call",
+        ...testTool,
+        status: "pending",
       },
-      options: [
-        { optionId: "once", name: "Allow once", kind: "allow_once" },
-        { optionId: "reject", name: "Reject", kind: "reject_once" },
-      ],
-    });
+      TESTS,
+    );
+  });
+  at(TESTS, t0 + 1300, () => {
+    askPermission(host, sessionId, run, TESTS, testTool);
   });
 }

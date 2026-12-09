@@ -127,4 +127,24 @@ describe("the mock agent's questions", () => {
     // The other chat's question is still waiting.
     expect(questions.open("other", lastId())).toBe(true);
   });
+  it("does not let the page action resolve a form", () => {
+    const { questions, lastId, types } = setup();
+    const then = vi.fn();
+    questions.form("c", then);
+    expect(questions.open("c", lastId())).toBe(false);
+    expect(types()).toEqual(["elicitation_request"]);
+    expect(then).not.toHaveBeenCalled();
+    expect(questions.respond("c", lastId(), { action: "accept", answers: GOOD })).toBe(true);
+    expect(then).toHaveBeenCalledOnce();
+  });
+
+  it("can silently clear questions when their chat closes", () => {
+    const { questions, lastId, types } = setup();
+    const then = vi.fn();
+    questions.page("c", then);
+    questions.cancelAll("c", false);
+    expect(questions.open("c", lastId())).toBe(false);
+    expect(types()).toEqual(["elicitation_request"]);
+    expect(then).not.toHaveBeenCalled();
+  });
 });

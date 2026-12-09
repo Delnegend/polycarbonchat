@@ -1,6 +1,6 @@
 import {
   answersToContent,
-  linkCustomAnswers,
+  fieldsFromSchema,
   type ElicitationAnswer,
   type ElicitationContent,
   type ElicitationField,
@@ -8,70 +8,49 @@ import {
 } from "@shared/elicitation";
 import type { SessionEventBody } from "@shared/protocol";
 
-/**
- * The form the mock agent asks: one of each kind of field, about how it should fix the code. The two choice
- * questions each have a text field titled "Other" after them, which is how Claude Code asks (see `linkCustomAnswers`).
- */
-const FIELDS: ElicitationField[] = linkCustomAnswers([
-  {
-    name: "errorClass",
-    title: "Name of the error class",
-    description: "Thrown when the API answers with a failure.",
-    required: true,
-    kind: "text",
-    minLength: 2,
-    maxLength: 30,
-    default: "ApiError",
+/** A live-style schema, including Claude Code's companion “Other” fields. */
+const FORM = fieldsFromSchema({
+  type: "object",
+  title: "Before I fix `greet`",
+  description: "Nothing is changed until you have answered.",
+  required: ["errorClass", "approach", "verify"],
+  properties: {
+    errorClass: {
+      type: "string",
+      title: "Name of the error class",
+      description: "Thrown when the API answers with a failure.",
+      minLength: 2,
+      maxLength: 30,
+      default: "ApiError",
+    },
+    approach: {
+      type: "string",
+      title: "How should errors reach the caller?",
+      oneOf: [
+        { const: "throw", title: "Throw", description: "Callers catch it, as they do now" },
+        { const: "result", title: "Return a result", description: "No exceptions: { ok, error }" },
+        { const: "wrap", title: "Wrap and rethrow" },
+      ],
+      default: "throw",
+    },
+    approach_custom: { type: "string", title: "Other" },
+    also: {
+      type: "array",
+      title: "Update these too",
+      items: {
+        anyOf: [
+          { const: "readme", title: "The README example" },
+          { const: "tests", title: "The tests" },
+          { const: "changelog", title: "The changelog" },
+        ],
+      },
+    },
+    also_custom: { type: "string", title: "Other" },
+    retries: { type: "integer", title: "How many retries?", minimum: 0, maximum: 5, default: 2 },
+    verify: { type: "boolean", title: "Run the tests afterwards?", default: true },
+    notify: { type: "string", title: "Email me when it is done", format: "email" },
   },
-  {
-    name: "approach",
-    title: "How should errors reach the caller?",
-    required: true,
-    kind: "choice",
-    options: [
-      { value: "throw", title: "Throw", description: "Callers catch it, as they do now" },
-      { value: "result", title: "Return a result", description: "No exceptions: { ok, error }" },
-      { value: "wrap", title: "Wrap and rethrow" },
-    ],
-    default: "throw",
-  },
-  { name: "approach_custom", title: "Other", required: false, kind: "text" },
-  {
-    name: "also",
-    title: "Update these too",
-    required: false,
-    kind: "multi",
-    options: [
-      { value: "readme", title: "The README example" },
-      { value: "tests", title: "The tests" },
-      { value: "changelog", title: "The changelog" },
-    ],
-  },
-  { name: "also_custom", title: "Other", required: false, kind: "text" },
-  {
-    name: "retries",
-    title: "How many retries?",
-    required: false,
-    kind: "integer",
-    minimum: 0,
-    maximum: 5,
-    default: 2,
-  },
-  {
-    name: "verify",
-    title: "Run the tests afterwards?",
-    required: true,
-    kind: "boolean",
-    default: true,
-  },
-  {
-    name: "notify",
-    title: "Email me when it is done",
-    required: false,
-    kind: "text",
-    format: "email",
-  },
-]);
+});
 
 const PAGE = "https://example.com/authorize?app=polycarbonchat";
 
@@ -106,7 +85,7 @@ type Asked = ElicitationRequest extends infer T
  */
 export function createQuestions(host: {
   push: (sessionId: string, body: SessionEventBody) => void;
-}) {
+}): Questions {
   const waiting = new Map<string, Waiting>();
   let counter = 0;
 
@@ -134,13 +113,13 @@ export function createQuestions(host: {
         sessionId,
         {
           mode: "form",
-          title: "Before I fix `greet`",
+          title: FORM.title,
           message: "A few questions about how the errors should be handled.",
-          description: "Nothing is changed until you have answered.",
-          fields: FIELDS,
+          description: FORM.description,
+          fields: FORM.fields,
         },
         {
-          fields: FIELDS,
+          fields: FORM.fields,
           finish: (r) =>
             then(
               r.kind === "answered" ? { accepted: true, content: r.content } : { accepted: false },
@@ -179,18 +158,26 @@ export function createQuestions(host: {
     /** The user chose to open the page. */
     open(sessionId: string, requestId: string): boolean {
       const pending = waiting.get(requestId);
-      if (!pending || pending.sessionId !== sessionId) return false;
+      if (!pending || pending.sessionId !== sessionId || pending.fields) return false;
       close(requestId);
       pending.finish({ kind: "opened" });
       return true;
     },
-    /** The turn was stopped, or replaced: whatever the chat was asked is no longer waiting. Nobody is told. */
-    cancelAll(sessionId: string): void {
+    /** Stops waiting for this chat's questions; closing a chat needs no resolution events. */
+    cancelAll(sessionId: string, notify = true): void {
       for (const [requestId, pending] of waiting) {
-        if (pending.sessionId === sessionId) close(requestId);
+        if (pending.sessionId !== sessionId) continue;
+        if (notify) close(requestId);
+        else waiting.delete(requestId);
       }
     },
   };
 }
 
-export type Questions = ReturnType<typeof createQuestions>;
+export interface Questions {
+  form(sessionId: string, then: (outcome: FormOutcome) => void): void;
+  page(sessionId: string, then: (outcome: PageOutcome) => void): void;
+  respond(sessionId: string, requestId: string, answer: ElicitationAnswer): boolean;
+  open(sessionId: string, requestId: string): boolean;
+  cancelAll(sessionId: string, notify?: boolean): void;
+}
