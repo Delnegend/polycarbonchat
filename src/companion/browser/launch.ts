@@ -71,7 +71,18 @@ export async function launchEditorBrowser(log: (line: string) => void): Promise<
         ),
       ),
     ])) as { host: string; port: number; path?: string };
-    const transport = await connectWebSocket(`ws://${proxy.host}:${proxy.port}${proxy.path ?? ""}`);
+    if (
+      proxy.host !== "127.0.0.1" ||
+      !Number.isInteger(proxy.port) ||
+      proxy.port < 1 ||
+      proxy.port > 65535
+    ) {
+      throw new Error("The browser did not give a local DevTools address.");
+    }
+    // VS Code's debug adapter serves plain WebSocket on loopback. Set the path separately to keep the host fixed.
+    const address = new URL(`ws://127.0.0.1:${proxy.port}`); // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
+    address.pathname = proxy.path ?? "/";
+    const transport = await connectWebSocket(address.href);
     const session = new BrowserSession(transport, log);
     await session.open();
     // Closing the browser tab ends the debug session: the page is gone, so this session is over.
