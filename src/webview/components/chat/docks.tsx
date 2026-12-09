@@ -5,10 +5,12 @@ import {
   ListChecksIcon,
   ShieldQuestionIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Kbd } from "@/components/ui/kbd";
+import { optionForKey, shortcutKeys } from "@/lib/permission-keys";
 import { Spinner } from "@/components/ui/spinner";
 import { actions } from "@/lib/store";
 import { toolView, type ToolItem } from "@/lib/tools";
@@ -78,6 +80,22 @@ function PermissionCard({
   const ordered = [...request.options].sort(
     (a, b) => Object.keys(VARIANT).indexOf(a.kind) - Object.keys(VARIANT).indexOf(b.kind),
   );
+  const keys = shortcutKeys(ordered);
+
+  // A key answers the question, as long as this is the one being asked (the card lingers a moment as it slides
+  // away) and the key is not being typed into something.
+  const asking = session.permissions[0]?.requestId === request.requestId;
+  useEffect(() => {
+    if (!asking) return;
+    const onKey = (e: KeyboardEvent) => {
+      const option = optionForKey(e, request.options);
+      if (!option) return;
+      e.preventDefault();
+      actions.respondPermission(session.id, request.requestId, option.optionId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [asking, request, session.id]);
 
   return (
     <div
@@ -113,6 +131,9 @@ function PermissionCard({
             }
           >
             {option.name}
+            {keys.has(option.optionId) && (
+              <Kbd className="ml-0.5 uppercase">{keys.get(option.optionId)}</Kbd>
+            )}
           </Button>
         ))}
       </div>
