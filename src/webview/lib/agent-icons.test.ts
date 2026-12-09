@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { AGENT_ICON_IDS, COLOR_AGENT_ICON_IDS } from "@shared/agent-icons";
 import { describe, expect, it } from "vite-plus/test";
 
-import { AGENT_ICON_IMAGE, AGENT_ICON_SVG } from "./agent-icons";
+import { AGENT_ICON_IMAGE } from "./agent-icons";
 
 const colour = new Set<string>(COLOR_AGENT_ICON_IDS);
 const mono = AGENT_ICON_IDS.filter((id) => !colour.has(id));
@@ -13,6 +13,7 @@ const read = (id: string) => readFileSync(`src/webview/assets/agents/${id}.svg`,
 function expectInert(svg: string) {
   expect(svg.trimStart().startsWith("<svg")).toBe(true);
   expect(svg).toContain("viewBox=");
+  expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
   for (const forbidden of [
     "<script",
     "<style",
@@ -33,7 +34,7 @@ function expectInert(svg: string) {
 
 describe("bundled agent logos", () => {
   it("has a logo for every built-in id, and no extras", () => {
-    expect(Object.keys(AGENT_ICON_SVG).toSorted()).toEqual([...AGENT_ICON_IDS].toSorted());
+    expect(Object.keys(AGENT_ICON_IMAGE).toSorted()).toEqual([...AGENT_ICON_IDS].toSorted());
     expect(readdirSync("src/webview/assets/agents").toSorted()).toEqual(
       AGENT_ICON_IDS.map((id) => `${id}.svg`).toSorted(),
     );
@@ -56,15 +57,13 @@ describe("bundled agent logos", () => {
     const svg = read(id);
     expectInert(svg);
     // Shown as an <img>, which needs the namespace and cannot see the page's text colour.
-    expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
     expect(svg).not.toContain("currentColor");
     expect(svg).toMatch(/(fill|stop-color)="(#|url\()/i);
   });
 
-  it("serves each coloured logo as an image link, and no one-colour logo as one", () => {
-    for (const id of COLOR_AGENT_ICON_IDS) {
+  it("serves each logo as an image link for the image or mask", () => {
+    for (const id of AGENT_ICON_IDS) {
       expect(AGENT_ICON_IMAGE[id]).toMatch(/^data:image\/svg\+xml;utf8,%3Csvg/);
     }
-    for (const id of mono) expect(AGENT_ICON_IMAGE[id]).toBeUndefined();
   });
 });

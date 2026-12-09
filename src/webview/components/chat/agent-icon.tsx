@@ -3,7 +3,7 @@ import type { AgentState } from "@shared/protocol";
 import { BotIcon } from "lucide-react";
 import { useState } from "react";
 
-import { AGENT_ICON_IMAGE, AGENT_ICON_SVG } from "@/lib/agent-icons";
+import { AGENT_ICON_IMAGE } from "@/lib/agent-icons";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -35,29 +35,25 @@ export function AgentIcon({ agent, fallback = "name", className }: Props) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   if (resolved.kind === "builtin") {
-    const colour = COLOR_AGENT_ICON_IDS.includes(resolved.id)
-      ? AGENT_ICON_IMAGE[resolved.id]
-      : undefined;
-    if (colour) {
+    const image = AGENT_ICON_IMAGE[resolved.id];
+    if (image && COLOR_AGENT_ICON_IDS.includes(resolved.id)) {
       return (
         <img
-          src={colour}
+          src={image}
           alt={agent.name}
           title={agent.name}
           className={cn("size-4 shrink-0 object-contain", className)}
         />
       );
     }
-    const svg = AGENT_ICON_SVG[resolved.id];
-    if (svg) {
+    if (image) {
       return (
         <span
           role="img"
           aria-label={agent.name}
           title={agent.name}
-          className={cn("inline-flex size-4 shrink-0 text-foreground [&>svg]:size-full", className)}
-          // Bundled, vetted artwork (see agent-icons.test.ts), never user input.
-          dangerouslySetInnerHTML={{ __html: svg }}
+          className={cn("inline-flex size-4 shrink-0 bg-current text-foreground", className)}
+          style={{ mask: `url("${image}") center / contain no-repeat` }}
         />
       );
     }
