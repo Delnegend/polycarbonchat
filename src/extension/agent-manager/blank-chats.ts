@@ -16,6 +16,8 @@ const REPLAYED_CONTENT = new Set([
 /** Where the unused chat kept for each agent and folder is remembered, so it survives a restart. */
 const BLANKS_KEY = "blankChats";
 
+type WarmChat = { cwd: string; browserMcp: boolean; response: acp.NewSessionResponse };
+
 /**
  * The empty chat kept for each agent. Opening a chat can write it into the agent's history for good, and some agents
  * cannot delete one, so an unused chat is held ready (and remembered across restarts) for the next time one is
@@ -23,7 +25,7 @@ const BLANKS_KEY = "blankChats";
  */
 export class BlankChats {
   /** The empty chat held ready for each agent: it answers the sign-in check, and the next new chat takes it over. */
-  private readonly warm = new Map<string, { cwd: string; response: acp.NewSessionResponse }>();
+  private readonly warm = new Map<string, WarmChat>();
   /** Chats being opened for an agent, one at a time, so two callers never open two. */
   private readonly opening = new Map<string, Promise<unknown>>();
   /** For a chat being loaded: how many messages and tool calls the agent has replayed so far. */
@@ -134,8 +136,9 @@ export class BlankChats {
     conn: AgentConnection,
     sessionId: string,
     cwd: string,
+    mcpServers: acp.McpServer[],
   ): Promise<{ response: acp.NewSessionResponse; used: boolean } | null> {
-    const params = { sessionId, cwd, mcpServers: await this.hub.mcpServers(conn) };
+    const params = { sessionId, cwd, mcpServers };
     try {
       if (conn.capabilities.loadSession) {
         this.replaying.set(sessionId, 0);
@@ -178,18 +181,20 @@ export class BlankChats {
     agentId: string,
     cwd: string,
     purpose: string,
+    mcpServers?: acp.McpServer[],
   ): Promise<acp.NewSessionResponse> {
+    mcpServers ??= await this.hub.mcpServers(conn);
     const key = this.key(agentId, cwd, purpose);
     const kept = this.blanks()[key];
     if (kept) {
-      const reopened = await this.reopen(conn, kept, cwd);
+      const reopened = await this.reopen(conn, kept, cwd, mcpServers);
       if (reopened && !reopened.used) return reopened.response;
       // Written in since, or gone: it is a real chat now (or nothing), so it is no longer ours to reuse.
       this.forget(kept);
     }
     const created = await conn.agent.request(acp.methods.agent.session.new, {
       cwd,
-      mcpServers: await this.hub.mcpServers(conn),
+      mcpServers,
     });
     this.remember(key, created.sessionId);
     return created;
@@ -199,22 +204,29 @@ export class BlankChats {
    * The empty chat held ready for an agent. Whoever needs one gets this one, so the agent is never asked to
    * start a second chat while an unused one exists. Calls for the same agent are made one after another.
    */
-  ensureBlank(
-    conn: AgentConnection,
-    agentId: string,
-    cwd: string,
-  ): Promise<{ cwd: string; response: acp.NewSessionResponse }> {
+  ensureBlank(conn: AgentConnection, agentId: string, cwd: string): Promise<WarmChat> {
     const run = (this.opening.get(agentId) ?? Promise.resolve())
       .catch(() => undefined)
       .then(async () => {
+        const mcpServers = await this.hub.mcpServers(conn);
+        const browserMcp = mcpServers.length > 0;
         const held = this.warm.get(agentId);
-        if (held?.cwd === cwd) return held;
+        if (held?.cwd === cwd && held.browserMcp === browserMcp) return held;
         if (held) {
-          // Held for another folder: let it go, and it will be found again when that folder is used.
           this.warm.delete(agentId);
-          void this.discardRemote(conn, held.response.sessionId);
+          if (held.cwd !== cwd) {
+            // Let the other folder's blank go. It can be reused there later.
+            void this.discardRemote(conn, held.response.sessionId);
+          } else if (
+            !conn.capabilities.loadSession &&
+            !conn.capabilities.sessionCapabilities?.resume
+          ) {
+            // This agent cannot reopen the blank with the updated tools.
+            await this.discardRemote(conn, held.response.sessionId);
+          }
         }
-        const entry = { cwd, response: await this.openBlank(conn, agentId, cwd, "chat") };
+        const response = await this.openBlank(conn, agentId, cwd, "chat", mcpServers);
+        const entry = { cwd, browserMcp, response };
         this.warm.set(agentId, entry);
         return entry;
       });

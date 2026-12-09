@@ -17,6 +17,12 @@ afterEach(() => {
 
 /** A chat on a fake agent, and the MCP servers the agent was told about each time it opened one. */
 async function chat(env: Record<string, string> = {}) {
+  const agent = await startAgent(env);
+  const id = await agent.manager.newSession("agent");
+  return { ...agent, id };
+}
+
+async function startAgent(env: Record<string, string> = {}) {
   testAgents.current = [
     {
       id: "agent",
@@ -29,7 +35,6 @@ async function chat(env: Record<string, string> = {}) {
   const { log, lines } = createLog();
   const manager = new AgentManager(createContext(), log);
   await manager.start("agent");
-  const id = await manager.newSession("agent");
   const reported = () =>
     // Several of the agent's lines can arrive in one piece, so every line of every piece is looked at.
     lines
@@ -45,7 +50,7 @@ async function chat(env: Record<string, string> = {}) {
     });
     return reported();
   };
-  return { manager, id, told };
+  return { manager, told };
 }
 
 /** What an agent does with the address it was given: ask for the tools, then call one. */
@@ -127,6 +132,22 @@ describe("giving an agent the browser tools", () => {
       manager.dispose();
     }
   });
+
+  it.each([true, false])(
+    "uses the current browser setting (%s) instead of the sign-in chat's setting",
+    async (enabled) => {
+      testSettings.browser = !enabled;
+      const { manager, told } = await startAgent();
+      try {
+        expect((await told())[0]).toHaveLength(enabled ? 0 : 1);
+        testSettings.browser = enabled;
+        await manager.newSession("agent");
+        expect((await told(2))[1]).toHaveLength(enabled ? 1 : 0);
+      } finally {
+        manager.dispose();
+      }
+    },
+  );
 });
 
 describe("what happens when the agent calls a tool", () => {
