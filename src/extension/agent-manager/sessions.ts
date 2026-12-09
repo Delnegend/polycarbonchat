@@ -11,8 +11,8 @@ import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
-import type { Recaps } from "./recaps";
 import { Questions } from "./questions";
+import type { Recaps } from "./recaps";
 import type { SessionConfig } from "./session-config";
 import type { SessionRecord } from "./types";
 
@@ -227,7 +227,7 @@ export class Sessions {
       hub.log.warn(`Could not list sessions for ${agentId}: ${errorMessage(error)}`);
       return none();
     }
-    // Some agents list chats nobody wrote in, and have no way to delete them; see `harnesses`.
+    // Some agents omit titles or list chats nobody wrote in; see `harnesses`.
     const identity = { config: runtime.config, info: conn.init.agentInfo };
     all = (await harnessFor(identity)?.filterHistory?.(all, identity)) ?? all;
     all.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));

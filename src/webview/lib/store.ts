@@ -1,5 +1,12 @@
+import type { AgentSuggestion } from "@shared/agent-catalog";
+import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
+import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
+import type { ElicitationAnswer } from "@shared/elicitation";
+import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
+import { withFavorite } from "@shared/preferences";
 import type {
   AgentState,
+  Alerts,
   Attachment,
   EditorContext,
   HostToWebview,
@@ -8,22 +15,16 @@ import type {
   SessionEvent,
   SessionMeta,
 } from "@shared/protocol";
-import type { AgentSuggestion } from "@shared/agent-catalog";
-import type { ElicitationAnswer } from "@shared/elicitation";
-import type { Alerts } from "@shared/protocol";
-import { withFavorite } from "@shared/preferences";
-import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
-import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
-import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
+import { namedSessionTitle, titleFromPrompt } from "@shared/session-title";
 import { toast as sonner } from "sonner";
 import { create } from "zustand";
 
 import { bridge } from "./bridge";
 import { readDrafts, withDraft, type Drafts } from "./drafts";
 import { editBlocked, planEdit, type EditPlan } from "./edit";
-import { endedCleanly, enqueue, type QueuedMessage } from "./queue";
 import { promptHistory } from "./prompt-history-store";
+import { endedCleanly, enqueue, type QueuedMessage } from "./queue";
 import { playSound } from "./sound";
 
 type ToastLevel = "info" | "error";
@@ -758,8 +759,6 @@ useStore.subscribe((now, before) => {
   }
 });
 
-const GENERIC_TITLE = /^(new session|new chat)\b/i;
-
 export function sessionTitle(
   meta: SessionMeta | undefined,
   state: SessionState | undefined,
@@ -768,14 +767,10 @@ export function sessionTitle(
   // A name the user gave the chat beats whatever the agent calls it.
   const given = meta && marks?.names[markKey(meta.agentId, meta.sessionId)];
   if (given) return given;
-  const fromAgent = state?.title ?? meta?.title;
-  if (fromAgent && !GENERIC_TITLE.test(fromAgent)) return fromAgent;
+  const fromAgent = namedSessionTitle(state?.title ?? meta?.title);
+  if (fromAgent) return fromAgent;
   const firstUser = state?.items.find((i) => i.kind === "user");
-  if (firstUser?.kind === "user" && firstUser.text.trim()) {
-    const line = firstUser.text.trim().split("\n")[0]!;
-    return line.length > 70 ? `${line.slice(0, 70)}…` : line;
-  }
-  return "New chat";
+  return meta?.promptTitle ?? titleFromPrompt(firstUser?.text) ?? "New chat";
 }
 
 /** Whether the user pinned this chat. */

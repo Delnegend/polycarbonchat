@@ -1,17 +1,17 @@
-import { readFile, readdir, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { SessionMeta } from "../../shared/protocol";
+import { namedSessionTitle, titleFromPrompt } from "../../shared/session-title";
 import type { AgentIdentity, Harness } from "./types";
 
 /**
- * Oh My Pi (`omp`). Its ACP chat list gives every chat the same plain entry, including the many that were
- * opened and never written in (it saves a chat the moment it is created, and has no way to delete one over ACP).
- * Its chats are plain files, so the history is cleaned up by looking at them.
+ * Oh My Pi (`omp`) does not send a first-prompt title over ACP and older versions list unopened blanks.
+ * Fill in missing display labels and hide provably blank chats using its local transcripts.
  */
 
-/** The files of a chat bigger than this are taken to have something in them without being read. */
+/** Limit how much of each transcript listing can read. */
 const READ_LIMIT = 64 * 1024;
 
 /**
@@ -34,18 +34,77 @@ export function ompChatIsEmpty(text: string): boolean {
     "service_tier_change",
   ]);
   for (const line of lines) {
-    let record: { type?: unknown; customType?: unknown };
+    let record: { type?: unknown; customType?: unknown } | null;
     try {
       record = JSON.parse(line) as typeof record;
     } catch {
       return false;
     }
-    if (typeof record.type !== "string") return false;
+    if (typeof record?.type !== "string") return false;
     if (setup.has(record.type)) continue;
     if (record.type === "custom" && record.customType === "session_activation") continue;
     return false;
   }
   return true;
+}
+
+/** OMP saves user prompts as strings or arrays of text and attachment blocks. */
+function firstPromptTitle(text: string): string | undefined {
+  for (const line of text.split("\n")) {
+    if (!line.includes('"user"')) continue;
+    let record: { type?: string; message?: { role?: string; content?: unknown } } | null;
+    try {
+      record = JSON.parse(line) as typeof record;
+    } catch {
+      continue;
+    }
+    if (record?.type !== "message" || record.message?.role !== "user") continue;
+    const { content } = record.message;
+    const prompt =
+      typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content
+              .flatMap((block) =>
+                block?.type === "text" && typeof block.text === "string" ? [block.text] : [],
+              )
+              .join("")
+          : "";
+    const title = titleFromPrompt(prompt);
+    if (title) return title;
+  }
+}
+
+async function inspectChat(file: string, session: SessionMeta): Promise<SessionMeta | null> {
+  try {
+    const info = await stat(file);
+    const needsTitle = !namedSessionTitle(session.title);
+    if (!info.isFile() || (info.size > READ_LIMIT && !needsTitle)) return session;
+    const handle = await open(file, "r");
+    try {
+      // One extra byte tells us whether a line might extend past the read limit.
+      const buffer = Buffer.alloc(Math.min(info.size + 1, READ_LIMIT + 1));
+      let read = 0;
+      while (read < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, read, buffer.length - read, read);
+        if (bytesRead === 0) break;
+        read += bytesRead;
+      }
+      const complete = read < buffer.length;
+      const end = complete
+        ? read
+        : buffer.subarray(0, Math.min(read, READ_LIMIT)).lastIndexOf(0x0a) + 1;
+      const text = buffer.toString("utf8", 0, end);
+      if (complete && ompChatIsEmpty(text)) return null;
+      const promptTitle = needsTitle ? firstPromptTitle(text) : undefined;
+      if (promptTitle) return { ...session, promptTitle };
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    // Unreadable: leave it listed as the agent reported it.
+  }
+  return session;
 }
 
 /**
@@ -71,19 +130,22 @@ export function ompSessionsDir(agent: AgentIdentity, home = homedir()): string |
 /** The file of each chat, found by its id, which every file name ends with. */
 async function findChatFiles(dir: string, ids: Set<string>): Promise<Map<string, string>> {
   const found = new Map<string, string>();
-  for (const folder of await readdir(dir)) {
-    let names: string[];
-    try {
-      names = await readdir(join(dir, folder));
-    } catch {
-      continue; // not a folder
-    }
-    for (const name of names) {
-      if (!name.endsWith(".jsonl")) continue;
-      const id = name.slice(name.lastIndexOf("_") + 1, -".jsonl".length);
-      if (ids.has(id)) found.set(id, join(dir, folder, name));
-    }
+  const collect = (folder: string, name: string) => {
+    if (!name.endsWith(".jsonl")) return;
+    const id = name.slice(name.lastIndexOf("_") + 1, -".jsonl".length);
+    if (ids.has(id) && !found.has(id)) found.set(id, join(folder, name));
+  };
+  const entries = await readdir(dir, { withFileTypes: true });
+  // A custom --session-dir can hold transcripts directly, without project folders.
+  for (const entry of entries) {
+    if (!entry.isDirectory()) collect(dir, entry.name);
+  }
+  for (const entry of entries) {
     if (found.size === ids.size) break;
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+    const folder = join(dir, entry.name);
+    const names = await readdir(folder).catch(() => []);
+    for (const name of names) collect(folder, name);
   }
   return found;
 }
@@ -94,7 +156,7 @@ export const omp: Harness = {
   matches: ({ config, info }) =>
     info?.name === "omp" || /(^|[\\/])omp(\.exe|\.cmd)?$/i.test(config.command),
 
-  /** Takes the chats with nothing in them out of the history. Nothing is deleted; they are only not listed. */
+  /** Hide unused chats and fill missing display labels. Never write to the transcripts. */
   async filterHistory(sessions: SessionMeta[], agent: AgentIdentity): Promise<SessionMeta[]> {
     const dir = ompSessionsDir(agent);
     // A chat that is open now is the chat's business, not the history's: it may be written in at any moment.
@@ -102,18 +164,13 @@ export const omp: Harness = {
     if (!dir || candidates.length === 0) return sessions;
     try {
       const files = await findChatFiles(dir, new Set(candidates.map((s) => s.sessionId)));
-      const empty = new Set<string>();
-      await Promise.all(
-        [...files].map(async ([id, file]) => {
-          try {
-            if ((await stat(file)).size > READ_LIMIT) return;
-            if (ompChatIsEmpty(await readFile(file, "utf8"))) empty.add(id);
-          } catch {
-            // Unreadable: leave it listed.
-          }
+      const inspected = await Promise.all(
+        sessions.map((session) => {
+          const file = !session.live && files.get(session.sessionId);
+          return file ? inspectChat(file, session) : Promise.resolve(session);
         }),
       );
-      return sessions.filter((s) => !empty.has(s.sessionId));
+      return inspected.filter((session) => session !== null);
     } catch {
       // Oh My Pi's folder is not where it was expected: show everything rather than guess.
       return sessions;

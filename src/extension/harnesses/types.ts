@@ -16,7 +16,7 @@ export type Harness = {
   id: string;
   /** Whether this is that agent, judged by what it says about itself and how it is launched. */
   matches(agent: AgentIdentity): boolean;
-  /** Takes entries out of the history list that should not be shown. Never deletes anything. */
+  /** Cleans up entries in the history list before display. Never modifies the agent's files. */
   filterHistory?(sessions: SessionMeta[], agent: AgentIdentity): Promise<SessionMeta[]>;
   /** How a message sent to this agent can be edited and sent again, if it can. Without it the chat has no edit. */
   editing?: EditKind;

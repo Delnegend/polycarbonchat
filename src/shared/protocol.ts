@@ -4,12 +4,12 @@
  */
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 
-import type { SoundKind } from "./attention";
 import type { AgentSuggestion } from "./agent-catalog";
+import type { SoundKind } from "./attention";
 import type { BionicWeights } from "./bionic";
-import type { Marks } from "./marks";
-import type { ElicitationAnswer, ElicitationRequest } from "./elicitation";
 import type { DetailPreset } from "./detail";
+import type { ElicitationAnswer, ElicitationRequest } from "./elicitation";
+import type { Marks } from "./marks";
 
 export type AgentConfig = {
   /** Stable key for the agent; saved preferences and chats are filed under it, so it should not change. */
@@ -53,6 +53,8 @@ export type SessionMeta = {
   agentId: string;
   cwd: string;
   title?: string | null;
+  /** A display label derived from the first saved prompt, not a title set by the agent. */
+  promptTitle?: string;
   updatedAt?: string | null;
   /** True when the session lives in this window's memory (not only in the agent's history). */
   live: boolean;

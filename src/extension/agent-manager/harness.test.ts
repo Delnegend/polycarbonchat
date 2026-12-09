@@ -14,7 +14,10 @@ const { AgentManager } = await import("./index");
 
 const line = (type: string, extra: object = {}) => JSON.stringify({ type, ...extra });
 const EMPTY = [line("title", { title: "" }), line("session", { cwd: "/w" })].join("\n") + "\n";
-const TALKED = EMPTY + line("message", { role: "user" }) + "\n";
+const TALKED =
+  EMPTY +
+  line("message", { message: { role: "user", content: "Fix the history\nMore detail" } }) +
+  "\n";
 
 /**
  * An agent that calls itself `name` and already has two chats from earlier: one nobody wrote in, and one with a
@@ -59,22 +62,26 @@ function world(name: string) {
     await manager.start("agent");
     await manager.listSessions("agent");
     const listed = messages.findLast((m) => m.type === "sessions");
-    return listed?.type === "sessions" ? listed.sessions.map((s) => s.sessionId) : [];
+    return listed?.type === "sessions" ? listed.sessions : [];
   };
   return { manager, history };
 }
 
 describe("history for an agent with special treatment", () => {
-  it("hides the chats nobody wrote in when the agent is Oh My Pi", async () => {
+  it("shows a prompt label for unopened OMP history and leaves out empty chats", async () => {
     const { manager, history } = world("omp");
-    expect(await history()).toEqual(["fake-2"]);
+    expect(await history()).toMatchObject([
+      { sessionId: "fake-2", live: false, promptTitle: "Fix the history" },
+    ]);
     manager.dispose();
   });
 
   it("lists everything for any other agent", async () => {
     const { manager, history } = world("some-other-agent");
     // (The empty chat PolycarbonChat keeps ready is hidden for every agent.)
-    expect((await history()).sort()).toEqual(["fake-1", "fake-2"]);
+    const listed = await history();
+    expect(listed.map((s) => s.sessionId).sort()).toEqual(["fake-1", "fake-2"]);
+    expect(listed.find((s) => s.sessionId === "fake-2")?.promptTitle).toBeUndefined();
     manager.dispose();
   });
 });

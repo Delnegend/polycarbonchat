@@ -580,6 +580,25 @@ describe("names and pins", () => {
     expect(sent.posted).toContainEqual({ type: "marks/rename", ...chat, name: "  My name " });
   });
 
+  it("shows an unopened prompt label starting with 'New chat', then prefers a real title", () => {
+    const entry = {
+      ...meta(),
+      live: false,
+      title: "New chat",
+      promptTitle: "New chat naming rules",
+    };
+    expect(sessionTitle(entry, undefined)).toBe("New chat naming rules");
+    openWorkingChat();
+    handleHostMessage(
+      events({
+        type: "update",
+        update: { sessionUpdate: "session_info_update", title: "History titles" },
+        at,
+      }),
+    );
+    expect(sessionTitle(entry, useStore.getState().states.s1)).toBe("History titles");
+  });
+
   it("goes back to the agent's title when the name is emptied", () => {
     actions.renameChat(chat, "Mine");
     actions.renameChat(chat, "  ");

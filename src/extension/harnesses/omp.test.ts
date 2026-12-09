@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { SessionMeta } from "../../shared/protocol";
 import { harnessFor } from ".";
+import type { SessionMeta } from "../../shared/protocol";
 import { omp, ompChatIsEmpty, ompSessionsDir } from "./omp";
 
 const record = (type: string, extra: object = {}) => JSON.stringify({ type, id: "x", ...extra });
@@ -170,7 +170,7 @@ describe("omp.filterHistory", () => {
     expect(ids(shown)).toEqual(["empty", "nofile"]);
   });
 
-  it("does not read a big file, and treats it as a chat with something in it", async () => {
+  it("keeps a large file whose prefix has no prompt", async () => {
     const big = file(...setup) + " ".repeat(70 * 1024);
     const root = storage({ big: { folder: "-p", content: big } });
     const shown = await omp.filterHistory!(
@@ -178,6 +178,62 @@ describe("omp.filterHistory", () => {
       agent({ env: { PI_CODING_AGENT_DIR: root } }),
     );
     expect(ids(shown)).toEqual(["big"]);
+  });
+
+  it("uses an early text prompt in a large file, not injected context or attachment data", async () => {
+    const root = storage({
+      big: {
+        folder: "-p",
+        content: file(
+          ...setup,
+          record("custom_message", { content: "Environment context" }),
+          record("message", {
+            message: { role: "user", content: [{ type: "image", data: "abc" }] },
+          }),
+          record("message", {
+            message: {
+              role: "user",
+              content: [{ type: "text", text: "  Update the README\nDetails" }],
+            },
+          }),
+          record("message", { message: { role: "assistant", content: "a".repeat(70 * 1024) } }),
+        ),
+      },
+    });
+    const all = [{ ...meta("big"), title: "New session" }];
+    const shown = await omp.filterHistory!(all, agent({ env: { PI_CODING_AGENT_DIR: root } }));
+    expect(shown).toEqual([{ ...all[0], promptTitle: "Update the README" }]);
+  });
+
+  it("leaves an agent title in place and skips a prompt record cut off by the read limit", async () => {
+    const prompt = record("message", { message: { role: "user", content: "a".repeat(70 * 1024) } });
+    const root = storage({
+      named: {
+        folder: "-p",
+        content: file(
+          ...setup,
+          record("message", { message: { role: "user", content: "A prompt" } }),
+        ),
+      },
+      cut: { folder: "-p", content: file(...setup, prompt) },
+    });
+    const all = [{ ...meta("named"), title: "Named by OMP" }, meta("cut")];
+    expect(await omp.filterHistory!(all, agent({ env: { PI_CODING_AGENT_DIR: root } }))).toEqual(
+      all,
+    );
+  });
+
+  it("finds a prompt in a flat custom session directory", async () => {
+    const root = mkdtempSync(join(tmpdir(), "polycarbonchat-omp-flat-"));
+    writeFileSync(
+      join(root, "2026-12-05T20-00-00-000Z_chat.jsonl"),
+      file(...setup, record("message", { message: { role: "user", content: "Custom folder" } })),
+    );
+    const shown = await omp.filterHistory!(
+      [meta("chat")],
+      agent({ args: ["acp", "--session-dir", root] }),
+    );
+    expect(shown).toEqual([{ ...meta("chat"), promptTitle: "Custom folder" }]);
   });
 
   it("shows everything when Oh My Pi's folder is not where it was expected", async () => {
