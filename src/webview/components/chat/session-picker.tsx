@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { IconTip, useTipGuard } from "./icon-tip";
 import { relativeTime } from "@/lib/format";
+import { chatActivity } from "@/lib/activity";
 import { actions, allSessions, isPinned, sessionTitle, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { SessionMeta } from "@shared/protocol";
@@ -39,10 +40,17 @@ export function SessionPicker() {
   const pinned = sessions.filter((s) => isPinned(store.marks, s));
   const open_ = sessions.filter((s) => s.live && !isPinned(store.marks, s));
   const earlier = sessions.filter((s) => !s.live && !isPinned(store.marks, s));
+  // Another chat that is waiting for the user is worth a mark on the button, since it is out of sight.
+  const waiting = sessions.some(
+    (s) =>
+      s.sessionId !== store.active?.sessionId &&
+      chatActivity(store.states[s.sessionId]) === "needs-you",
+  );
 
   const row = (meta: SessionMeta) => {
     const agent = store.agents.find((a) => a.id === meta.agentId);
     const title = sessionTitle(meta, store.states[meta.sessionId], store.marks);
+    const activity = chatActivity(store.states[meta.sessionId]);
     const pin = isPinned(store.marks, meta);
     return (
       <CommandItem
@@ -54,6 +62,15 @@ export function SessionPicker() {
         }}
         className="group/row h-8 gap-2 py-0"
       >
+        {activity === "needs-you" && (
+          <span
+            role="img"
+            aria-label="Needs your answer"
+            title="Needs your answer"
+            className="size-2 shrink-0 rounded-full bg-warn"
+          />
+        )}
+        {activity === "working" && <Spinner className="size-3 shrink-0 text-faint" />}
         <span className="min-w-0 flex-1 truncate text-ui">{title}</span>
         <span className="w-16 shrink-0 truncate text-xs text-faint" title={agent?.name}>
           {agent?.name}
@@ -108,10 +125,13 @@ export function SessionPicker() {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Chat history"
-            className="text-muted-foreground"
+            aria-label={waiting ? "Chat history, a chat is waiting for you" : "Chat history"}
+            className="relative text-muted-foreground"
           >
             <HistoryIcon />
+            {waiting && (
+              <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn ring-2 ring-background" />
+            )}
           </Button>
         </PopoverTrigger>
       </IconTip>
