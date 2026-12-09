@@ -177,9 +177,17 @@ function showcaseScript(
 
 /** Every kind of markdown in one answer. */
 function markdownScript(): SessionEventBody[] {
-  return showcaseScript("Every kind of markdown", "Show me every kind of markdown you can write.", [
-    { id: "md", text: MARKDOWN_SAMPLE },
-  ]);
+  return showcaseScript(
+    "Every kind of markdown",
+    [
+      "Show me every kind of **Markdown** you can write, including inline math like $a^2 + b^2 = c^2$ and a displayed equation:",
+      "",
+      "$$",
+      String.raw`\sum_{k=1}^{n} k = \frac{n(n+1)}{2}`,
+      "$$",
+    ].join("\n"),
+    [{ id: "md", text: MARKDOWN_SAMPLE }],
+  );
 }
 
 /** One answer per Mermaid diagram type, each a fenced `mermaid` block under a heading. */

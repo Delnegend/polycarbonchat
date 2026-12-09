@@ -51,8 +51,8 @@ export function UserMessage({ item, session }: { item: Item<"user">; session: Se
         )}
         {item.text.trim() && (
           <Bubble variant="muted" align="end" className="max-w-[88%]">
-            <BubbleContent className="rounded-[10px] px-3 py-2 text-sm leading-[1.5] whitespace-pre-wrap select-text">
-              {item.text}
+            <BubbleContent className="rounded-[10px]">
+              <Markdown text={item.text} />
             </BubbleContent>
           </Bubble>
         )}
