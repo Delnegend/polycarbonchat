@@ -54,3 +54,21 @@ export function bytesOfBase64(data: string): number {
   const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
   return Math.floor((data.length * 3) / 4) - padding;
 }
+
+/**
+ * What a chat has cost so far, such as "$0.42": in the currency the agent reported, or with its code after the
+ * number when this computer does not know that code. Under a cent it says so instead of showing "$0.00".
+ */
+export function formatCost(cost: { amount: number; currency: string }, locale?: string): string {
+  if (!Number.isFinite(cost.amount) || cost.amount <= 0) return "";
+  const format = (amount: number) => {
+    try {
+      return new Intl.NumberFormat(locale, { style: "currency", currency: cost.currency }).format(
+        amount,
+      );
+    } catch {
+      return `${amount.toFixed(2)} ${cost.currency}`;
+    }
+  };
+  return cost.amount < 0.01 ? `<${format(0.01)}` : format(cost.amount);
+}
