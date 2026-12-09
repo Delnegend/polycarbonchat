@@ -12,12 +12,14 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { IconTip, useTipGuard } from "./icon-tip";
-import { relativeTime } from "@/lib/format";
 import { chatActivity } from "@/lib/activity";
+import { relativeTime } from "@/lib/format";
 import { actions, allSessions, isPinned, sessionTitle, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { SessionMeta } from "@shared/protocol";
+import { IconTip, useTipGuard } from "./icon-tip";
+
+import { AgentIcon } from "./agent-icon";
 
 /** Chat history: open chats first, then whatever the agents remember from earlier. */
 export function SessionPicker() {
@@ -49,19 +51,22 @@ export function SessionPicker() {
 
   const row = (meta: SessionMeta) => {
     const agent = store.agents.find((a) => a.id === meta.agentId);
+    const agentName = agent?.name ?? meta.agentId;
     const title = sessionTitle(meta, store.states[meta.sessionId], store.marks);
     const activity = chatActivity(store.states[meta.sessionId]);
     const pin = isPinned(store.marks, meta);
     return (
       <CommandItem
         key={meta.sessionId}
-        value={`${title} ${agent?.name ?? ""} ${meta.sessionId}`}
+        value={`${title} ${agentName} ${meta.sessionId}`}
         onSelect={() => {
           actions.openSession(meta);
           setOpen(false);
         }}
         className="group/row h-8 gap-2 py-0"
       >
+        <AgentIcon agent={agent ?? { name: agentName, icon: null }} fallback="generic" />
+        <span className="min-w-0 flex-1 truncate text-ui">{title}</span>
         {activity === "needs-you" && (
           <span
             role="img"
@@ -71,10 +76,6 @@ export function SessionPicker() {
           />
         )}
         {activity === "working" && <Spinner className="size-3 shrink-0 text-faint" />}
-        <span className="min-w-0 flex-1 truncate text-ui">{title}</span>
-        <span className="w-16 shrink-0 truncate text-xs text-faint" title={agent?.name}>
-          {agent?.name}
-        </span>
         <span className="w-11 shrink-0 text-right text-xs whitespace-nowrap text-faint tabular-nums">
           {relativeTime(meta.updatedAt)}
         </span>
