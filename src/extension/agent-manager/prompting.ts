@@ -16,7 +16,7 @@ import type { Recaps } from "./recaps";
  * What to send the agent for a message: the text, and each attachment in the form the agent accepts (a link to a
  * file, the selected text itself, or an image). What it cannot take is left out, or folded into the text.
  */
-export function buildPrompt(
+function buildPrompt(
   caps: acp.PromptCapabilities | undefined,
   text: string,
   attachments: Attachment[],
@@ -48,7 +48,7 @@ export function buildPrompt(
 }
 
 /** The `_meta` to send with a message to this agent, if it has any: `{ _meta }` to spread into the request, else nothing. */
-export function promptMeta(config: ResolvedAgent): { _meta?: Record<string, unknown> } {
+function promptMeta(config: ResolvedAgent): { _meta?: Record<string, unknown> } {
   const meta = harnessFor({ config })?.promptMeta?.();
   return meta ? { _meta: meta } : {};
 }

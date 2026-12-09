@@ -4,14 +4,14 @@ import * as vscode from "vscode";
 import { BROWSER_COMMAND, BROWSER_SERVER_NAME, type BrowserResult } from "../../shared/browser";
 import { McpBrowserServer, type BrowserRelay } from "./mcp-server";
 
-export const COMPANION_MISSING =
+const COMPANION_MISSING =
   "Browser tools need the PolycarbonChat Companion extension, which drives VS Code's integrated browser on your own computer. Install it in VS Code on your own computer (not in the remote window).";
 
 /**
  * Carries a call to the companion. VS Code sends a command to whichever computer has it, so this reaches the
  * companion on the user's own computer even when PolycarbonChat runs in a remote window or a dev container.
  */
-export const relayThroughVscode: BrowserRelay = async (call) => {
+const relayThroughVscode: BrowserRelay = async (call) => {
   try {
     const answer = await vscode.commands.executeCommand<BrowserResult | undefined>(
       BROWSER_COMMAND,

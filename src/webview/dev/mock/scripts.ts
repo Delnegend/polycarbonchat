@@ -5,7 +5,7 @@ import { MERMAID_SAMPLES } from "../mermaid-samples";
 import { CWD, NEW_CODE, OLD_CODE, SAMPLE_PNG } from "./fixtures";
 import { COMMANDS, READY } from "./session-config";
 
-export function richScript(): SessionEventBody[] {
+function richScript(): SessionEventBody[] {
   const update = (
     u: Extract<SessionEventBody, { type: "update" }>["update"],
   ): SessionEventBody => ({

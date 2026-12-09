@@ -69,10 +69,12 @@ The fake host only exists under `just dev`. The built extension (`just build`) t
 
 ```bash
 just dev      # the chat UI in a browser, with a scripted fake agent
-just check    # format, lint (type-aware), type check and tests, without changing any file
+just check    # format, lint, type check, unused exports and tests, without changing any file
 just test     # unit tests, watching for changes
 just build    # builds everything and packages polycarbonchat.vsix and polycarbonchat-companion.vsix
 ```
+
+The unused-export check covers TypeScript values and types, including usage from tests and scripts. It leaves the shared shadcn components' exports alone so those components can be regenerated without pruning their public API.
 
 `just build` also builds the PolycarbonChat Companion in `companion/` as `polycarbonchat-companion.vsix`. To press F5 in VS Code, run `just build` first.
 

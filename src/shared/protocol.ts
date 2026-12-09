@@ -26,7 +26,7 @@ export type AgentConfig = {
   env?: Record<string, string>;
 };
 
-export type AgentStatus = "idle" | "starting" | "ready" | "auth_required" | "error";
+type AgentStatus = "idle" | "starting" | "ready" | "auth_required" | "error";
 
 /**
  * How a message the user sent can be edited and sent again, for agents that have a way: "rewind" takes the message

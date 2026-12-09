@@ -8,6 +8,7 @@ dev *args:
 # The CI gate. Only verifies, never rewrites files.
 check:
     bunx vp check
+    bunx --no-install knip
     bunx vp test run
 
 # The unit tests, watching for changes (extra arguments go to the runner).

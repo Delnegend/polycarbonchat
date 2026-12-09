@@ -739,7 +739,7 @@ export const actions = {
 // ---- derived helpers ------------------------------------------------------
 
 /** A chat with nothing in it yet: no messages, nothing running, nothing waiting on the user. */
-export function isEmptySession(state: SessionState | undefined): boolean {
+function isEmptySession(state: SessionState | undefined): boolean {
   return (
     !!state &&
     state.items.length === 0 &&

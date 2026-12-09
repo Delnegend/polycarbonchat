@@ -55,7 +55,7 @@ function pick(input: Record<string, unknown> | null, keys: string[]): string | u
   return undefined;
 }
 
-export function contentText(content: acp.ToolCallContent[]): string {
+function contentText(content: acp.ToolCallContent[]): string {
   const parts: string[] = [];
   for (const entry of content) {
     if (entry.type !== "content") continue;

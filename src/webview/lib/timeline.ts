@@ -13,7 +13,7 @@ export type Block =
     }
   | { type: "group"; id: string; items: TimelineItem[]; open: boolean };
 
-export function toolCategory(kind: acp.ToolKind): DetailCategory {
+function toolCategory(kind: acp.ToolKind): DetailCategory {
   if (kind === "execute") return "shell";
   if (kind === "edit" || kind === "delete" || kind === "move") return "edit";
   return "tools";

@@ -68,7 +68,7 @@ export type Run = {
 };
 
 /** Cancels everything a run still has waiting, or, with an owner, only that owner's. */
-export function cancelTimers(run: Run, owner?: string): void {
+function cancelTimers(run: Run, owner?: string): void {
   for (const [who, timers] of run.timers) {
     if (owner !== undefined && who !== owner) continue;
     for (const timer of timers) clearTimeout(timer);

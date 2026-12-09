@@ -1,8 +1,8 @@
 import { matchStarts } from "./chat-search";
 
 /** The CSS names of the two highlights: every match, and the one the user is on. */
-export const HIT = "search-hit";
-export const CURRENT = "search-current";
+const HIT = "search-hit";
+const CURRENT = "search-current";
 
 type HighlightRegistry = {
   set(name: string, highlight: unknown): void;
@@ -12,9 +12,6 @@ const registry = (): HighlightRegistry | undefined =>
   (globalThis.CSS as unknown as { highlights?: HighlightRegistry } | undefined)?.highlights;
 const Highlight = (): (new (...ranges: Range[]) => unknown) | undefined =>
   (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
-
-/** Whether this browser can colour text it did not wrap in an element (the CSS Custom Highlight API). */
-export const canHighlight = (): boolean => !!registry() && !!Highlight();
 
 /** Every match of `query` in the text under `root`, as ranges, in the order of the page. A match inside one text node only. */
 export function rangesFor(root: Element, query: string): Range[] {

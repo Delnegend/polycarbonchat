@@ -7,7 +7,7 @@
  */
 
 /** One choice in a pick-one or pick-several field. */
-export type ElicitationOption = { value: string; title: string; description?: string };
+type ElicitationOption = { value: string; title: string; description?: string };
 
 type FieldBase = {
   /** The key the answer goes under, as the agent named it. */
@@ -17,7 +17,7 @@ type FieldBase = {
   required: boolean;
 };
 
-export type TextFormat = "email" | "uri" | "date" | "date-time";
+type TextFormat = "email" | "uri" | "date" | "date-time";
 
 export type ElicitationField = FieldBase &
   (

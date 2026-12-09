@@ -60,17 +60,11 @@ const ALIASES: Record<string, string> = {
   jsonl: "json",
 };
 
-export function resolveLanguage(lang: string | undefined): string | null {
+function resolveLanguage(lang: string | undefined): string | null {
   if (!lang) return null;
   const key = lang.toLowerCase();
   const name = ALIASES[key] ?? key;
   return name in LANGUAGES ? name : null;
-}
-
-export function languageFromPath(path: string): string | null {
-  const ext = path.split(".").pop() ?? "";
-  if (/(^|[\\/])Dockerfile$/.test(path)) return "dockerfile";
-  return resolveLanguage(ext);
 }
 
 let highlighter: Promise<HighlighterCore> | null = null;

@@ -14,7 +14,7 @@ export type Runtime = {
 };
 
 /** A question in the shape of a form that an agent is waiting on. */
-export type PendingElicitation = {
+type PendingElicitation = {
   respond: (response: acp.CreateElicitationResponse) => void;
   /** The fields it asks for (a form question). */
   fields?: ElicitationField[];

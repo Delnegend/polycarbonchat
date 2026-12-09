@@ -234,7 +234,7 @@ function SideChevron({
   return <Icon className={className} />;
 }
 
-export function OptionPicker({
+function OptionPicker({
   icon: Icon,
   leading,
   title,
@@ -422,19 +422,6 @@ export function OptionPicker({
       </PopoverContent>
     </Popover>
   );
-}
-
-/** A short list without favourites, such as the agent list on the start page. */
-export function PickerPill(props: {
-  icon?: LucideIcon;
-  leading?: ReactNode;
-  title: string;
-  label: string;
-  value: string;
-  options: PickerOption[];
-  onSelect: (value: string) => void;
-}) {
-  return <OptionPicker {...props} />;
 }
 
 const CATEGORY_ICON: Record<string, LucideIcon> = {

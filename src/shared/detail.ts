@@ -18,7 +18,7 @@ export type DetailCategory = (typeof detailCategories)[number];
 export type Placement = "separate" | "grouped" | "hidden";
 
 /** Whether a command, edit or thought shows its output open or collapsed to one line. */
-export type Expansion = "collapsed" | "expanded";
+type Expansion = "collapsed" | "expanded";
 
 export type Detail = {
   shell: { placement: Placement; details: Expansion };
@@ -120,11 +120,4 @@ export function isDetailPreset(value: unknown): value is DetailPreset {
 
 export function detailOf(preset: DetailPreset | undefined): Detail {
   return detailPresets[preset ?? DEFAULT_DETAIL].value;
-}
-
-/** True when some activity is hidden or folded away, so the status line should say what is going on. */
-export function hidesActivity(detail: Detail): boolean {
-  return (["shell", "edit", "thinking", "tools", "agents"] as const).some(
-    (c) => detail[c].placement !== "separate",
-  );
 }

@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "src/extension/extension.ts",
+    "src/companion/extension.ts",
+    "src/**/*.test.{ts,tsx}",
+    "src/extension/fixtures/fake-agent.ts",
+    "scripts/*.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts"],
+  "include": ["exports", "types"],
+  "ignoreIssues": {
+    "src/webview/components/ui/**": ["exports", "types"]
+  }
+}

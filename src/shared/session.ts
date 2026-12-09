@@ -9,7 +9,7 @@ import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
 import { chosenLabels } from "./efforts";
 import { mergeTerminal } from "./terminal";
 
-export type ToolStatus = acp.ToolCallStatus | "cancelled";
+type ToolStatus = acp.ToolCallStatus | "cancelled";
 
 export type TimelineItem =
   | {
@@ -83,7 +83,7 @@ export type PermissionRequest = {
 export type PlanState = { entries: acp.PlanEntry[]; markdown?: string };
 
 /** What a subagent is doing, as it reports it. Null until it says anything. */
-export type SubagentWork = "running" | "idle" | "requires_action" | "unknown";
+type SubagentWork = "running" | "idle" | "requires_action" | "unknown";
 
 /** A worker session the agent started to do part of the job. Its steps are kept apart from the chat's own. */
 export type SubagentState = {
@@ -386,7 +386,7 @@ export function activeNextPrompt(state: SessionState): string | null {
  * The paths in an agent's report of the files it changed (a `session_info_update` carrying it in its `_meta`), or
  * null when the update is not such a report or says it has nothing to report.
  */
-export function changedFilesOf(meta: unknown): string[] | null {
+function changedFilesOf(meta: unknown): string[] | null {
   const air = (
     meta as { jetbrains?: { air?: { agentFileChangeReport?: unknown } } } | null | undefined
   )?.jetbrains?.air?.agentFileChangeReport as { status?: unknown; paths?: unknown } | undefined;

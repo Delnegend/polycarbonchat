@@ -1,6 +1,6 @@
 import { structuredPatch } from "diff";
 
-export type DiffRow =
+type DiffRow =
   | { type: "hunk"; text: string }
   | { type: "ctx" | "add" | "del"; oldNo?: number; newNo?: number; text: string };
 

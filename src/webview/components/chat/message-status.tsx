@@ -27,7 +27,7 @@ import { IconTip } from "./icon-tip";
  * appears) but only shows while the pointer is over the message, or a button in it has the keyboard's focus. The
  * message around it must be a `group/status`.
  */
-export function StatusLine({
+function StatusLine({
   text,
   tookMs,
   mode,
