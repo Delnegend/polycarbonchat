@@ -85,6 +85,7 @@ describe("the Claude adapter's extras", () => {
       };
       expect(meta.jetbrains.air.agentFileChangeReportRequest.version).toBe(1);
       expect(meta.jetbrains.air.agentFileChangeReportRequest.requestId).toMatch(/^[\w.:-]{1,128}$/);
+      expect(state().changedFiles).toEqual(["/work/by-helper.ts"]);
     } finally {
       manager.dispose();
     }

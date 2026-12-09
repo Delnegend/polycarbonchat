@@ -17,6 +17,7 @@ import { projectTimeline } from "@/lib/timeline";
 import { detailOf, type DetailPreset } from "@shared/detail";
 import type { SessionState } from "@shared/session";
 
+import { ChangesCard } from "./changes-card";
 import { ChatSearch, SearchFocusProvider, STEP_ATTR, stepIds } from "./chat-search";
 import { ItemView } from "./item-view";
 import { ActivityGroup } from "./tool-group";
@@ -134,6 +135,12 @@ export function Timeline({
                   )}
                 </MessageScrollerItem>
               ))}
+              {/* A card for what the latest task changed, once it has finished. Its edits are not in the chat's rows. */}
+              {preset !== "messages" && (
+                <MessageScrollerItem messageId="changes" className="empty:hidden">
+                  <ChangesCard session={session} cwd={cwd} />
+                </MessageScrollerItem>
+              )}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <ChatSearch session={session} cwd={cwd} onFocusChange={setSearched} />

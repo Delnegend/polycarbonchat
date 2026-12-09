@@ -117,6 +117,11 @@ export type SessionState = {
   usage: { used: number; size: number; cost?: { amount: number; currency: string } | null } | null;
   /** The prompt the agent predicts the user will send next, if it has said (see `activeNextPrompt`). */
   nextPrompt: string | null;
+  /**
+   * The files the agent says it changed in the latest task, when it reports them (some agents do, including edits by
+   * its helpers that the chat holds no diff for). Null until it has said.
+   */
+  changedFiles: string[] | null;
   terminals: Record<string, TerminalSnapshot>;
   /** Every subagent in this chat, however deeply nested, by session id. */
   subagents: Record<string, SubagentState>;
@@ -144,6 +149,7 @@ export function createSessionState(id: string): SessionState {
     configOptions: [],
     usage: null,
     nextPrompt: null,
+    changedFiles: null,
     terminals: {},
     subagents: {},
     seq: 0,
@@ -375,6 +381,18 @@ export function activeNextPrompt(state: SessionState): string | null {
 }
 
 /**
+ * The paths in an agent's report of the files it changed (a `session_info_update` carrying it in its `_meta`), or
+ * null when the update is not such a report or says it has nothing to report.
+ */
+export function changedFilesOf(meta: unknown): string[] | null {
+  const air = (
+    meta as { jetbrains?: { air?: { agentFileChangeReport?: unknown } } } | null | undefined
+  )?.jetbrains?.air?.agentFileChangeReport as { status?: unknown; paths?: unknown } | undefined;
+  if (!air || air.status !== "reported" || !Array.isArray(air.paths)) return null;
+  return air.paths.filter((p): p is string => typeof p === "string" && p !== "");
+}
+
+/**
  * Remembers a position the agent announced on the user's message it belongs to. A position before a named message
  * (what a replay announces) belongs to that message. One announced as the message is sent lies after whatever came
  * before it and names no message, so it belongs to the latest message that has none yet. An update for a position
@@ -447,8 +465,11 @@ function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number)
         : state;
     case "config_option_update":
       return { ...state, configOptions: update.configOptions };
-    case "session_info_update":
-      return update.title === undefined ? state : { ...state, title: update.title ?? null };
+    case "session_info_update": {
+      const changed = changedFilesOf(update._meta);
+      const next = changed ? { ...state, changedFiles: changed } : state;
+      return update.title === undefined ? next : { ...next, title: update.title ?? null };
+    }
     case "cursor_update":
       return applyCursor(state, update);
     case "usage_update":
@@ -690,7 +711,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         seq,
       );
       // The prediction was for this prompt, and is spent.
-      return { ...next, running: true, turnStartedAt: at, nextPrompt: null };
+      return { ...next, running: true, turnStartedAt: at, nextPrompt: null, changedFiles: null };
     }
     case "rewound": {
       let seen = -1;
@@ -713,6 +734,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         permissions: [],
         elicitations: [],
         nextPrompt: null,
+        changedFiles: null,
         subagents: Object.fromEntries(
           Object.entries(state.subagents).filter(([id]) => kept.has(id)),
         ),

@@ -889,3 +889,50 @@ describe("a chat rewound to a message", () => {
     expect(Object.keys(state.subagents)).toEqual(["keep"]);
   });
 });
+
+describe("the files the agent says it changed", () => {
+  const report = (paths: unknown, status = "reported"): SessionEvent =>
+    ev({
+      type: "update",
+      update: {
+        sessionUpdate: "session_info_update",
+        _meta: {
+          jetbrains: {
+            air: { agentFileChangeReport: { version: 1, requestId: "r", status, paths } },
+          },
+        },
+      } as never,
+    });
+
+  it("keeps the paths of a report", () => {
+    expect(reduceAll("s", [prompt("x"), report(["/a/b.ts", "/a/c.ts"])]).changedFiles).toEqual([
+      "/a/b.ts",
+      "/a/c.ts",
+    ]);
+  });
+
+  it("is null until there is one, and for a report that says it is unavailable", () => {
+    expect(reduceAll("s", [prompt("x")]).changedFiles).toBeNull();
+    expect(reduceAll("s", [prompt("x"), report(undefined, "unavailable")]).changedFiles).toBeNull();
+  });
+
+  it("keeps only text paths", () => {
+    expect(reduceAll("s", [report(["/a", 1, null, ""])]).changedFiles).toEqual(["/a"]);
+  });
+
+  it("is forgotten when the next message is sent, and when the chat is rewound", () => {
+    const withReport = [prompt("x"), report(["/a"])];
+    expect(reduceAll("s", [...withReport, prompt("y")]).changedFiles).toBeNull();
+    expect(
+      reduceAll("s", [...withReport, ev({ type: "rewound", userIndex: 0 })]).changedFiles,
+    ).toBeNull();
+  });
+
+  it("does not disturb the title that comes with another update", () => {
+    const state = reduceAll("s", [
+      ev({ type: "update", update: { sessionUpdate: "session_info_update", title: "T" } }),
+      report(["/a"]),
+    ]);
+    expect(state.title).toBe("T");
+  });
+});
