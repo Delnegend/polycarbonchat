@@ -8,7 +8,8 @@ import type { SessionEvent } from "./protocol";
  *
  * The settings the old chat started with (`ready`) are kept, because they say which mode and model each message was
  * sent in. Left out are the things that belong to the moment and not to the conversation: permission questions,
- * questions in the shape of a form, errors, and the agent's guess at what the user will say next.
+ * questions in the shape of a form, errors, the agent's guess at what the user will say next, and the positions
+ * it announced.
  */
 export function eventsToFork(events: readonly SessionEvent[]): SessionEvent[] {
   return events.filter(
@@ -18,7 +19,12 @@ export function eventsToFork(events: readonly SessionEvent[]): SessionEvent[] {
       e.type !== "elicitation_request" &&
       e.type !== "elicitation_resolved" &&
       e.type !== "error" &&
-      !(e.type === "update" && e.update.sessionUpdate === "prompt_suggestions_update"),
+      // The new chat holds none of the old chat's positions: asking the agent for one would be refused.
+      !(
+        e.type === "update" &&
+        (e.update.sessionUpdate === "prompt_suggestions_update" ||
+          e.update.sessionUpdate === "cursor_update")
+      ),
   );
 }
 

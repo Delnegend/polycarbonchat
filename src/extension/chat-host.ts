@@ -425,6 +425,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           message.favorite,
         );
         return;
+      case "session/rewind":
+        await this.manager.rewindSession(message.sessionId, message.cursorId, message.userIndex);
+        return;
+      case "session/edit-fork":
+        await this.manager.editFork(message.sessionId, message.fromEnd, message.text);
+        return;
       case "marks/pin":
         this.manager.pinChat(message.agentId, message.sessionId, message.pinned);
         return;

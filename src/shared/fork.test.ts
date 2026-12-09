@@ -30,6 +30,39 @@ const history = (): SessionEvent[] => [
   ev({ type: "turn_end", stopReason: "end_turn" }),
 ];
 
+describe("eventsToFork and the agent's positions", () => {
+  const withCursors = (): SessionEvent[] => [
+    ev({ type: "user_prompt", messageId: "m1", text: "one", attachments: [] }),
+    ev({
+      type: "update",
+      update: {
+        sessionUpdate: "cursor_update",
+        cursorId: "c1",
+        anchor: { type: "agent_message", messageId: "a", position: "after" },
+      } as never,
+    }),
+    ev({ type: "turn_end", stopReason: "end_turn" }),
+    ev({ type: "user_prompt", messageId: "m2", text: "two", attachments: [] }),
+    ev({ type: "rewound", userIndex: 1 }),
+  ];
+
+  it("leaves out the positions: the new chat holds none of the old chat's", () => {
+    const forked = eventsToFork(withCursors());
+    expect(
+      forked.some((e) => e.type === "update" && e.update.sessionUpdate === "cursor_update"),
+    ).toBe(false);
+    const items = reduceAll("s", forked).items;
+    expect(items.flatMap((i) => (i.kind === "user" ? [i.cursor] : []))).toEqual([undefined]);
+  });
+
+  it("keeps a rewind, so a chat that was rewound is forked as it stands", () => {
+    const texts = reduceAll("s", eventsToFork(withCursors())).items.flatMap((i) =>
+      i.kind === "user" ? [i.text] : [],
+    );
+    expect(texts).toEqual(["one"]);
+  });
+});
+
 describe("eventsToFork", () => {
   it("keeps the conversation and its settings, in order, and leaves out permission questions and errors", () => {
     const forked = eventsToFork(history());

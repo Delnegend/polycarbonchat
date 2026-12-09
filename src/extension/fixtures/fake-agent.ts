@@ -15,6 +15,9 @@
  * FAKE_COMMANDS announces two slash commands the moment a session is created: "after" right behind the answer
  * that creates it, "before" ahead of that answer (agents differ in which they do). FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
  * forked it reports the MCP servers it was given. It reports what it did on stderr.
+ * FAKE_REWIND=on behaves like the Claude adapter towards a client that says it is JetBrains AIR: it announces where
+ * each message lies (`cursor_update`), can rewind to one (`_session/rewind`, which FAKE_REWIND_REFUSE=<reason> refuses),
+ * and reports the files it changed to a client that asks.
  *
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
  * "fast" has none.
@@ -139,6 +142,11 @@ async function runWithSubagent(parent: string): Promise<void> {
   });
 }
 
+let cursorsOffered = false;
+let airRewind = false;
+let airReport = false;
+let promptCount = 0;
+
 connection = acp
   .agent({ name: "fake" })
   .onRequest(acp.methods.agent.initialize, ({ params }) => {
@@ -151,6 +159,19 @@ connection = acp
     )?.session?.promptSuggestions;
     suggestionsOffered = Boolean(offered);
     console.error(`client-suggestions=${JSON.stringify(offered ?? null)}`);
+    const caps = params.clientCapabilities as
+      | {
+          session?: { cursors?: unknown };
+          _meta?: { jetbrains?: { air?: { version?: number; capabilities?: string[] } } };
+        }
+      | undefined;
+    const air = caps?._meta?.jetbrains?.air;
+    cursorsOffered = caps?.session?.cursors != null;
+    airRewind = air?.version === 1 && air.capabilities?.includes("sessionRewind") === true;
+    airReport = air?.version === 1 && air.capabilities?.includes("agentFileChangeReport") === true;
+    console.error(
+      `client-cursors=${cursorsOffered} air-rewind=${airRewind} air-report=${airReport}`,
+    );
     return {
       protocolVersion: acp.PROTOCOL_VERSION,
       agentInfo: { name: process.env.FAKE_NAME ?? "fake", version: "0.0.0" },
@@ -255,6 +276,48 @@ connection = acp
         });
         break;
     }
+    if (process.env.FAKE_REWIND === "on") {
+      const meta = (params as { _meta?: { jetbrains?: { air?: Record<string, unknown> } } })._meta;
+      const request = meta?.jetbrains?.air?.agentFileChangeReportRequest as
+        | { requestId?: string }
+        | undefined;
+      console.error(`prompt-meta=${JSON.stringify(meta ?? null)}`);
+      if (cursorsOffered) {
+        // The position before this message, as the adapter announces it for a message that was just sent.
+        await connection!.client.notify(acp.methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: "cursor_update",
+            cursorId: `before:u${++promptCount}`,
+            capabilities: airRewind ? { fork: {}, rewind: {} } : { fork: {} },
+            anchor: { type: "agent_message", messageId: "a", position: "after" },
+          },
+        } as never);
+      }
+      if (airReport && request?.requestId) {
+        await connection!.client.notify(acp.methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: "session_info_update",
+            _meta: {
+              jetbrains: {
+                air: {
+                  version: 1,
+                  agentFileChangeReport: {
+                    version: 1,
+                    requestId: request.requestId,
+                    status: "reported",
+                    paths: ["/work/by-helper.ts"],
+                    declaredComplete: false,
+                    truncated: false,
+                  },
+                },
+              },
+            },
+          },
+        } as never);
+      }
+    }
     // Only to a client that said it can offer one, as the protocol asks.
     if (process.env.FAKE_SUGGEST === "on" && suggestionsOffered) {
       await connection!.client.notify(acp.methods.client.session.update, {
@@ -324,6 +387,18 @@ connection = acp
       }
       console.error(`session-forked ${params.sessionId} -> ${sessionId}`);
       return { sessionId, configOptions: options(state) };
+    },
+  )
+  // Rewinding is an extra of the Claude adapter, not part of the protocol: a custom method, as it is there.
+  .onRequest<{ sessionId: string; cursorId: string }, { rewound: boolean; reason?: string }>(
+    "_session/rewind",
+    { parse: (raw) => raw as { sessionId: string; cursorId: string } },
+    ({ params }) => {
+      console.error(`rewind ${params.sessionId} ${params.cursorId}`);
+      if (!airRewind) throw acp.RequestError.methodNotFound("_session/rewind");
+      return process.env.FAKE_REWIND_REFUSE
+        ? { rewound: false, reason: process.env.FAKE_REWIND_REFUSE }
+        : { rewound: true };
     },
   )
   .onRequest(acp.methods.agent.session.list, () => ({

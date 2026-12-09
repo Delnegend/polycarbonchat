@@ -2,6 +2,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import { AgentConnection, AgentStartError, type ClientHandlers } from "../agent-connection";
+import { harnessFor } from "../harnesses";
 import { TerminalManager } from "../terminals";
 import { getContext, readTextFile, writeTextFile } from "../workspace";
 import type { BlankChats } from "./blank-chats";
@@ -101,6 +102,7 @@ export class Connections {
           // Read as the agent starts: it is told once, so changing the setting applies when the agent restarts.
           promptSuggestions:
             vscode.workspace.getConfiguration("polycarbonchat").get("promptSuggestions") !== false,
+          clientMeta: harnessFor({ config: runtime.config })?.clientMeta,
         },
       );
       runtime.conn = conn;

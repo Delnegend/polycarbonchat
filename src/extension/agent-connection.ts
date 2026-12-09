@@ -4,6 +4,7 @@ import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { AgentConfig } from "../shared/protocol";
+import { tapCursors } from "./cursor-tap";
 
 export type ClientHandlers = {
   onUpdate(sessionId: string, update: acp.SessionUpdate): void;
@@ -78,6 +79,8 @@ export class AgentConnection {
     options: {
       /** Ask the agent to guess what the user will say next (it costs the agent a request per turn). */
       promptSuggestions?: boolean;
+      /** What the agent asks to be told about the client, to switch on its extras (see `Harness.clientMeta`). */
+      clientMeta?: Record<string, unknown>;
     } = {},
   ): Promise<AgentConnection> {
     const child = spawn(config.command, config.args ?? [], {
@@ -127,7 +130,8 @@ export class AgentConnection {
 
       const stream = acp.ndJsonStream(
         Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
-        Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+        // The library drops the `rewind` of a position (see `cursor-tap.ts`), so it is kept on the way in.
+        tapCursors(Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>),
       );
 
       const app = acp
@@ -176,8 +180,13 @@ export class AgentConnection {
             subagents: {},
             // Lets the agent ask the user questions in the shape of a form, or to visit a page.
             elicitation: { form: {}, url: {} },
-            // Lets the agent say what it expects the user to send next, to be offered in the empty chat box.
-            ...(options.promptSuggestions ? { session: { promptSuggestions: {} } } : {}),
+            // Lets the agent say where each message of the user lies in the conversation (the positions an edit goes
+            // back to, for agents that announce them), and what it expects the user to send next.
+            session: {
+              cursors: {},
+              ...(options.promptSuggestions ? { promptSuggestions: {} } : {}),
+            },
+            ...(options.clientMeta ? { _meta: options.clientMeta } : {}),
           },
           clientInfo: { name: "polycarbonchat", title: "PolycarbonChat", version },
         }),

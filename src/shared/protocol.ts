@@ -28,10 +28,19 @@ export type AgentConfig = {
 
 export type AgentStatus = "idle" | "starting" | "ready" | "auth_required" | "error";
 
+/**
+ * How a message the user sent can be edited and sent again, for agents that have a way: "rewind" takes the message
+ * and everything after it out of the same chat, "fork" opens a new chat as it was before the message. An agent with
+ * neither has no edit (the button is not shown).
+ */
+export type EditKind = "rewind" | "fork";
+
 export type AgentState = {
   id: string;
   name: string;
   icon?: string | null;
+  /** How its messages can be edited, if they can. */
+  editing?: EditKind;
   status: AgentStatus;
   error?: string;
   info?: acp.Implementation | null;
@@ -83,6 +92,11 @@ export type SessionEventBody =
       subagentId?: string;
     }
   | { type: "user_prompt"; messageId: string; text: string; attachments: Attachment[] }
+  /**
+   * The agent took a message of the user, and everything after it, out of the chat. `userIndex` counts the user's
+   * messages from 0: it is the first one that is gone.
+   */
+  | { type: "rewound"; userIndex: number }
   | { type: "turn_end"; stopReason: acp.StopReason }
   | { type: "error"; message: string }
   | {
@@ -224,6 +238,16 @@ export type WebviewToHost =
   | { type: "detail/set"; detail: DetailPreset }
   /** Start a new chat that is a copy of this one, from the same place in the conversation. */
   | { type: "session/fork"; sessionId: string }
+  /**
+   * Take a message of the user, and everything after it, out of the chat (agents that can "rewind"). `cursorId` is
+   * the position the agent announced for the message; `userIndex` counts the user's messages from 0.
+   */
+  | { type: "session/rewind"; sessionId: string; cursorId: string; userIndex: number }
+  /**
+   * Open a new chat as it was before a message of the user (agents that can "fork"). The message is told by how many
+   * of the user's messages come after it, and by its text, so the host can check it found the right one.
+   */
+  | { type: "session/edit-fork"; sessionId: string; fromEnd: number; text: string }
   | { type: "bionic/set"; bionic: number }
   | { type: "bionic/weights/set"; weights: BionicWeights }
   /** Look for agents installed on this computer that are not set up yet. */

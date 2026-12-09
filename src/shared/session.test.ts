@@ -676,3 +676,216 @@ describe("the agent's guess at what the user will say next", () => {
     expect(activeNextPrompt(form)).toBeNull();
   });
 });
+
+const cursor = (
+  cursorId: string,
+  anchor: Record<string, unknown> | undefined,
+  capabilities?: Record<string, unknown> | null,
+): SessionEvent =>
+  ev({
+    type: "update",
+    update: { sessionUpdate: "cursor_update", cursorId, anchor, capabilities } as never,
+  });
+const user = (text: string, messageId?: string): SessionEvent =>
+  ev({
+    type: "update",
+    update: { sessionUpdate: "user_message_chunk", content: { type: "text", text }, messageId },
+  });
+const prompt = (text: string): SessionEvent =>
+  ev({ type: "user_prompt", messageId: `m-${text}`, text, attachments: [] });
+const userItems = (state: ReturnType<typeof reduceAll>) =>
+  state.items.flatMap((i) => (i.kind === "user" ? [i] : []));
+
+describe("positions the agent announces", () => {
+  it("puts a position before a named message on that message, as a replay announces them", () => {
+    const state = reduceAll("s", [
+      user("one", "u1"),
+      user("two", "u2"),
+      cursor(
+        "before:u2",
+        { type: "user_message", messageId: "u2", position: "before" },
+        { fork: {}, rewind: {} },
+      ),
+    ]);
+    expect(userItems(state).map((u) => u.cursor)).toEqual([
+      undefined,
+      { id: "before:u2", rewind: true },
+    ]);
+  });
+
+  it("says the agent cannot rewind to a position that only offers a fork", () => {
+    const state = reduceAll("s", [
+      user("one", "u1"),
+      cursor(
+        "before:u1",
+        { type: "user_message", messageId: "u1", position: "before" },
+        { fork: {} },
+      ),
+    ]);
+    expect(userItems(state)[0]?.cursor).toEqual({ id: "before:u1", rewind: false });
+  });
+
+  it("puts a position announced as a message is sent on the latest message that has none", () => {
+    const state = reduceAll("s", [
+      prompt("one"),
+      prompt("two"),
+      cursor(
+        "before:x",
+        { type: "agent_message", messageId: "a1", position: "after" },
+        { rewind: {} },
+      ),
+    ]);
+    expect(userItems(state).map((u) => u.cursor)).toEqual([
+      undefined,
+      { id: "before:x", rewind: true },
+    ]);
+  });
+
+  it("does not move a position onto a message that has one already", () => {
+    const state = reduceAll("s", [
+      prompt("one"),
+      cursor("c1", { type: "tool_call", toolCallId: "t", position: "after" }, { rewind: {} }),
+      cursor("c2", { type: "tool_call", toolCallId: "t", position: "after" }, { rewind: {} }),
+    ]);
+    expect(userItems(state)[0]?.cursor?.id).toBe("c1");
+  });
+
+  it("changes only what the agent can do when it says more of a position it already announced", () => {
+    const state = reduceAll("s", [
+      user("one", "u1"),
+      cursor(
+        "before:u1",
+        { type: "user_message", messageId: "u1", position: "before" },
+        { rewind: {} },
+      ),
+      cursor("before:u1", undefined, { fork: {} }),
+    ]);
+    expect(userItems(state)[0]?.cursor).toEqual({ id: "before:u1", rewind: false });
+  });
+
+  it("leaves what it can do alone when the update says nothing about it", () => {
+    const state = reduceAll("s", [
+      user("one", "u1"),
+      cursor(
+        "before:u1",
+        { type: "user_message", messageId: "u1", position: "before" },
+        { rewind: {} },
+      ),
+      cursor("before:u1", undefined, undefined),
+    ]);
+    expect(userItems(state)[0]?.cursor?.rewind).toBe(true);
+  });
+
+  it("ignores a position for a message it does not have, or before any message", () => {
+    expect(
+      reduceAll("s", [cursor("c", { type: "user_message", messageId: "zz", position: "before" })])
+        .items,
+    ).toEqual([]);
+    expect(
+      reduceAll("s", [cursor("c", { type: "tool_call", toolCallId: "t", position: "after" })])
+        .items,
+    ).toEqual([]);
+  });
+});
+
+describe("a chat rewound to a message", () => {
+  const chat = () => [
+    prompt("one"),
+    chunk("answer one"),
+    prompt("two"),
+    chunk("answer two"),
+    prompt("three"),
+    chunk("answer three"),
+  ];
+
+  it("loses that message of the user and everything after it", () => {
+    const state = reduceAll("s", [...chat(), ev({ type: "rewound", userIndex: 1 })]);
+    expect(
+      state.items.map((i) => (i.kind === "user" || i.kind === "assistant" ? i.text : i.kind)),
+    ).toEqual(["one", "answer one"]);
+  });
+
+  it("can rewind to the first message, which empties the chat", () => {
+    expect(reduceAll("s", [...chat(), ev({ type: "rewound", userIndex: 0 })]).items).toEqual([]);
+  });
+
+  it("is idle afterwards: nothing runs and nothing waits", () => {
+    const state = reduceAll("s", [
+      ...chat(),
+      ev({
+        type: "permission_request",
+        requestId: "p",
+        toolCall: { toolCallId: "t" },
+        options: [],
+      }),
+      ev({ type: "rewound", userIndex: 2 }),
+    ]);
+    expect(state.running).toBe(false);
+    expect(state.turnStartedAt).toBeNull();
+    expect(state.permissions).toEqual([]);
+    expect(state.nextPrompt).toBeNull();
+  });
+
+  it("can be followed by a new message, which is the first after the cut", () => {
+    const state = reduceAll("s", [
+      ...chat(),
+      ev({ type: "rewound", userIndex: 1 }),
+      prompt("two again"),
+    ]);
+    expect(userItems(state).map((u) => u.text)).toEqual(["one", "two again"]);
+    expect(state.running).toBe(true);
+  });
+
+  it("counts only the user's own messages", () => {
+    const withTools = [
+      prompt("one"),
+      ev({
+        type: "update",
+        update: { sessionUpdate: "tool_call", toolCallId: "t", title: "x", kind: "read" },
+      }),
+      chunk("between"),
+      prompt("two"),
+    ];
+    const state = reduceAll("s", [...withTools, ev({ type: "rewound", userIndex: 1 })]);
+    expect(state.items.map((i) => i.kind)).toEqual(["user", "tool", "assistant"]);
+  });
+
+  it("does nothing for a message that is not there", () => {
+    const events = chat();
+    const before = reduceAll("s", events);
+    expect(reduceAll("s", [...events, ev({ type: "rewound", userIndex: 9 })]).items).toEqual(
+      before.items,
+    );
+  });
+
+  it("drops the helpers that only the removed steps used, and keeps the others", () => {
+    const sub = (id: string, tool: string) => [
+      ev({
+        type: "update",
+        update: {
+          sessionUpdate: "subagent_update",
+          sessionId: id,
+          state: { state: "idle" },
+        } as never,
+      }),
+      ev({
+        type: "update",
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId: tool,
+          title: "Task",
+          kind: "other",
+          content: [{ type: "session", sessionId: id }],
+        },
+      }),
+    ];
+    const state = reduceAll("s", [
+      prompt("one"),
+      ...sub("keep", "t1"),
+      prompt("two"),
+      ...sub("gone", "t2"),
+      ev({ type: "rewound", userIndex: 1 }),
+    ]);
+    expect(Object.keys(state.subagents)).toEqual(["keep"]);
+  });
+});

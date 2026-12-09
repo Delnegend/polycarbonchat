@@ -1,4 +1,5 @@
-import type { AgentConfig, SessionMeta } from "../../shared/protocol";
+import type { AgentConfig, EditKind, SessionMeta } from "../../shared/protocol";
+import type { AgentConnection } from "../agent-connection";
 
 /** What is known about a running agent: how it is set up, and what it called itself when it started. */
 export type AgentIdentity = {
@@ -16,4 +17,24 @@ export type Harness = {
   matches(agent: AgentIdentity): boolean;
   /** Takes entries out of the history list that should not be shown. Never deletes anything. */
   filterHistory?(sessions: SessionMeta[], agent: AgentIdentity): Promise<SessionMeta[]>;
+  /** How a message sent to this agent can be edited and sent again, if it can. Without it the chat has no edit. */
+  editing?: EditKind;
+  /**
+   * What the agent asks the client to say about itself when it starts, in the client's capabilities (`_meta`), to
+   * switch on extras it offers only to clients that ask.
+   */
+  clientMeta?: Record<string, unknown>;
+  /** Extra data to send with every message (the prompt's `_meta`), for the extras `clientMeta` switched on. */
+  promptMeta?(): Record<string, unknown>;
+  /** For "rewind": takes the message at the position out of the chat, and everything after it. Throws, saying why, if it cannot. */
+  rewind?(conn: AgentConnection, sessionId: string, cursorId: string): Promise<void>;
+  /**
+   * For "fork": makes a new chat holding the conversation as it was before a message of the user, and returns its id.
+   * The message is the one with `fromEnd` of the user's messages after it, and it must say `text`: otherwise the agent's
+   * copy of the conversation is not what the chat shows, and nothing is done.
+   */
+  forkBefore?(
+    agent: AgentIdentity,
+    request: { sessionId: string; fromEnd: number; text: string },
+  ): Promise<string>;
 };

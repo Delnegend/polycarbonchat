@@ -20,6 +20,7 @@ import { create } from "zustand";
 
 import { bridge } from "./bridge";
 import { readDrafts, withDraft, type Drafts } from "./drafts";
+import { editBlocked, planEdit, type EditPlan } from "./edit";
 import { endedCleanly, enqueue, type QueuedMessage } from "./queue";
 import { promptHistory } from "./prompt-history-store";
 import { playSound } from "./sound";
@@ -68,8 +69,21 @@ export type Store = {
   marks: Marks;
   /** Unsent text for each chat (and for the start page, under `HOME_DRAFT`), kept across reloads. */
   drafts: Drafts;
+  /** Goes up whenever something outside the chat box wants the cursor in it. */
+  composerFocus: number;
   /** Messages written while the agent was working, by chat, to be sent as its turn ends. */
   queued: Record<string, QueuedMessage[]>;
+  /**
+   * A message being edited: it goes in the chat box when the agent has taken it back. `sessionId` is the chat the box
+   * is in (when the agent rewinds this chat), or null for the new chat that comes into view (when it forks).
+   */
+  pendingEdit: {
+    sessionId: string | null;
+    /** The chat the message is taken back from. */
+    from: string;
+    text: string;
+    attachments: Attachment[];
+  } | null;
 };
 
 /** Where the start page's unsent text is kept. */
@@ -102,8 +116,13 @@ export const useStore = create<Store>(() => ({
   pendingPrompt: null,
   marks: NO_MARKS,
   drafts: readDrafts(bridge.load("drafts")),
+  composerFocus: 0,
   queued: {},
+  pendingEdit: null,
 }));
+
+/** How long an edit may take before the message is let go of, even if nothing came of it. */
+const EDIT_GIVE_UP_MS = 60_000;
 
 /** How long a fork may take before its button works again, even if nothing came of it. */
 const FORK_GIVE_UP_MS = 60_000;
@@ -148,7 +167,23 @@ function flushEvents(): void {
   }
   for (const [sessionId, events] of bySession) {
     if (endedCleanly(events)) sendNextQueued(sessionId);
+    // The agent took the message back: it can now be changed.
+    if (events.some((e) => e.type === "rewound") && get().pendingEdit?.sessionId === sessionId) {
+      applyPendingEdit(sessionId);
+    }
   }
+}
+
+/** Puts the message being edited in the box of a chat, and asks for the cursor there. */
+function applyPendingEdit(sessionId: string): void {
+  const edit = get().pendingEdit;
+  if (!edit) return;
+  set((s) => ({
+    pendingEdit: null,
+    drafts: withDraft(s.drafts, sessionId, edit.text),
+    attachments: edit.attachments,
+    composerFocus: s.composerFocus + 1,
+  }));
 }
 
 /** Sends the first message waiting in a chat, if the chat is free to take it. */
@@ -161,6 +196,20 @@ function sendNextQueued(sessionId: string): void {
 }
 
 /** Posts a message to the agent. Whatever is in the chat box is not touched. */
+/** Asks the host to take a message back, in the way the agent does it. */
+function sendEdit(sessionId: string, plan: EditPlan): void {
+  if (plan.kind === "rewind") {
+    bridge.post({
+      type: "session/rewind",
+      sessionId,
+      cursorId: plan.cursorId,
+      userIndex: plan.userIndex,
+    });
+  } else {
+    bridge.post({ type: "session/edit-fork", sessionId, fromEnd: plan.fromEnd, text: plan.text });
+  }
+}
+
 function sendPrompt(sessionId: string, text: string, attachments: Attachment[]): void {
   promptHistory.add(text);
   bridge.post({
@@ -320,6 +369,11 @@ export function handleHostMessage(message: HostToWebview): void {
           ? s.states
           : { ...s.states, [message.sessionId]: createSessionState(message.sessionId) },
       }));
+      // A message taken back into a new chat goes in the box of the chat that just came into view.
+      const edit = get().pendingEdit;
+      if (edit && edit.sessionId === null && message.sessionId !== edit.from) {
+        applyPendingEdit(message.sessionId);
+      }
       const pending = get().pendingPrompt;
       if (pending) {
         set({ pendingPrompt: null });
@@ -339,6 +393,7 @@ export function handleHostMessage(message: HostToWebview): void {
         opening: null,
         // A fork that failed must not leave its button waiting.
         forking: null,
+        pendingEdit: null,
         pendingPrompt: null,
         // A chat that failed to open must not leave the screen waiting for it forever.
         active: s.active && s.states[s.active.sessionId] ? s.active : null,
@@ -476,6 +531,60 @@ export const actions = {
   /** Changes the unsent text of a chat (or of the start page). */
   setDraft(key: string, text: string): void {
     set((s) => ({ drafts: withDraft(s.drafts, key, text) }));
+  },
+  /**
+   * Takes a message the user sent back, to change it and send it again. What that means depends on the agent: it
+   * either takes the message and all after it out of this chat, or opens a new chat as it was before the message. Either
+   * way the message goes in the chat box once the agent has done it, and nothing is sent by itself. It never replaces
+   * something the user is in the middle of writing. Does nothing for an agent that has no way.
+   */
+  editMessage(sessionId: string, itemId: string): void {
+    const s = get();
+    const state = s.states[sessionId];
+    const item = state?.items.find((i) => i.id === itemId);
+    const agent = s.agents.find((a) => a.id === s.metas[sessionId]?.agentId);
+    if (!state || item?.kind !== "user") return;
+    const plan = planEdit(agent?.editing, state.items, itemId, state.running);
+    if (!plan) return;
+    const blocked = editBlocked(
+      plan,
+      s.drafts[sessionId] ?? "",
+      s.attachments.length,
+      s.pendingEdit !== null,
+    );
+    if (blocked) {
+      toast("info", blocked);
+      return;
+    }
+    set({
+      pendingEdit: {
+        sessionId: plan.kind === "rewind" ? sessionId : null,
+        from: sessionId,
+        text: item.text,
+        attachments: item.attachments,
+      },
+    });
+    sendEdit(sessionId, plan);
+    // If nothing ever answers, the message must not stay half taken.
+    setTimeout(() => {
+      if (get().pendingEdit?.from === sessionId) set({ pendingEdit: null });
+    }, EDIT_GIVE_UP_MS);
+  },
+  /** Whether an edit of this message can start now. If not, says why (the button uses it before it asks to confirm). */
+  checkEdit(sessionId: string, itemId: string): boolean {
+    const s = get();
+    const state = s.states[sessionId];
+    const agent = s.agents.find((a) => a.id === s.metas[sessionId]?.agentId);
+    const plan = state && planEdit(agent?.editing, state.items, itemId, state.running);
+    if (!plan) return false;
+    const blocked = editBlocked(
+      plan,
+      s.drafts[sessionId] ?? "",
+      s.attachments.length,
+      s.pendingEdit !== null,
+    );
+    if (blocked) toast("info", blocked);
+    return blocked === null;
   },
   pinChat(meta: Pick<SessionMeta, "agentId" | "sessionId">, pinned: boolean): void {
     set((s) => ({ marks: withPinned(s.marks, markKey(meta.agentId, meta.sessionId), pinned) }));

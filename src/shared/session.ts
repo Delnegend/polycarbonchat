@@ -24,6 +24,11 @@ export type TimelineItem =
        */
       mode?: string;
       model?: string;
+      /**
+       * The position in the conversation just before this message, as the agent announced it, and whether the agent
+       * can rewind the chat to it. Only some agents announce positions.
+       */
+      cursor?: { id: string; rewind: boolean };
     }
   | {
       kind: "assistant";
@@ -369,6 +374,48 @@ export function activeNextPrompt(state: SessionState): string | null {
   return busy ? null : state.nextPrompt;
 }
 
+/**
+ * Remembers a position the agent announced on the user's message it belongs to. A position before a named message
+ * (what a replay announces) belongs to that message. One announced as the message is sent lies after whatever came
+ * before it and names no message, so it belongs to the latest message that has none yet. An update for a position
+ * already held only changes what the agent can do with it.
+ */
+function applyCursor(state: SessionState, update: acp.CursorUpdate): SessionState {
+  // The agent's `rewind` is kept in `_meta` on its way in, because the protocol library drops what it does not know.
+  const caps = update.capabilities as
+    | { rewind?: unknown; _meta?: { rewind?: unknown } | null }
+    | null
+    | undefined;
+  const rewind =
+    caps === undefined
+      ? undefined
+      : caps !== null && (caps._meta?.rewind === true || caps.rewind != null);
+  const set = (index: number): SessionState => {
+    const item = state.items[index];
+    if (item?.kind !== "user") return state;
+    const held = item.cursor;
+    const cursor = { id: update.cursorId, rewind: rewind ?? held?.rewind ?? false };
+    const items = [...state.items];
+    items[index] = { ...item, cursor };
+    return { ...state, items };
+  };
+  const known = state.items.findIndex((i) => i.kind === "user" && i.cursor?.id === update.cursorId);
+  if (known >= 0) return set(known);
+  const anchor = update.anchor as
+    | { type?: string; messageId?: string; position?: string }
+    | null
+    | undefined;
+  if (anchor?.type === "user_message" && anchor.position === "before") {
+    const named = state.items.findIndex(
+      (i) => i.kind === "user" && i.messageId === anchor.messageId,
+    );
+    return named >= 0 ? set(named) : state;
+  }
+  const latest = state.items.findLastIndex((i) => i.kind === "user");
+  const item = state.items[latest];
+  return item?.kind === "user" && !item.cursor ? set(latest) : state;
+}
+
 function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number): SessionState {
   switch (update.sessionUpdate) {
     case "user_message_chunk":
@@ -402,6 +449,8 @@ function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number)
       return { ...state, configOptions: update.configOptions };
     case "session_info_update":
       return update.title === undefined ? state : { ...state, title: update.title ?? null };
+    case "cursor_update":
+      return applyCursor(state, update);
     case "usage_update":
       return { ...state, usage: { used: update.used, size: update.size, cost: update.cost } };
     case "prompt_suggestions_update":
@@ -642,6 +691,32 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       );
       // The prediction was for this prompt, and is spent.
       return { ...next, running: true, turnStartedAt: at, nextPrompt: null };
+    }
+    case "rewound": {
+      let seen = -1;
+      const cut = state.items.findIndex((i) => i.kind === "user" && ++seen === event.userIndex);
+      if (cut < 0) return state;
+      const items = state.items.slice(0, cut);
+      // Helpers that only the removed steps pointed at are gone with them.
+      const refs = (list: readonly TimelineItem[]) =>
+        list.flatMap((i) => (i.kind === "subagent" ? [i.sessionId] : subagentIdsOf(i)));
+      const kept = new Set(refs(items));
+      // A helper's own helpers are kept with it.
+      for (const id of kept) {
+        for (const child of refs(state.subagents[id]?.view.items ?? [])) kept.add(child);
+      }
+      return {
+        ...state,
+        items,
+        running: false,
+        turnStartedAt: null,
+        permissions: [],
+        elicitations: [],
+        nextPrompt: null,
+        subagents: Object.fromEntries(
+          Object.entries(state.subagents).filter(([id]) => kept.has(id)),
+        ),
+      };
     }
     case "turn_end": {
       const cancelled = event.stopReason === "cancelled";

@@ -20,6 +20,7 @@ import { getContext } from "../workspace";
 import { AgentRegistry } from "./agents";
 import { BlankChats } from "./blank-chats";
 import { Connections } from "./connections";
+import { Editing } from "./editing";
 import { Efforts } from "./efforts";
 import { Hub } from "./hub";
 import { ChatMarks } from "./marks";
@@ -53,6 +54,7 @@ export class AgentManager implements vscode.Disposable {
   private readonly sessions: Sessions;
   private readonly prompting: Prompting;
   private readonly efforts: Efforts;
+  private readonly editing: Editing;
   private readonly blanks: BlankChats;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -94,6 +96,7 @@ export class AgentManager implements vscode.Disposable {
     );
     this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.questions);
     this.efforts = new Efforts(this.hub, this.blanks);
+    this.editing = new Editing(this.hub, this.sessions);
 
     this.agents.sync();
     this.disposables.push(
@@ -231,6 +234,17 @@ export class AgentManager implements vscode.Disposable {
   async deleteSession(agentId: string, sessionId: string): Promise<void> {
     await this.sessions.deleteSession(agentId, sessionId);
     this.marks.forget(agentId, sessionId);
+  }
+
+  // ---- editing ----------------------------------------------------------
+
+  rewindSession(sessionId: string, cursorId: string, userIndex: number): Promise<void> {
+    return this.editing.rewind(sessionId, cursorId, userIndex);
+  }
+
+  /** Opens a new chat as it was before a message of the user. Brought into view when ready. */
+  editFork(sessionId: string, fromEnd: number, text: string): Promise<string> {
+    return this.editing.forkBefore(sessionId, fromEnd, text);
   }
 
   // ---- prompting --------------------------------------------------------

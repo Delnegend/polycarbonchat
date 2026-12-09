@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { resolveAgentIcon } from "../../shared/agent-icons";
 import { configuredAgents, resolveAgent, type ResolvedAgent } from "../../shared/agents";
 import type { AgentConfig, AgentState } from "../../shared/protocol";
+import { harnessFor } from "../harnesses";
 import type { Hub } from "./hub";
 
 /** The agents the user has set up: which exist, what the chat shows for each, and which one is the default. */
@@ -36,13 +37,15 @@ export class AgentRegistry {
         );
       }
       const existing = runtimes.get(config.id);
+      // How a message of the user can be edited, if it can, is known from how the agent is set up.
+      const editing = harnessFor({ config })?.editing;
       if (existing) {
         existing.config = config;
-        existing.state = { ...existing.state, name: config.name, icon: config.icon };
+        existing.state = { ...existing.state, name: config.name, icon: config.icon, editing };
       } else {
         runtimes.set(config.id, {
           config,
-          state: { id: config.id, name: config.name, icon: config.icon, status: "idle" },
+          state: { id: config.id, name: config.name, icon: config.icon, editing, status: "idle" },
           conn: null,
           starting: null,
         });

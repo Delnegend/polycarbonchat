@@ -2,11 +2,13 @@ import { pathToFileURL } from "node:url";
 
 import * as acp from "@agentclientprotocol/sdk/unstable";
 
+import type { ResolvedAgent } from "../../shared/agents";
 import type { Attachment } from "../../shared/protocol";
 import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
+import { harnessFor } from "../harnesses";
 import type { Questions } from "./questions";
 
 /**
@@ -44,6 +46,12 @@ export function buildPrompt(
   return [{ type: "text", text: body }, ...extra];
 }
 
+/** The `_meta` to send with a message to this agent, if it has any: `{ _meta }` to spread into the request, else nothing. */
+export function promptMeta(config: ResolvedAgent): { _meta?: Record<string, unknown> } {
+  const meta = harnessFor({ config })?.promptMeta?.();
+  return meta ? { _meta: meta } : {};
+}
+
 /** Sending a message to the agent, and stopping what it is doing. */
 export class Prompting {
   constructor(
@@ -78,6 +86,8 @@ export class Prompting {
       const response = await conn.agent.request(acp.methods.agent.session.prompt, {
         sessionId,
         prompt: buildPrompt(conn.capabilities.promptCapabilities, text, attachments),
+        // Extras some agents offer to a client that asks (see `Harness.promptMeta`).
+        ...promptMeta(hub.runtime(record.meta.agentId).config),
       });
       hub.push(sessionId, { type: "turn_end", stopReason: response.stopReason });
     } catch (error) {

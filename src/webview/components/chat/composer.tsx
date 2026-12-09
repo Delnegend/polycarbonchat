@@ -111,6 +111,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   const draftKey = sessionId ?? HOME_DRAFT;
   const text = useStore((s) => s.drafts[draftKey] ?? "");
   const setText = (value: string) => actions.setDraft(draftKey, value);
+  const composerFocus = useStore((s) => s.composerFocus);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<FileHit[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -126,6 +127,15 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   useEffect(() => {
     browsing.current = null;
   }, [draftKey]);
+
+  // Something outside the box (editing a sent message) wants the cursor in it, at the end of the text.
+  useEffect(() => {
+    const el = input.current;
+    if (composerFocus === 0 || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    setCaret(el.value.length);
+  }, [composerFocus]);
 
   // Keep the cursor ready: when the chat changes and when a permission prompt is answered.
   useEffect(() => {

@@ -136,13 +136,13 @@ export class Sessions {
     }
   }
 
-  async openSession(agentId: string, sessionId: string): Promise<void> {
+  async openSession(agentId: string, sessionId: string, folder?: string): Promise<void> {
     const { hub } = this;
     if (hub.sessions.has(sessionId)) return;
     const runtime = hub.runtime(agentId);
     const conn = await this.connections.start(agentId);
     const known = this.remote.get(agentId)?.find((s) => s.sessionId === sessionId);
-    const cwd = known?.cwd ?? getContext().cwd;
+    const cwd = known?.cwd ?? folder ?? getContext().cwd;
     this.register({ ...known, sessionId, agentId, cwd, live: true });
     const params = { sessionId, cwd, mcpServers: await hub.mcpServers(conn) };
     try {
