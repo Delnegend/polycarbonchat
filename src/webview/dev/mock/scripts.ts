@@ -205,6 +205,17 @@ export function everythingScript(): SessionEventBody[] {
   const withoutReady = (script: SessionEventBody[]) => script.filter((e) => e.type !== "ready");
   return [
     READY,
+    {
+      type: "update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        messageId: "workspace-reminder",
+        content: {
+          type: "text",
+          text: "<system-reminder>\nThe workspace uses Bun. Run `bun test` before handing back changes.\n</system-reminder>",
+        },
+      },
+    },
     ...withoutReady(richScript()),
     ...withoutReady(markdownScript()),
     ...withoutReady(mermaidScript()),

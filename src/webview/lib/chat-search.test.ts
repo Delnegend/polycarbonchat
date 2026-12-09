@@ -167,3 +167,16 @@ describe("the search and a recap", () => {
     expect(findInChat(chat, "release", undefined)).toEqual([{ itemId: "recap-1", occurrence: 0 }]);
   });
 });
+
+it("finds the contents of a folded reminder without matching its wrapper", () => {
+  const chat = session([
+    {
+      kind: "reminder",
+      id: "r1",
+      text: "Run the type checker.",
+      source: "<system-reminder>Run the type checker.</system-reminder>",
+    },
+  ]);
+  expect(findInChat(chat, "type checker", undefined)).toEqual([{ itemId: "r1", occurrence: 0 }]);
+  expect(findInChat(chat, "<system-reminder>", undefined)).toEqual([]);
+});

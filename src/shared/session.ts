@@ -4,9 +4,9 @@
  */
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 
+import { chosenLabels } from "./efforts";
 import type { ElicitationRequest } from "./elicitation";
 import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
-import { chosenLabels } from "./efforts";
 import { mergeTerminal } from "./terminal";
 
 type ToolStatus = acp.ToolCallStatus | "cancelled";
@@ -70,6 +70,8 @@ export type TimelineItem =
   | { kind: "compaction"; id: string; status: string; error?: string | null }
   /** The agent's own recap of where the chat stands, for someone coming back to it. */
   | { kind: "recap"; id: string; text: string; when: string | null }
+  /** Agent-supplied context replayed over ACP as a user message. */
+  | { kind: "reminder"; id: string; text: string; source: string; messageId?: string }
   | { kind: "notice"; id: string; severity: string; title: string; description?: string | null }
   | { kind: "error"; id: string; message: string }
   | { kind: "interrupted"; id: string };
@@ -224,33 +226,43 @@ export function uriToPath(uri: string): string {
   }
 }
 
+// ACP replays injected context as user text. Only a complete, standalone wrapper is a reminder.
+const REMINDER = /^\s*<system-reminder>([\s\S]*?)<\/system-reminder>\s*$/;
+
 function applyChunk(
   state: SessionState,
   role: "user" | "assistant",
   chunk: acp.ContentChunk,
   at: number,
+  replay = false,
 ): SessionState {
   const messageId = chunk.messageId ?? undefined;
   const last = state.items.at(-1);
   const content = chunk.content;
 
   if (role === "user") {
-    const text = content.type === "text" ? content.text : "";
+    const previous =
+      (last?.kind === "user" || last?.kind === "reminder") && last.messageId === messageId
+        ? last
+        : null;
+    const prefix = previous?.kind === "reminder" ? previous.source : previous?.text;
+    const text = (prefix ?? "") + (content.type === "text" ? content.text : "");
     const attachment = attachmentOf(content);
-    if (last?.kind === "user" && last.messageId === messageId) {
-      return replaceLast(state, {
-        ...last,
-        text: last.text + text,
-        attachments: attachment ? [...last.attachments, attachment] : last.attachments,
-      });
-    }
-    const [id, seq] = nextId(state, "user");
-    return push(
-      state,
-      { kind: "user", id, text, attachments: attachment ? [attachment] : [], messageId },
-      at,
-      seq,
-    );
+    const held = previous?.kind === "user" ? previous.attachments : [];
+    const attachments = attachment ? [...held, attachment] : held;
+    const [id, seq] = previous ? [previous.id, state.seq] : nextId(state, "user");
+    const reminder = replay && attachments.length === 0 ? REMINDER.exec(text)?.[1]?.trim() : null;
+    const item: TimelineItem = reminder
+      ? { kind: "reminder", id, text: reminder, source: text, messageId }
+      : {
+          ...(previous?.kind === "user" && previous),
+          kind: "user",
+          id,
+          text,
+          attachments,
+          messageId,
+        };
+    return previous ? replaceLast(state, item) : push(state, item, at, seq);
   }
 
   const image =
@@ -439,7 +451,7 @@ function applyCursor(state: SessionState, update: acp.CursorUpdate): SessionStat
 function applyUpdate(state: SessionState, update: acp.SessionUpdate, at: number): SessionState {
   switch (update.sessionUpdate) {
     case "user_message_chunk":
-      return applyChunk(state, "user", update, at);
+      return applyChunk(state, "user", update, at, !state.running);
     case "agent_message_chunk":
       return applyChunk(state, "assistant", update, at);
     case "agent_thought_chunk":

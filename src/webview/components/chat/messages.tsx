@@ -2,14 +2,15 @@ import {
   BrainIcon,
   ChevronRightIcon,
   InfoIcon,
+  NotebookPenIcon,
   NotebookTextIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageContent } from "@/components/ui/message";
@@ -202,6 +203,39 @@ export function CompactionRow({ item }: { item: Item<"compaction"> }) {
             : `Compaction ${item.status}${item.error ? `: ${item.error}` : ""}`}
       </MarkerContent>
     </Marker>
+  );
+}
+
+export function ReminderRow({ item }: { item: Item<"reminder"> }) {
+  const [open, setOpen] = useState(false);
+  const searched = useSearchFocus();
+  useEffect(() => {
+    if (searched === item.id) setOpen(true);
+  }, [searched, item.id]);
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="rounded-lg border bg-layer-1 text-ui"
+    >
+      <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left">
+        <NotebookPenIcon className="size-4 shrink-0 text-faint" aria-hidden />
+        <span className="font-medium">System reminder</span>
+        <ChevronRightIcon
+          className={cn(
+            "ml-auto size-3.5 shrink-0 text-faint transition-transform",
+            open && "rotate-90",
+          )}
+          aria-hidden
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="px-3 pb-2.5 pl-[2.375rem] break-words whitespace-pre-wrap text-muted-foreground select-text">
+          {item.text}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

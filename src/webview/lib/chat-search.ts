@@ -33,6 +33,7 @@ export function searchableText(
     case "assistant":
     case "thought":
     case "recap":
+    case "reminder":
       return item.text;
     case "error":
       return item.message;

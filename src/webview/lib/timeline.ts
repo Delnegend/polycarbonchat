@@ -74,6 +74,7 @@ export function projectTimeline(
       case "interrupted":
       // The recap is what someone coming back to a chat reads first, so no level of detail hides it.
       case "recap":
+      case "reminder":
         return "separate";
       case "assistant": {
         const commentary = index < (lastTool.get(turnStart[index]!) ?? -1) && !promoted.has(index);

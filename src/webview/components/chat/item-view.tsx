@@ -22,6 +22,7 @@ import {
   InterruptedRow,
   NoticeRow,
   RecapRow,
+  ReminderRow,
   ThoughtBlock,
   UserMessage,
 } from "./messages";
@@ -89,6 +90,8 @@ export function ItemView({
       return <InterruptedRow />;
     case "recap":
       return <RecapRow item={item} />;
+    case "reminder":
+      return <ReminderRow item={item} />;
     case "compaction":
       return <CompactionRow item={item} />;
   }
@@ -179,7 +182,7 @@ function SubagentBlock({
         )}
       </div>
       <CollapsibleContent>
-        <div className="rail ml-[7px] flex flex-col gap-2 pb-1">
+        <div className="rail ml-1.75 flex flex-col gap-2 pb-1">
           {sub.description && sub.description !== name && (
             <p className="text-ui text-muted-foreground">{sub.description}</p>
           )}

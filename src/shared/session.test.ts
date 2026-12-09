@@ -696,6 +696,36 @@ const prompt = (text: string): SessionEvent =>
 const userItems = (state: ReturnType<typeof reduceAll>) =>
   state.items.flatMap((i) => (i.kind === "user" ? [i] : []));
 
+describe("replayed system reminders", () => {
+  const body = "Use Bun.\nKeep the tests green.";
+  const wrapped = `<system-reminder>\n${body}\n</system-reminder>`;
+
+  it("separates an injected reminder split across chunks from the surrounding conversation", () => {
+    const state = reduceAll("s", [
+      user("one", "u1"),
+      user(wrapped.slice(0, 10), "r1"),
+      user(wrapped.slice(10), "r1"),
+      chunk("answer"),
+    ]);
+    expect(state.items).toMatchObject([
+      { kind: "user", text: "one" },
+      { kind: "reminder", text: body },
+      { kind: "assistant", text: "answer" },
+    ]);
+  });
+
+  it("keeps literal tags in prompts and in replayed messages with surrounding words", () => {
+    const replayed = `Explain this:\n${wrapped}`;
+    const state = reduceAll("s", [user(replayed, "u1"), prompt(wrapped)]);
+    expect(userItems(state).map((item) => item.text)).toEqual([replayed, wrapped]);
+  });
+
+  it("keeps a replayed user message intact if a later chunk adds text outside the wrapper", () => {
+    const state = reduceAll("s", [user(wrapped, "u1"), user("\nCan you explain?", "u1")]);
+    expect(userItems(state).map((item) => item.text)).toEqual([`${wrapped}\nCan you explain?`]);
+  });
+});
+
 describe("positions the agent announces", () => {
   it("puts a position before a named message on that message, as a replay announces them", () => {
     const state = reduceAll("s", [
