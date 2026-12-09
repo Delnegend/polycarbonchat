@@ -65,6 +65,8 @@ type Listener = (message: WebviewToHost) => void;
 /** What the fake manager says each agent is doing, and which it was asked to restart. */
 let agentStates: { id: string; name: string; status: string }[] = [];
 const restarted: string[] = [];
+/** The names and pins the chat asked the manager to keep. */
+const marked: unknown[][] = [];
 
 function setup(keepAlive = false, agentSetup?: unknown) {
   const emitter = new EventEmitter<HostToWebview>();
@@ -83,6 +85,8 @@ function setup(keepAlive = false, agentSetup?: unknown) {
       restarted.push(id);
     },
     agentStates: () => agentStates,
+    pinChat: (...args: unknown[]) => void marked.push(["pin", ...args]),
+    renameChat: (...args: unknown[]) => void marked.push(["rename", ...args]),
   };
   const posted: HostToWebview[] = [];
   let listener: Listener | undefined;
@@ -404,5 +408,20 @@ describe("ChatHost and restarting an agent", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(toasts(posted), status).toEqual([]);
     }
+  });
+});
+
+describe("ChatHost and the names and pins of chats", () => {
+  it("hands a pin and a name to the manager, as they were sent", () => {
+    marked.length = 0;
+    const { receive } = setup();
+    receive({ type: "marks/pin", agentId: "a", sessionId: "s", pinned: true });
+    receive({ type: "marks/rename", agentId: "a", sessionId: "s", name: "Mine" });
+    receive({ type: "marks/rename", agentId: "a", sessionId: "s", name: null });
+    expect(marked).toEqual([
+      ["pin", "a", "s", true],
+      ["rename", "a", "s", "Mine"],
+      ["rename", "a", "s", null],
+    ]);
   });
 });

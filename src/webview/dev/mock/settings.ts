@@ -1,3 +1,4 @@
+import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
 import type { Alerts, EffortInfo, Prefs } from "@shared/protocol";
 
 import { CWD, EFFORT_CHOICES, MODEL_OPTIONS, THINKING_MODELS, WORKSPACE_FILES } from "./fixtures";
@@ -9,6 +10,7 @@ const DISCOVER_MS = 250;
 /** The settings, favourites and lookups the chat asks the fake host about. */
 export function createSettings(emit: Emit) {
   let alerts: Alerts = { sound: true, notification: true };
+  let marks: Marks = NO_MARKS;
   let prefs: Prefs = {
     favorites: { "opencode:model": ["anthropic/claude-sonnet-5-5"] },
     defaults: {},
@@ -18,6 +20,14 @@ export function createSettings(emit: Emit) {
     switch (message.type) {
       case "detail/set":
         emit({ type: "detail", detail: message.detail });
+        return true;
+      case "marks/pin":
+        marks = withPinned(marks, markKey(message.agentId, message.sessionId), message.pinned);
+        emit({ type: "marks", marks });
+        return true;
+      case "marks/rename":
+        marks = withName(marks, markKey(message.agentId, message.sessionId), message.name);
+        emit({ type: "marks", marks });
         return true;
       case "alerts/set":
         alerts = { ...alerts, ...message.alerts };
@@ -90,5 +100,6 @@ export function createSettings(emit: Emit) {
     handle,
     prefs: () => prefs,
     alerts: () => alerts,
+    marks: () => marks,
   };
 }

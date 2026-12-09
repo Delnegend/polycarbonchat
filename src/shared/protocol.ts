@@ -7,6 +7,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import type { SoundKind } from "./attention";
 import type { AgentSuggestion } from "./agent-catalog";
 import type { BionicWeights } from "./bionic";
+import type { Marks } from "./marks";
 import type { ElicitationAnswer, ElicitationRequest } from "./elicitation";
 import type { DetailPreset } from "./detail";
 
@@ -152,6 +153,8 @@ export type HostToWebview =
       /** The font weights bionic reading uses for the light text and the bold word starts. */
       bionicWeights: BionicWeights;
       alerts: Alerts;
+      /** The names and pins the user gave chats. */
+      marks: Marks;
     }
   | { type: "agent"; agent: AgentState }
   | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null }
@@ -170,6 +173,7 @@ export type HostToWebview =
   | { type: "bionic"; bionic: number }
   | { type: "bionic/weights"; weights: BionicWeights }
   | { type: "alerts"; alerts: Alerts }
+  | { type: "marks"; marks: Marks }
   /** The agents found on this computer that are not set up yet. Sent when asked for, and after each change. */
   | { type: "agents/found"; suggestions: AgentSuggestion[] }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
@@ -230,6 +234,10 @@ export type WebviewToHost =
   | { type: "agents/dismiss"; ids: string[] }
   /** Turn the sound and/or the desktop notification on or off. What is left out stays as it is. */
   | { type: "alerts/set"; alerts: Partial<Alerts> }
+  /** Pin a chat to the top of the history, or let it go. */
+  | { type: "marks/pin"; agentId: string; sessionId: string; pinned: boolean }
+  /** Give a chat a name of the user's own. Null (or an empty name) goes back to the agent's title. */
+  | { type: "marks/rename"; agentId: string; sessionId: string; name: string | null }
   | { type: "efforts/discover"; agentId: string }
   | {
       type: "session/model";

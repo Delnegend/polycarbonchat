@@ -1,4 +1,4 @@
-import { HistoryIcon, Trash2Icon } from "lucide-react";
+import { HistoryIcon, PinIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { IconTip, useTipGuard } from "./icon-tip";
 import { relativeTime } from "@/lib/format";
-import { actions, allSessions, sessionTitle, useStore } from "@/lib/store";
+import { actions, allSessions, isPinned, sessionTitle, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import type { SessionMeta } from "@shared/protocol";
 
 /** Chat history: open chats first, then whatever the agents remember from earlier. */
@@ -35,12 +36,14 @@ export function SessionPicker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const open_ = sessions.filter((s) => s.live);
-  const earlier = sessions.filter((s) => !s.live);
+  const pinned = sessions.filter((s) => isPinned(store.marks, s));
+  const open_ = sessions.filter((s) => s.live && !isPinned(store.marks, s));
+  const earlier = sessions.filter((s) => !s.live && !isPinned(store.marks, s));
 
   const row = (meta: SessionMeta) => {
     const agent = store.agents.find((a) => a.id === meta.agentId);
-    const title = sessionTitle(meta, store.states[meta.sessionId]);
+    const title = sessionTitle(meta, store.states[meta.sessionId], store.marks);
+    const pin = isPinned(store.marks, meta);
     return (
       <CommandItem
         key={meta.sessionId}
@@ -52,12 +55,31 @@ export function SessionPicker() {
         className="group/row h-8 gap-2 py-0"
       >
         <span className="min-w-0 flex-1 truncate text-ui">{title}</span>
-        <span className="w-20 shrink-0 truncate text-xs text-faint" title={agent?.name}>
+        <span className="w-16 shrink-0 truncate text-xs text-faint" title={agent?.name}>
           {agent?.name}
         </span>
         <span className="w-11 shrink-0 text-right text-xs whitespace-nowrap text-faint tabular-nums">
           {relativeTime(meta.updatedAt)}
         </span>
+        <button
+          type="button"
+          aria-label={pin ? "Unpin chat" : "Pin chat"}
+          aria-pressed={pin}
+          title={pin ? "Unpin" : "Pin to the top"}
+          tabIndex={-1}
+          className={cn(
+            "flex size-5 shrink-0 items-center justify-center rounded text-faint hover:bg-accent hover:text-foreground",
+            pin
+              ? "text-foreground"
+              : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-data-[selected=true]/row:pointer-events-auto group-data-[selected=true]/row:opacity-100",
+          )}
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.pinChat(meta, !pin);
+          }}
+        >
+          <PinIcon className={cn("size-3.5", pin && "fill-current")} />
+        </button>
         {/* Always takes up its space, so showing the button on hover never moves anything. */}
         {canDelete(meta) ? (
           <button
@@ -110,6 +132,7 @@ export function SessionPicker() {
                 "No chats yet"
               )}
             </CommandEmpty>
+            {pinned.length > 0 && <CommandGroup heading="Pinned">{pinned.map(row)}</CommandGroup>}
             {open_.length > 0 && <CommandGroup heading="Open">{open_.map(row)}</CommandGroup>}
             {earlier.length > 0 && (
               <CommandGroup heading="Earlier">{earlier.map(row)}</CommandGroup>

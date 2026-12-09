@@ -2,6 +2,8 @@ import {
   BellIcon,
   EllipsisIcon,
   ExternalLinkIcon,
+  PencilIcon,
+  PinIcon,
   RotateCcwIcon,
   SettingsIcon,
   Volume2Icon,
@@ -19,7 +21,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BIONIC_SCALE, WEIGHT_SCALE, scaleIndex, weightIndex } from "@shared/bionic";
 import { VERBOSITY_SCALE } from "@shared/detail";
-import { actions, sessionTitle, useStore } from "@/lib/store";
+import { actions, isPinned, sessionTitle, useStore } from "@/lib/store";
+import { useRef, useState } from "react";
 
 import { AgentIcon } from "./agent-icon";
 import { NewChatButton } from "./new-chat-button";
@@ -40,17 +43,32 @@ export function Header() {
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
-  const title = active ? sessionTitle(meta, state) : "PolycarbonChat";
+  const marks = useStore((s) => s.marks);
+  const title = active ? sessionTitle(meta, state, marks) : "PolycarbonChat";
+  const [renaming, setRenaming] = useState(false);
+  const pinned = !!meta && isPinned(marks, meta);
 
   return (
     <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
       {/* Which agent this chat is with: its logo, or its name when it has no logo. */}
       {agent && <AgentIcon agent={agent} className="ml-1.5" />}
-      <h1
-        className={`min-w-0 flex-1 truncate px-1.5 text-ui font-medium ${active ? "" : "text-muted-foreground"}`}
-      >
-        {title}
-      </h1>
+      {renaming && meta ? (
+        <RenameField
+          initial={title}
+          onDone={(name) => {
+            setRenaming(false);
+            if (name !== null && name.trim() !== title) actions.renameChat(meta, name);
+          }}
+        />
+      ) : (
+        <h1
+          className={`min-w-0 flex-1 truncate px-1.5 text-ui font-medium ${active ? "" : "text-muted-foreground"}`}
+          title={meta ? "Double-click to rename" : undefined}
+          onDoubleClick={() => meta && setRenaming(true)}
+        >
+          {title}
+        </h1>
+      )}
       <SessionPicker />
       <NewChatButton />
       <DropdownMenu>
@@ -74,6 +92,19 @@ export function Header() {
             <DropdownMenuItem onSelect={() => actions.restartAgent(agentId)}>
               <RotateCcwIcon /> Restart agent
             </DropdownMenuItem>
+          )}
+          {active && meta && (
+            <>
+              <DropdownMenuItem onSelect={() => setRenaming(true)}>
+                <PencilIcon /> Rename chat
+              </DropdownMenuItem>
+              <DropdownMenuCheckboxItem
+                checked={pinned}
+                onCheckedChange={(pin) => actions.pinChat(meta, pin)}
+              >
+                <PinIcon /> Pin chat
+              </DropdownMenuCheckboxItem>
+            </>
           )}
           {active && (
             <DropdownMenuItem onSelect={() => actions.closeSession(active.sessionId)}>
@@ -170,5 +201,45 @@ export function Header() {
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
+  );
+}
+
+/** The chat's title as a box to change it in. Enter keeps the change, Escape drops it, and leaving the box keeps it. */
+function RenameField({
+  initial,
+  onDone,
+}: {
+  initial: string;
+  /** The name typed, or null when the change was dropped. */
+  onDone: (name: string | null) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  // Enter and Escape end the editing, and the box going away must not end it a second time.
+  const finished = useRef(false);
+  const finish = (name: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(name);
+  };
+  return (
+    <input
+      autoFocus
+      value={value}
+      aria-label="Chat name"
+      maxLength={120}
+      className="min-w-0 flex-1 rounded bg-accent px-1.5 py-0.5 text-ui font-medium outline-none ring-1 ring-ring"
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => finish(value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(value);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        }
+      }}
+    />
   );
 }

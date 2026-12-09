@@ -425,6 +425,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           message.favorite,
         );
         return;
+      case "marks/pin":
+        this.manager.pinChat(message.agentId, message.sessionId, message.pinned);
+        return;
+      case "marks/rename":
+        this.manager.renameChat(message.agentId, message.sessionId, message.name);
+        return;
       case "settings/open":
         await vscode.commands.executeCommand(
           "workbench.action.openSettings",

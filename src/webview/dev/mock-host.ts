@@ -56,6 +56,7 @@ export function createMockHost(
       bionic: bionicParam(),
       bionicWeights: DEFAULT_WEIGHTS,
       alerts: settings.alerts(),
+      marks: settings.marks(),
     });
     // With no agents (`?agents=0`) there is no chat to open: the start page is all there is.
     if (agents.isEmpty()) return;

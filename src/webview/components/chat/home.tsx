@@ -114,7 +114,7 @@ export function Home({ draft = false }: { draft?: boolean }) {
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-ui hover:bg-accent"
                   >
                     <span className="min-w-0 flex-1 truncate">
-                      {sessionTitle(meta, store.states[meta.sessionId])}
+                      {sessionTitle(meta, store.states[meta.sessionId], store.marks)}
                     </span>
                     <span className="shrink-0 text-xs text-faint tabular-nums">
                       {relativeTime(meta.updatedAt)}

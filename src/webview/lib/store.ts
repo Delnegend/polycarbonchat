@@ -12,6 +12,7 @@ import type { AgentSuggestion } from "@shared/agent-catalog";
 import type { ElicitationAnswer } from "@shared/elicitation";
 import { prefKey, type Alerts } from "@shared/protocol";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
+import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
 import { toast as sonner } from "sonner";
@@ -60,8 +61,9 @@ export type Store = {
   selectedAgentId: string | null;
   /** A prompt typed on the start page, sent as soon as its new session exists. */
   pendingPrompt: { text: string; attachments: Attachment[] } | null;
+  /** The names and pins the user gave chats. */
+  marks: Marks;
 };
-
 export const useStore = create<Store>(() => ({
   initialized: false,
   surface: "sidebar",
@@ -87,6 +89,7 @@ export const useStore = create<Store>(() => ({
   alerts: { sound: true, notification: true },
   selectedAgentId: null,
   pendingPrompt: null,
+  marks: NO_MARKS,
 }));
 
 /** How long a fork may take before its button works again, even if nothing came of it. */
@@ -152,6 +155,7 @@ export function handleHostMessage(message: HostToWebview): void {
         bionic: message.bionic,
         bionicWeights: message.bionicWeights,
         alerts: message.alerts,
+        marks: message.marks,
         selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
         metas,
       });
@@ -204,6 +208,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "alerts":
       set({ alerts: message.alerts });
+      return;
+    case "marks":
+      set({ marks: message.marks });
       return;
     case "sound":
       playSound(message.url);
@@ -400,6 +407,20 @@ export const actions = {
     if (meta) persistActive({ agentId: meta.agentId, sessionId });
     set({ attachments: [] });
   },
+  pinChat(meta: Pick<SessionMeta, "agentId" | "sessionId">, pinned: boolean): void {
+    set((s) => ({ marks: withPinned(s.marks, markKey(meta.agentId, meta.sessionId), pinned) }));
+    bridge.post({ type: "marks/pin", agentId: meta.agentId, sessionId: meta.sessionId, pinned });
+  },
+  /** Gives a chat a name of the user's own. An empty name goes back to the agent's title. */
+  renameChat(meta: Pick<SessionMeta, "agentId" | "sessionId">, name: string): void {
+    set((s) => ({ marks: withName(s.marks, markKey(meta.agentId, meta.sessionId), name) }));
+    bridge.post({
+      type: "marks/rename",
+      agentId: meta.agentId,
+      sessionId: meta.sessionId,
+      name: name.trim() === "" ? null : name,
+    });
+  },
   /** Stops the chat's current turn, or with a subagent id, only that subagent's work. */
   cancel(sessionId: string, subagentId?: string): void {
     bridge.post({ type: "session/cancel", sessionId, subagentId });
@@ -539,7 +560,11 @@ const GENERIC_TITLE = /^(new session|new chat)\b/i;
 export function sessionTitle(
   meta: SessionMeta | undefined,
   state: SessionState | undefined,
+  marks?: Marks,
 ): string {
+  // A name the user gave the chat beats whatever the agent calls it.
+  const given = meta && marks?.names[markKey(meta.agentId, meta.sessionId)];
+  if (given) return given;
   const fromAgent = state?.title ?? meta?.title;
   if (fromAgent && !GENERIC_TITLE.test(fromAgent)) return fromAgent;
   const firstUser = state?.items.find((i) => i.kind === "user");
@@ -548,6 +573,11 @@ export function sessionTitle(
     return line.length > 70 ? `${line.slice(0, 70)}…` : line;
   }
   return "New chat";
+}
+
+/** Whether the user pinned this chat. */
+export function isPinned(marks: Marks, meta: Pick<SessionMeta, "agentId" | "sessionId">): boolean {
+  return marks.pinned.includes(markKey(meta.agentId, meta.sessionId));
 }
 
 export function allSessions(

@@ -2,6 +2,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import type { Notice, SoundKind } from "../../shared/attention";
+import type { Marks } from "../../shared/marks";
 import type { ElicitationAnswer } from "../../shared/elicitation";
 import type {
   AgentState,
@@ -21,6 +22,7 @@ import { BlankChats } from "./blank-chats";
 import { Connections } from "./connections";
 import { Efforts } from "./efforts";
 import { Hub } from "./hub";
+import { ChatMarks } from "./marks";
 import { Elicitations } from "./elicitations";
 import { Permissions } from "./permissions";
 import { Questions } from "./questions";
@@ -42,6 +44,7 @@ export class AgentManager implements vscode.Disposable {
   private readonly hub: Hub;
   private readonly agents: AgentRegistry;
   private readonly prefs: Preferences;
+  private readonly marks: ChatMarks;
   private readonly permissions: Permissions;
   private readonly elicitations: Elicitations;
   private readonly questions: Questions;
@@ -71,6 +74,7 @@ export class AgentManager implements vscode.Disposable {
     );
     this.questions = new Questions(this.hub, this.permissions, this.elicitations);
     this.prefs = new Preferences(this.hub);
+    this.marks = new ChatMarks(this.hub);
     this.agents = new AgentRegistry(this.hub);
     this.connections = new Connections(
       this.hub,
@@ -154,9 +158,11 @@ export class AgentManager implements vscode.Disposable {
     context: EditorContext;
     prefs: Prefs;
     efforts: Record<string, ModelEfforts>;
+    marks: Marks;
   } {
     return {
       prefs: this.prefs.get(),
+      marks: this.marks.get(),
       efforts: this.efforts.cached(),
       agents: this.agents.states(),
       sessions: [...this.hub.sessions.values()].map((s) => s.meta),
@@ -181,6 +187,14 @@ export class AgentManager implements vscode.Disposable {
 
   setFavorite(agentId: string, configId: string, value: string, favorite: boolean): void {
     this.prefs.setFavorite(agentId, configId, value, favorite);
+  }
+
+  pinChat(agentId: string, sessionId: string, pinned: boolean): void {
+    this.marks.setPinned(agentId, sessionId, pinned);
+  }
+
+  renameChat(agentId: string, sessionId: string, name: string | null): void {
+    this.marks.rename(agentId, sessionId, name);
   }
 
   // ---- sessions ---------------------------------------------------------
@@ -214,8 +228,9 @@ export class AgentManager implements vscode.Disposable {
     return this.sessions.discardIfEmpty(sessionId);
   }
 
-  deleteSession(agentId: string, sessionId: string): Promise<void> {
-    return this.sessions.deleteSession(agentId, sessionId);
+  async deleteSession(agentId: string, sessionId: string): Promise<void> {
+    await this.sessions.deleteSession(agentId, sessionId);
+    this.marks.forget(agentId, sessionId);
   }
 
   // ---- prompting --------------------------------------------------------
