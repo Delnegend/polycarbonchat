@@ -9,7 +9,8 @@
  * The live run includes a question in the shape of a form and one that sends the user to a web page (see
  * `mock/questions.ts`), after the helpers are done.
  * Options in the address: `theme` (light or dark), `verbosity`, `bionic` (a share, such as 0.5), `surface=editor`,
- * `agents=1` (one agent only), `agents=0` (none, as on first use) and `more=1` (an extra option in the `...` menu).
+ * `agents=1` (one agent only), `agents=0` (none, as on first use), `more=1` (an extra option in the `...` menu) and
+ * `attach=1` (a file, a selection and a picture waiting in the chat box).
  *
  * The parts live in `mock/`: `fixtures` (the data), `scripts` (the chats' contents), `chats` (the open chats),
  * `agents`, `settings`, `session-messages` (what each message does) and `live-run` (the scripted run).
@@ -19,9 +20,9 @@ import type { HostToWebview, WebviewToHost } from "@shared/protocol";
 
 import { createAgents } from "./mock/agents";
 import { createChats } from "./mock/chats";
-import { CWD } from "./mock/fixtures";
+import { CWD, SAMPLE_PNG } from "./mock/fixtures";
 import { createLiveRuns } from "./mock/live-run";
-import { bionicParam, detailParam, surfaceParam } from "./mock/params";
+import { bionicParam, detailParam, param, surfaceParam } from "./mock/params";
 import { createQuestions } from "./mock/questions";
 import { LIVE_PROMPT, everythingScript } from "./mock/scripts";
 import { createSessionMessages } from "./mock/session-messages";
@@ -58,6 +59,23 @@ export function createMockHost(
       alerts: settings.alerts(),
       marks: settings.marks(),
     });
+    // `?attach=1` starts with a file, a selection and a picture waiting in the chat box.
+    if (param("attach") === "1") {
+      for (const attachment of [
+        { type: "file", path: `${CWD}/src/greet.ts`, name: "greet.ts" },
+        {
+          type: "selection",
+          path: `${CWD}/src/api/users.ts`,
+          name: "users.ts",
+          startLine: 12,
+          endLine: 20,
+          text: "",
+        },
+        { type: "image", name: "screenshot.png", mimeType: "image/png", data: SAMPLE_PNG },
+      ] as const) {
+        emit({ type: "composer/attach", attachment });
+      }
+    }
     // With no agents (`?agents=0`) there is no chat to open: the start page is all there is.
     if (agents.isEmpty()) return;
     agents.setAgent("opencode", { status: "ready" });

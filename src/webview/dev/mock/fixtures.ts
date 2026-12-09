@@ -21,10 +21,25 @@ const AGENT_SETTINGS: AgentConfig[] = [
   { id: "aider", command: "aider" },
 ];
 
+/**
+ * How each fake agent lets a message be edited: like the real ones (Claude rewinds the chat, OpenCode opens a new chat
+ * as it was before the message, the others have no way). `?edit=rewind`, `?edit=fork` or `?edit=none` gives every fake
+ * agent that way instead, to try each.
+ */
+function editingOf(id: string): AgentState["editing"] {
+  // The tests of the harness run where there is no address.
+  const forced =
+    typeof location === "undefined" ? null : new URLSearchParams(location.search).get("edit");
+  if (forced === "rewind" || forced === "fork") return forced;
+  if (forced === "none") return undefined;
+  return id === "claude" ? "rewind" : id === "opencode" ? "fork" : undefined;
+}
+
 export const AGENTS: AgentState[] = AGENT_SETTINGS.map(resolveAgent).map(({ id, name, icon }) => ({
   id,
   name,
   icon,
+  editing: editingOf(id),
   status: "idle",
   ...(id === "opencode"
     ? {
@@ -127,3 +142,7 @@ export const WORKSPACE_FILES = [
   "README.md",
   "package.json",
 ];
+
+/** A small picture (a colour gradient, 96 by 64) to attach, as a pasted screenshot would be. */
+export const SAMPLE_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAABMklEQVR42u3Q0WbCAQBG8drT/B9nmcnMNJkkKZNJpiSZTDNJMiWTJCVJZkqSyfRUW7pId+cJDt/F51z+wsHlPhz6uwj9n3b+9mMMIgIx0JVADHQtEANFBWKgG4EY6FYgBroTiIFiAjHQvUAMFBeIgR4EYqCEQAyUFIiBUgIxUFogBsoIxEBZgRjoUSAGygnEQE8CMVBeIAYqCMRAzwIxUFEgBioJxEBlgRioIhADVQVioBeBGKgmEAO9CsRAdYEY6E0gBnoXiIEaAjFQUyAGagnEQG2BGOhDIAbqCMRAXYEYqCcQA30KxEB9gRhoIBADDQVioJFADDQWiIEmAjHQVCAGmgnEQHOBGGghEAN9CcRA3wIx0FIgBloJxEBrgRhoIxADbQVioB+BGGgnEAP9CkT9AHInLxGBru8sAAAAAElFTkSuQmCC";

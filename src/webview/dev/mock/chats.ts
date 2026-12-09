@@ -61,10 +61,39 @@ export function createChats(emit: Emit) {
     }, FORK_MS);
   };
 
+  /**
+   * Opens a new chat as it was before a message of the user, as OpenCode does. The message is found as the real host
+   * finds it: by how many of the user's messages follow it, and its words. Says so when it is not the one.
+   */
+  const forkBefore = (sessionId: string, fromEnd: number, text: string) => {
+    const source = sessions.get(sessionId);
+    if (!source) return;
+    const prompts = source.events.flatMap((e, i) => (e.type === "user_prompt" ? [{ i, e }] : []));
+    const found = prompts[prompts.length - 1 - fromEnd];
+    if (!found || found.e.type !== "user_prompt" || found.e.text.trim() !== text.trim()) {
+      emit({
+        type: "toast",
+        level: "error",
+        message:
+          "OpenCode's copy of that message is not the one shown here, so no new chat was made.",
+      });
+      return;
+    }
+    setTimeout(() => {
+      const copyId = `mock-${++counter}`;
+      const meta: SessionMeta = { ...source.meta, sessionId: copyId, title: "Edited chat" };
+      const events = eventsToFork(source.events.slice(0, found.i));
+      sessions.set(copyId, { meta, events });
+      emit({ type: "session/snapshot", meta, events });
+      emit({ type: "session/focus", sessionId: copyId });
+    }, FORK_MS);
+  };
+
   return {
     push,
     create,
     fork,
+    forkBefore,
     has: (sessionId: string) => sessions.has(sessionId),
     get: (sessionId: string) => sessions.get(sessionId),
     all: () => [...sessions.values()],

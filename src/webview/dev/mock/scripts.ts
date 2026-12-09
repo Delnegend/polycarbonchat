@@ -2,7 +2,7 @@ import type { SessionEventBody } from "@shared/protocol";
 
 import MARKDOWN_SAMPLE from "../markdown-sample.md?raw";
 import { MERMAID_SAMPLES } from "../mermaid-samples";
-import { CWD, NEW_CODE, OLD_CODE } from "./fixtures";
+import { CWD, NEW_CODE, OLD_CODE, SAMPLE_PNG } from "./fixtures";
 import { COMMANDS, READY } from "./session-config";
 
 export function richScript(): SessionEventBody[] {
@@ -29,6 +29,7 @@ export function richScript(): SessionEventBody[] {
           endLine: 20,
           text: "",
         },
+        { type: "image", name: "screenshot.png", mimeType: "image/png", data: SAMPLE_PNG },
       ],
     },
     update({ sessionUpdate: "session_info_update", title: "Convert greet.js to TypeScript" }),

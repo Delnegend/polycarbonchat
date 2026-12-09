@@ -1,4 +1,4 @@
-import { THINKING_MODELS, oldChats } from "./fixtures";
+import { AGENTS, THINKING_MODELS, oldChats } from "./fixtures";
 import type { Chats } from "./chats";
 import type { Emit, Handler } from "./handler";
 import type { createLiveRuns } from "./live-run";
@@ -41,15 +41,36 @@ export function createSessionMessages(deps: {
         emit({ type: "session/focus", sessionId: message.sessionId });
         return true;
       }
-      case "session/prompt":
+      case "session/rewind":
+        // The fake agent goes back at once, as the real one does for a chat that is not at work.
+        push(message.sessionId, { type: "rewound", userIndex: message.userIndex });
+        return true;
+      case "session/edit-fork":
+        chats.forkBefore(message.sessionId, message.fromEnd, message.text);
+        return true;
+      case "session/prompt": {
         push(message.sessionId, {
           type: "user_prompt",
           messageId: message.messageId,
           text: message.text,
           attachments: message.attachments,
         });
+        // An agent that can rewind says where each message lies, as it is sent.
+        const agentId = chats.get(message.sessionId)?.meta.agentId;
+        if (AGENTS.find((a) => a.id === agentId)?.editing === "rewind") {
+          push(message.sessionId, {
+            type: "update",
+            update: {
+              sessionUpdate: "cursor_update",
+              cursorId: `before:${message.messageId}`,
+              capabilities: { fork: {}, _meta: { rewind: true } },
+              anchor: { type: "agent_message", messageId: "previous", position: "after" },
+            } as never,
+          });
+        }
         runs.reply(message.sessionId, message.text);
         return true;
+      }
       case "elicitation/respond":
         questions.respond(message.sessionId, message.requestId, message.answer);
         return true;
