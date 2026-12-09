@@ -113,8 +113,6 @@ export function ChatSearch({
   }, [open, query, current?.itemId, current?.occurrence, session.items.length]);
   useEffect(() => clearPaint, []);
 
-  if (!open) return null;
-
   const go = (direction: 1 | -1) => setIndex(stepHit(hits.length, index, direction));
   const close = () => {
     setOpen(false);
@@ -125,7 +123,9 @@ export function ChatSearch({
   return (
     <div
       role="search"
-      className="absolute top-2 right-4 z-20 flex items-center gap-1 rounded-lg bg-background p-1 shadow-floating"
+      inert={!open}
+      data-state={open ? "open" : "closed"}
+      className="absolute top-2 right-4 z-20 flex items-center gap-1 rounded-lg bg-background p-1 shadow-floating transition-[opacity,translate] duration-150 ease-out data-[state=closed]:-translate-y-1 data-[state=closed]:opacity-0 motion-reduce:transition-none"
     >
       <input
         ref={field}
