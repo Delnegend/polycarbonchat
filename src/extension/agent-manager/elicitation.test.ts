@@ -11,7 +11,14 @@ const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const { AgentManager } = await import("./index");
 
 /** The line in which the fake agent reports what it heard back (and not the one that says what the chat offered). */
-const isAnswer = (line: string) => line.includes("] elicitation=");
+const answerPrefix = "elicitation=";
+const reportedAnswers = (chunks: string[]) =>
+  chunks.flatMap((chunk) =>
+    chunk
+      .replace(/^\[agent\] /, "")
+      .split("\n")
+      .filter((line) => line.startsWith(answerPrefix)),
+  );
 
 /** A chat with an agent that, when prompted, asks the user a question (see the fake agent). */
 async function chat(prompt: string, env: Record<string, string> = {}) {
@@ -42,9 +49,11 @@ async function chat(prompt: string, env: Record<string, string> = {}) {
   };
   /** What the agent heard back, as it reported it. */
   const heard = async () => {
-    await vi.waitFor(() => expect(lines.some(isAnswer)).toBe(true));
-    const line = lines.find(isAnswer)!;
-    return JSON.parse(line.slice(line.indexOf("] elicitation=") + "] elicitation=".length));
+    return vi.waitFor(() => {
+      const line = reportedAnswers(lines)[0];
+      expect(line).toBeDefined();
+      return JSON.parse(line!.slice(answerPrefix.length));
+    });
   };
   const answer = (request: ElicitationRequest, a: ElicitationAnswer) =>
     manager.respondElicitation(id, request.requestId, a);
@@ -118,7 +127,7 @@ describe("questions in the shape of a form", () => {
       answer(request, { action: "accept", answers: { ...GOOD, name: "S", count: "40" } });
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(waiting()).toHaveLength(1);
-      expect(lines.some(isAnswer)).toBe(false);
+      expect(reportedAnswers(lines)).toEqual([]);
       answer(request, { action: "accept", answers: GOOD });
       expect((await heard()).action).toBe("accept");
       await turn;
@@ -281,7 +290,7 @@ describe("a choice question with a box to type your own answer", () => {
       answer(request, { action: "accept", answers: {} });
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(waiting()).toHaveLength(1);
-      expect(lines.some(isAnswer)).toBe(false);
+      expect(reportedAnswers(lines)).toEqual([]);
       answer(request, { action: "decline" });
       await turn;
     } finally {
