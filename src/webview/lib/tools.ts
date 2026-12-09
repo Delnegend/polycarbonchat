@@ -94,10 +94,13 @@ export function toolView(item: ToolItem, cwd: string | undefined): ToolView {
 
   if (!subject) {
     const title = item.title.trim();
-    const generic = [item.name?.toLowerCase(), verb.toLowerCase(), kind].includes(
-      title.toLowerCase(),
-    );
-    subject = generic ? undefined : title.replace(new RegExp(`^${verb}\\s+`, "i"), "");
+    const lowerVerb = verb.toLowerCase();
+    const generic = [item.name?.toLowerCase(), lowerVerb, kind].includes(title.toLowerCase());
+    if (!generic) {
+      const rest = title.slice(verb.length);
+      const startsWithVerb = title.slice(0, verb.length).toLowerCase() === lowerVerb;
+      subject = startsWithVerb && /^\s/.test(rest) ? rest.trimStart() : title;
+    }
   }
   if (subject && subject.startsWith("/") && cwd) subject = relativePath(subject, cwd);
 
