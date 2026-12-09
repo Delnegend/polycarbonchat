@@ -99,7 +99,7 @@ function PermissionCard({
 
   return (
     <div
-      className="overflow-hidden rounded-xl bg-background shadow-raised"
+      className="@container overflow-hidden rounded-xl bg-background shadow-raised"
       role="alertdialog"
       aria-label="Permission required"
     >
@@ -118,21 +118,31 @@ function PermissionCard({
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-1.5 px-3 pb-3">
+      <div className="flex flex-wrap gap-2 px-3 pb-3 @max-[32rem]:grid @max-[32rem]:grid-cols-2 @max-[18rem]:grid-cols-1">
         {ordered.map((option, index) => (
           <Button
             key={option.optionId}
             size="sm"
             variant={VARIANT[option.kind]}
             autoFocus={index === 0}
-            className={cn(option.kind === "reject_always" && "text-bad hover:text-bad")}
+            className={cn(
+              "h-auto min-h-8 min-w-0 max-w-full py-1 text-left whitespace-normal @max-[32rem]:justify-between",
+              option.kind === "reject_always" && "text-bad hover:text-bad",
+            )}
             onClick={() =>
               actions.respondPermission(session.id, request.requestId, option.optionId)
             }
           >
-            {option.name}
+            <span className="min-w-0 wrap-anywhere">{option.name}</span>
             {keys.has(option.optionId) && (
-              <Kbd className="ml-0.5 uppercase">{keys.get(option.optionId)}</Kbd>
+              <Kbd
+                className={cn(
+                  "shrink-0 uppercase",
+                  option.kind === "allow_once" && "bg-current/15 text-inherit",
+                )}
+              >
+                {keys.get(option.optionId)}
+              </Kbd>
             )}
           </Button>
         ))}
