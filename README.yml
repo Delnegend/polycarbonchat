@@ -7,32 +7,14 @@ badges:
 quick_start: |
   Install it from the VS Code Marketplace (search for **PolycarbonChat**), or from a downloaded `polycarbonchat.vsix` with `code --install-extension polycarbonchat.vsix`.
 
-  Open the PolycarbonChat icon in the activity bar, pick an agent, and chat. The look is quiet: neutral colours, hairline borders, and tool calls that stay out of your way. It adopts your VS Code theme.
-
-  ## What you get
-
-  **One chat for every agent.** Claude Code, OpenCode, Codex and the rest look and work the same: the same transcript, the same shortcuts, the same pickers. Switch agents without relearning anything, and each chat is filed under its agent.
-
-  **See the work, and stop part of it.** When an agent reports its helpers, each helper's own steps show up, and you can stop one helper while the rest carry on. The plan stays above the chat box, with a live word for what the agent is doing and how long it has been at it.
-
-  **Answer once, in the right place.** Permission requests queue up with a count. When an agent asks a structured question (choices, yes or no, a text, a number), you get a card that asks one thing at a time and checks your answer before it is sent. A chime and a desktop notification tell you when you are needed, over Remote SSH too.
-
-  **Pick up where you left off.** Earlier chats are listed per agent, and you can rename a chat or pin it to the top. Unsent text is kept for each chat, even across a reload. Fork a chat from its latest message (agents that support it), or take a message back to say it differently (Claude Code and OpenCode; see Editing a message). Open an earlier Claude Code chat and its own recap of where it stood is shown at the end. Every reply shows how long the task took and has a copy button.
-
-  **Set the amount of detail.** Five verbosity levels, from every step to just your prompt and the answer. Model and reasoning pickers with starred favourites, and a context meter. Optional bionic reading for long answers.
-
-  **Keep typing while the agent works.** Press Enter and your message waits, then goes by itself when the agent has finished. Up and Down bring back what you sent before. A chat that is waiting for you is marked in the history list, and a task that edited files ends with a list of them, each opening its diff.
-
-  **Find your way around a long chat.** Ctrl+F (Cmd+F) searches the whole chat, including steps that are folded away, and opens the step it finds. Alt+Up and Alt+Down jump between your own messages. Commands, their output and code each have a copy button, and **Copy chat as Markdown** in the `...` menu keeps the whole chat.
-
-  **Point at things.** `@` attaches files (open tabs first), `/` runs the agent's commands, and "Add selection" sends the code you have selected. Turn on the browser tool and the agent can check its own work in VS Code's integrated browser.
+  Open PolycarbonChat in the activity bar, pick an agent, and chat.
 highlights:
-  - "**Any ACP agent.** Nothing to configure: it finds the agents installed on your computer and adds the ones you tick. Add any other in the `polycarbonchat.agents` setting."
-  - "**A readable transcript.** Streaming Markdown with highlighted code, diffs with an Open diff button, safe HTML, LaTeX maths, Mermaid diagrams, and links to GitHub marked with the GitHub logo."
-  - "**A verbosity slider** with five levels, from every step down to just your prompt and the answer."
-  - "**Bionic reading.** A slider in the `...` menu bolds the first part of every word in the agent's answers."
-  - "**A browser for your agent.** Turn on `polycarbonchat.browser` and an agent can open, read, click and screenshot in VS Code's integrated browser, to check the app it just changed. Works over Remote SSH too; see [docs/browser.md](docs/browser.md)."
-  - "**A sound and a notification when you are needed.** A chime when the agent finishes, a ping when it needs your answer, a low tone on an error, and a desktop notification saying what happened. Both work over Remote SSH too (see Sounds and notifications)."
+  - "**Any ACP agent.** Auto-detect installed agents and use the same VS Code chat UI for all of them."
+  - "**Readable chats.** Streaming Markdown, highlighted code, diffs, LaTeX, Mermaid, search, Markdown export, and optional bionic reading."
+  - "**Live progress.** Plans, timers, five detail levels, changed-file diffs, and individual helper stops where supported."
+  - "**Prompts and alerts.** Queued permissions, validated forms, and sounds and desktop notifications, including over Remote SSH."
+  - "**Chat history.** Pin or rename chats, keep drafts, and fork or edit messages where supported."
+  - "**Agent controls.** Favourite models and reasoning options, a context meter, and optional [browser tools](docs/browser.md)."
 sections:
   - title: Agents
     content: |
