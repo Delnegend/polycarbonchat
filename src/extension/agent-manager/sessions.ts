@@ -22,6 +22,8 @@ export class Sessions {
   private readonly remote = new Map<string, SessionMeta[]>();
   /** The forks being made, by the chat they are made from: asking again meanwhile is the same fork. */
   private readonly forking = new Map<string, Promise<string>>();
+  /** A record is registered before its replay starts; other open callers must still wait for it. */
+  private readonly opening = new Map<string, Promise<void>>();
 
   constructor(
     private readonly hub: Hub,
@@ -138,16 +140,27 @@ export class Sessions {
     }
   }
 
-  async openSession(agentId: string, sessionId: string, folder?: string): Promise<void> {
+  openSession(agentId: string, sessionId: string, folder?: string): Promise<void> {
+    const running = this.opening.get(sessionId);
+    if (running) return running;
+    if (this.hub.sessions.has(sessionId)) return Promise.resolve();
+    // Install the promise before agent startup or registration can notify another caller.
+    const started = Promise.resolve()
+      .then(() => this.loadSession(agentId, sessionId, folder))
+      .finally(() => this.opening.delete(sessionId));
+    this.opening.set(sessionId, started);
+    return started;
+  }
+
+  private async loadSession(agentId: string, sessionId: string, folder?: string): Promise<void> {
     const { hub } = this;
-    if (hub.sessions.has(sessionId)) return;
     const runtime = hub.runtime(agentId);
     const conn = await this.connections.start(agentId);
     const known = this.remote.get(agentId)?.find((s) => s.sessionId === sessionId);
     const cwd = known?.cwd ?? folder ?? getContext().cwd;
-    this.register({ ...known, sessionId, agentId, cwd, live: true });
-    const params = { sessionId, cwd, mcpServers: await hub.mcpServers(conn) };
+    const record = this.register({ ...known, sessionId, agentId, cwd, live: true });
     try {
+      const params = { sessionId, cwd, mcpServers: await hub.mcpServers(conn) };
       let response: acp.LoadSessionResponse | acp.ResumeSessionResponse | undefined;
       if (conn.capabilities.loadSession) {
         response = (await conn.agent.request(acp.methods.agent.session.load, params)) ?? undefined;
@@ -156,6 +169,8 @@ export class Sessions {
       } else {
         throw new Error(`${runtime.config.name} cannot reopen earlier sessions.`);
       }
+      if (hub.sessions.get(sessionId) !== record)
+        throw new Error("This session is no longer open.");
       hub.push(sessionId, {
         type: "ready",
         modes: response?.modes,
@@ -164,9 +179,11 @@ export class Sessions {
       // The recap of where the chat stood, for someone coming back to it. Not waited for.
       void this.recaps.check(sessionId);
     } catch (error) {
-      hub.sessions.delete(sessionId);
-      hub.dropChildren(sessionId);
-      hub.fire({ type: "session/removed", sessionId });
+      if (hub.sessions.get(sessionId) === record) {
+        hub.sessions.delete(sessionId);
+        hub.dropChildren(sessionId);
+        hub.fire({ type: "session/removed", sessionId });
+      }
       this.connections.noteAuth(runtime, error);
       throw error;
     }

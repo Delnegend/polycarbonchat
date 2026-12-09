@@ -213,6 +213,98 @@ describe("sending a message", () => {
   });
 });
 
+describe("session focus", () => {
+  it("sends a first prompt exactly once, only to the new chat that answered its request", () => {
+    const attachment = { type: "file", path: "/w/a.ts", name: "a.ts" } as const;
+    const incoming = { type: "file", path: "/w/b.ts", name: "b.ts" } as const;
+    expect(actions.startWithPrompt("agent", "my first prompt", [attachment])).toBe(true);
+    expect(actions.startWithPrompt("agent", "double click", [])).toBe(false);
+    const created = sent.posted.find((m) => m.type === "session/new")!;
+    actions.openSession(meta("history"));
+    const opened = sent.posted.find((m) => m.type === "session/open")!;
+    openWorkingChat("history");
+    handleHostMessage({ type: "session/focus", sessionId: "history", focusId: opened.focusId });
+    openWorkingChat("other-view");
+    handleHostMessage({ type: "session/focus", sessionId: "other-view" });
+    expect(prompts()).toEqual([]);
+    expect(useStore.getState().creating).toBe(created.focusId);
+
+    handleHostMessage({ type: "composer/attach", attachment: incoming });
+    handleHostMessage({ type: "session/snapshot", meta: meta("my-new-chat"), events: [] });
+    const answer = {
+      type: "session/focus",
+      sessionId: "my-new-chat",
+      focusId: created.focusId,
+    } as const;
+    handleHostMessage(answer);
+    handleHostMessage(answer);
+    expect(prompts()).toEqual([
+      expect.objectContaining({
+        sessionId: "my-new-chat",
+        text: "my first prompt",
+        attachments: [attachment],
+      }),
+    ]);
+    expect(useStore.getState()).toMatchObject({
+      active: { sessionId: "other-view" },
+      pendingPrompt: null,
+      attachments: [incoming],
+    });
+    expect(sent.saved.active).toMatchObject({ sessionId: "other-view" });
+  });
+
+  it("requests the transcript when a broadcast focuses a chat known only by its metadata", () => {
+    handleHostMessage({ type: "session/meta", meta: meta("fork") });
+    handleHostMessage({ type: "session/focus", sessionId: "fork" });
+    expect(sent.posted).toEqual([
+      expect.objectContaining({ type: "session/open", agentId: "agent", sessionId: "fork" }),
+    ]);
+    expect(useStore.getState().opening).toBe("fork");
+    expect(useStore.getState().states.fork).toBeUndefined();
+  });
+
+  it("waits for a completed open and keeps a newer navigation active when replies arrive out of order", () => {
+    handleHostMessage({ type: "session/snapshot", meta: meta("first"), events: [] });
+    actions.openSession(meta("first"));
+    const first = sent.posted.find((m) => m.type === "session/open")!;
+    actions.openSession(meta("second"));
+    const second = sent.posted.findLast((m) => m.type === "session/open")!;
+    handleHostMessage({ type: "session/snapshot", meta: meta("second"), events: [] });
+    expect(useStore.getState().opening).toBe("second");
+    handleHostMessage({ type: "session/focus", sessionId: "first", focusId: first.focusId });
+    expect(useStore.getState().active?.sessionId).toBe("second");
+    expect(useStore.getState().opening).toBe("second");
+    handleHostMessage({ type: "session/focus", sessionId: "second", focusId: second.focusId });
+    expect(useStore.getState().opening).toBeNull();
+  });
+
+  it("clears a first prompt only for its own failure, not a concurrent open failure", () => {
+    actions.startWithPrompt("agent", "my first prompt", []);
+    const created = sent.posted.find((m) => m.type === "session/new")!;
+    actions.openSession(meta("removed"));
+    const opened = sent.posted.find((m) => m.type === "session/open")!;
+    handleHostMessage({
+      type: "toast",
+      level: "error",
+      message: "Missing chat",
+      focusId: opened.focusId,
+    });
+    expect(useStore.getState()).toMatchObject({
+      active: null,
+      opening: null,
+      pendingPrompt: { text: "my first prompt" },
+    });
+    handleHostMessage({
+      type: "toast",
+      level: "error",
+      message: "Cannot create",
+      focusId: created.focusId,
+    });
+    expect(useStore.getState()).toMatchObject({ creating: null, pendingPrompt: null });
+    expect(prompts()).toEqual([]);
+  });
+});
+
 describe("editing a message that was sent", () => {
   const agent = (editing?: "rewind" | "fork") => ({
     id: "agent",
@@ -374,10 +466,10 @@ describe("editing a message that was sent", () => {
     it("asks which message by how many follow it and by its words", () => {
       const { first, second } = sentChat("fork");
       actions.editMessage("s1", second);
-      actions.unqueue("s1", "x");
-      useStore.setState({ pendingEdit: null });
+      const focusId = useStore.getState().pendingEdit?.focusId;
+      handleHostMessage({ type: "toast", level: "error", message: "Cannot fork", focusId });
       actions.editMessage("s1", first);
-      expect(edits()).toEqual([
+      expect(edits()).toMatchObject([
         { type: "session/edit-fork", sessionId: "s1", fromEnd: 0, text: "fix the login" },
         { type: "session/edit-fork", sessionId: "s1", fromEnd: 1, text: "first" },
       ]);
@@ -388,7 +480,8 @@ describe("editing a message that was sent", () => {
       handleHostMessage({ type: "session/snapshot", meta: meta("s2"), events: [] });
       actions.setDraft("s1", "my own draft");
       actions.editMessage("s1", second);
-      handleHostMessage({ type: "session/focus", sessionId: "s2" });
+      const reply = useStore.getState().pendingEdit?.focusId;
+      handleHostMessage({ type: "session/focus", sessionId: "s2", focusId: reply });
       expect(useStore.getState().drafts.s2).toBe("fix the login");
       expect(useStore.getState().drafts.s1).toBe("my own draft");
       expect(useStore.getState().attachments).toEqual([
@@ -397,18 +490,40 @@ describe("editing a message that was sent", () => {
       expect(useStore.getState().pendingEdit).toBeNull();
     });
 
-    it("does not take the first chat that comes into view for the new one if it is the same chat", () => {
-      const { second } = sentChat("fork");
+    it("leaves a newer edit untouched by peer focus, a stale edit response, or the old edit timeout", () => {
+      vi.useFakeTimers();
+      const { first, second } = sentChat("fork");
       actions.editMessage("s1", second);
-      handleHostMessage({ type: "session/focus", sessionId: "s1" });
-      expect(useStore.getState().drafts.s1).toBeUndefined();
-      expect(useStore.getState().pendingEdit).not.toBeNull();
+      const old = useStore.getState().pendingEdit!.focusId;
+      vi.advanceTimersByTime(10_000);
+      handleHostMessage({ type: "toast", level: "error", message: "Cannot fork", focusId: old });
+      actions.editMessage("s1", first);
+      const current = useStore.getState().pendingEdit!.focusId;
+      for (const sessionId of ["peer-fork", "stale-edit", "my-edit"]) {
+        handleHostMessage({ type: "session/snapshot", meta: meta(sessionId), events: [] });
+      }
+      handleHostMessage({ type: "session/focus", sessionId: "peer-fork" });
+      handleHostMessage({ type: "session/focus", sessionId: "stale-edit", focusId: old });
+      handleHostMessage({ type: "toast", level: "error", message: "Unrelated" });
+      vi.advanceTimersByTime(50_000);
+      expect(useStore.getState().active?.sessionId).toBe("peer-fork");
+      expect(useStore.getState().drafts).toEqual({});
+      expect(useStore.getState().pendingEdit?.focusId).toBe(current);
+      handleHostMessage({ type: "session/focus", sessionId: "my-edit", focusId: current });
+      expect(useStore.getState().drafts).toEqual({ "my-edit": "first" });
+      expect(prompts()).toEqual([]);
     });
 
     it("lets go of the message when it fails", () => {
       const { second } = sentChat("fork");
       actions.editMessage("s1", second);
-      handleHostMessage({ type: "toast", level: "error", message: "not the one shown here" });
+      const focusId = useStore.getState().pendingEdit?.focusId;
+      handleHostMessage({
+        type: "toast",
+        level: "error",
+        message: "not the one shown here",
+        focusId,
+      });
       expect(useStore.getState().pendingEdit).toBeNull();
     });
 

@@ -45,7 +45,10 @@ export type Store = {
   states: Record<string, SessionState>;
   active: Active | null;
   opening: string | null;
-  creating: boolean;
+  /** The origin token for a new chat, while the composer is waiting. */
+  creating: string | null;
+  /** Older open/new replies may finish but cannot take over after newer navigation. */
+  navigationId: string | null;
   attachments: Attachment[];
   prefs: Prefs;
   /** Reasoning levels per model, by agent, as learned by the host. */
@@ -74,13 +77,11 @@ export type Store = {
   /** Messages written while the agent was working, by chat, to be sent as its turn ends. */
   queued: Record<string, QueuedMessage[]>;
   /**
-   * A message being edited: it goes in the chat box when the agent has taken it back. `sessionId` is the chat the box
-   * is in (when the agent rewinds this chat), or null for the new chat that comes into view (when it forks).
+   * A message being edited: a rewind puts it back in `sessionId`; an edit-fork waits for its own `focusId`.
    */
   pendingEdit: {
-    sessionId: string | null;
-    /** The chat the message is taken back from. */
-    from: string;
+    sessionId: string;
+    focusId?: string;
     text: string;
     attachments: Attachment[];
   } | null;
@@ -102,7 +103,8 @@ export const useStore = create<Store>(() => ({
   states: {},
   active: null,
   opening: null,
-  creating: false,
+  creating: null,
+  navigationId: null,
   attachments: [],
   prefs: { favorites: {}, defaults: {} },
   efforts: {},
@@ -168,7 +170,12 @@ function flushEvents(): void {
   for (const [sessionId, events] of bySession) {
     if (endedCleanly(events)) sendNextQueued(sessionId);
     // The agent took the message back: it can now be changed.
-    if (events.some((e) => e.type === "rewound") && get().pendingEdit?.sessionId === sessionId) {
+    const edit = get().pendingEdit;
+    if (
+      edit?.sessionId === sessionId &&
+      !edit.focusId &&
+      events.some((e) => e.type === "rewound")
+    ) {
       applyPendingEdit(sessionId);
     }
   }
@@ -195,9 +202,8 @@ function sendNextQueued(sessionId: string): void {
   sendPrompt(sessionId, next.text, next.attachments);
 }
 
-/** Posts a message to the agent. Whatever is in the chat box is not touched. */
 /** Asks the host to take a message back, in the way the agent does it. */
-function sendEdit(sessionId: string, plan: EditPlan): void {
+function sendEdit(sessionId: string, plan: EditPlan, focusId?: string): void {
   if (plan.kind === "rewind") {
     bridge.post({
       type: "session/rewind",
@@ -206,10 +212,17 @@ function sendEdit(sessionId: string, plan: EditPlan): void {
       userIndex: plan.userIndex,
     });
   } else {
-    bridge.post({ type: "session/edit-fork", sessionId, fromEnd: plan.fromEnd, text: plan.text });
+    bridge.post({
+      type: "session/edit-fork",
+      sessionId,
+      fromEnd: plan.fromEnd,
+      text: plan.text,
+      focusId,
+    });
   }
 }
 
+/** Posts a message to the agent. Whatever is in the chat box is not touched. */
 function sendPrompt(sessionId: string, text: string, attachments: Attachment[]): void {
   promptHistory.add(text);
   bridge.post({
@@ -219,8 +232,24 @@ function sendPrompt(sessionId: string, text: string, attachments: Attachment[]):
     text,
     attachments,
   });
-  const meta = get().metas[sessionId];
-  if (meta) persistActive({ agentId: meta.agentId, sessionId });
+  const active = get().active;
+  if (active?.sessionId === sessionId) persistActive(active);
+}
+
+function requestNew(agentId: string, pendingPrompt: Store["pendingPrompt"] = null): boolean {
+  const s = get();
+  if (s.creating) return false;
+  const focusId = crypto.randomUUID();
+  set({
+    creating: focusId,
+    navigationId: focusId,
+    opening: null,
+    ...(s.opening === s.active?.sessionId ? { active: null } : {}),
+    pendingPrompt,
+    ...(pendingPrompt ? { attachments: [] } : {}),
+  });
+  bridge.post({ type: "session/new", agentId, focusId });
+  return true;
 }
 
 export function handleHostMessage(message: HostToWebview): void {
@@ -253,14 +282,7 @@ export function handleHostMessage(message: HostToWebview): void {
         metas,
       });
       const remembered = bridge.load<Active>("active");
-      if (remembered && !get().active) {
-        set({ active: remembered, opening: remembered.sessionId });
-        bridge.post({
-          type: "session/open",
-          agentId: remembered.agentId,
-          sessionId: remembered.sessionId,
-        });
-      }
+      if (remembered && !get().active) actions.openSession(remembered);
       return;
     }
     case "agent":
@@ -333,7 +355,6 @@ export function handleHostMessage(message: HostToWebview): void {
           ...s.states,
           [message.meta.sessionId]: reduceAll(message.meta.sessionId, message.events),
         },
-        opening: s.opening === message.meta.sessionId ? null : s.opening,
       }));
       return;
     case "session/removed":
@@ -348,57 +369,74 @@ export function handleHostMessage(message: HostToWebview): void {
           metas,
           queued,
           active,
-          opening: s.opening === message.sessionId ? null : s.opening,
+          ...(s.opening === message.sessionId ? { opening: null, navigationId: null } : {}),
         };
       });
       return;
     case "session/focus": {
-      const meta = get().metas[message.sessionId];
+      const s = get();
+      const meta = s.metas[message.sessionId];
       if (!meta) return;
-      const active = { agentId: meta.agentId, sessionId: message.sessionId };
-      // An empty chat is not worth coming back to after a restart; only remember ones with history.
-      persistActive(isEmptySession(get().states[message.sessionId]) ? null : active);
-      set((s) => ({
-        active,
-        selectedAgentId: meta.agentId,
-        creating: false,
-        opening: null,
-        // The chat a fork was waiting for is the one that just opened.
-        forking: null,
-        states: s.states[message.sessionId]
-          ? s.states
-          : { ...s.states, [message.sessionId]: createSessionState(message.sessionId) },
-      }));
-      // A message taken back into a new chat goes in the box of the chat that just came into view.
-      const edit = get().pendingEdit;
-      if (edit && edit.sessionId === null && message.sessionId !== edit.from) {
-        applyPendingEdit(message.sessionId);
+      // A view that became ready during replay may have the metadata from init but not the snapshot.
+      if (!message.focusId && !s.states[message.sessionId]) {
+        actions.openSession(meta);
+        return;
       }
-      const pending = get().pendingPrompt;
-      if (pending) {
-        set({ pendingPrompt: null });
-        actions.prompt(message.sessionId, pending.text, pending.attachments);
+      const { focusId } = message;
+      const created = !!focusId && s.creating === focusId;
+      const navigated = !!focusId && s.navigationId === focusId;
+      const edit = s.pendingEdit;
+      const edited = !!focusId && edit?.focusId === focusId && edit.sessionId !== message.sessionId;
+      if (!focusId || navigated || edited) {
+        const active = { agentId: meta.agentId, sessionId: message.sessionId };
+        // An empty chat is not worth coming back to after a restart; only remember ones with history.
+        persistActive(isEmptySession(s.states[message.sessionId]) ? null : active);
+        set({
+          active,
+          selectedAgentId: meta.agentId,
+          ...(navigated ? { opening: null, navigationId: null } : {}),
+          ...(!focusId ? { forking: null } : {}),
+          ...(!s.states[message.sessionId]
+            ? {
+                states: { ...s.states, [message.sessionId]: createSessionState(message.sessionId) },
+              }
+            : {}),
+        });
+      }
+      if (edited) applyPendingEdit(message.sessionId);
+      if (created) {
+        set({ creating: null, pendingPrompt: null });
+        // A submitted prompt belongs to its new chat even if the user has since navigated elsewhere.
+        if (s.pendingPrompt) {
+          sendPrompt(message.sessionId, s.pendingPrompt.text, s.pendingPrompt.attachments);
+        }
       }
       return;
     }
     case "composer/attach":
       set((s) => ({ attachments: addAttachment(s.attachments, message.attachment) }));
       return;
-    case "toast":
+    case "toast": {
       toast(message.level, message.message);
-      // Good news is only shown. An error is also what a screen that was waiting for something has been waiting for.
       if (message.level !== "error") return;
-      set((s) => ({
-        creating: false,
-        opening: null,
-        // A fork that failed must not leave its button waiting.
-        forking: null,
-        pendingEdit: null,
-        pendingPrompt: null,
-        // A chat that failed to open must not leave the screen waiting for it forever.
-        active: s.active && s.states[s.active.sessionId] ? s.active : null,
-      }));
+      const { focusId } = message;
+      const s = get();
+      if (!focusId) {
+        // The ordinary fork and rewind still use untagged errors.
+        set({ forking: null, ...(s.pendingEdit?.focusId ? {} : { pendingEdit: null }) });
+        return;
+      }
+      const failedOpen =
+        s.navigationId === focusId && s.opening !== null && s.opening === s.active?.sessionId;
+      if (failedOpen) persistActive(null);
+      set({
+        ...(s.creating === focusId ? { creating: null, pendingPrompt: null } : {}),
+        ...(s.pendingEdit?.focusId === focusId ? { pendingEdit: null } : {}),
+        ...(s.navigationId === focusId ? { opening: null, navigationId: null } : {}),
+        ...(failedOpen ? { active: null } : {}),
+      });
       return;
+    }
     case "files/results":
       return;
   }
@@ -438,14 +476,9 @@ export const actions = {
   authenticate(agentId: string, methodId: string): void {
     bridge.post({ type: "agent/authenticate", agentId, methodId });
   },
-  newSession(agentId: string): void {
-    set({ creating: true });
-    bridge.post({ type: "session/new", agentId });
-  },
   /** Starts a session and sends the first prompt into it once it exists. */
-  startWithPrompt(agentId: string, text: string, attachments: Attachment[]): void {
-    set({ creating: true, pendingPrompt: { text, attachments }, attachments: [] });
-    bridge.post({ type: "session/new", agentId });
+  startWithPrompt(agentId: string, text: string, attachments: Attachment[]): boolean {
+    return requestNew(agentId, { text, attachments });
   },
   selectAgent(agentId: string): void {
     set({ selectedAgentId: agentId });
@@ -457,15 +490,16 @@ export const actions = {
     bridge.post({ type: "sessions/list", agentId });
   },
   openSession(meta: Pick<SessionMeta, "agentId" | "sessionId">): void {
-    const known = get().states[meta.sessionId];
-    if (known) {
-      const active = { agentId: meta.agentId, sessionId: meta.sessionId };
-      persistActive(active);
-      set({ active });
+    const { agentId, sessionId } = meta;
+    const s = get();
+    if (s.opening === sessionId) {
+      if (s.active?.sessionId !== sessionId) set({ active: { agentId, sessionId } });
       return;
     }
-    set({ opening: meta.sessionId, active: { agentId: meta.agentId, sessionId: meta.sessionId } });
-    bridge.post({ type: "session/open", agentId: meta.agentId, sessionId: meta.sessionId });
+    const focusId = crypto.randomUUID();
+    set({ opening: sessionId, navigationId: focusId, active: { agentId, sessionId } });
+    // A known session may only have the host's initial snapshot, with replay still in progress.
+    bridge.post({ type: "session/open", agentId, sessionId, focusId });
   },
   /**
    * Shows a fresh chat, like Zed: a real empty session is opened straight away so the model and mode
@@ -481,13 +515,12 @@ export const actions = {
         m.agentId === agentId && s.opening !== m.sessionId && isEmptySession(s.states[m.sessionId]),
     );
     if (empty) {
-      persistActive(null);
-      set({ active: { agentId, sessionId: empty.sessionId } });
+      if (empty.sessionId !== s.active?.sessionId) actions.openSession(empty);
     } else if (s.agents.find((a) => a.id === agentId)?.status === "ready") {
-      if (!s.creating) actions.newSession(agentId);
+      requestNew(agentId);
     } else {
       persistActive(null);
-      set({ active: null });
+      set({ active: null, opening: null, navigationId: null });
     }
   },
   closeSession(sessionId: string): void {
@@ -556,18 +589,17 @@ export const actions = {
       toast("info", blocked);
       return;
     }
-    set({
-      pendingEdit: {
-        sessionId: plan.kind === "rewind" ? sessionId : null,
-        from: sessionId,
-        text: item.text,
-        attachments: item.attachments,
-      },
-    });
-    sendEdit(sessionId, plan);
+    const pendingEdit = {
+      sessionId,
+      focusId: plan.kind === "fork" ? crypto.randomUUID() : undefined,
+      text: item.text,
+      attachments: item.attachments,
+    };
+    set({ pendingEdit });
+    sendEdit(sessionId, plan, pendingEdit.focusId);
     // If nothing ever answers, the message must not stay half taken.
     setTimeout(() => {
-      if (get().pendingEdit?.from === sessionId) set({ pendingEdit: null });
+      if (get().pendingEdit === pendingEdit) set({ pendingEdit: null });
     }, EDIT_GIVE_UP_MS);
   },
   /** Whether an edit of this message can start now. If not, says why (the button uses it before it asks to confirm). */

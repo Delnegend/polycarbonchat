@@ -34,7 +34,7 @@ export class Editing {
     this.hub.push(sessionId, { type: "rewound", userIndex });
   }
 
-  /** Opens a new chat as it was before a message of the user, and brings it into view. Returns its id. */
+  /** Opens a new chat as it was before a message of the user and returns its id. */
   async forkBefore(sessionId: string, fromEnd: number, text: string): Promise<string> {
     const { hub } = this;
     const source = hub.sessions.get(sessionId);
@@ -49,7 +49,6 @@ export class Editing {
       { sessionId, fromEnd, text },
     );
     await this.sessions.openSession(source.meta.agentId, id, source.meta.cwd);
-    hub.fire({ type: "session/focus", sessionId: id });
     return id;
   }
 }

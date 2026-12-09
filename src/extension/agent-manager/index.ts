@@ -247,7 +247,7 @@ export class AgentManager implements vscode.Disposable {
     return this.editing.rewind(sessionId, cursorId, userIndex);
   }
 
-  /** Opens a new chat as it was before a message of the user. Brought into view when ready. */
+  /** Opens a new chat as it was before a message of the user. */
   editFork(sessionId: string, fromEnd: number, text: string): Promise<string> {
     return this.editing.forkBefore(sessionId, fromEnd, text);
   }

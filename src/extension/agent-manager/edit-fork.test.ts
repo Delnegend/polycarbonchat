@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -43,7 +43,6 @@ exec "${process.execPath}" "${fixture}" "$@"
   chmodSync(script, 0o755);
   return { script, asked: () => (existsSync(calls) ? readFileSync(calls, "utf8") : "") };
 }
-import { existsSync } from "node:fs";
 
 async function chat(env: Record<string, string> = {}) {
   const store = join(mkdtempSync(join(tmpdir(), "polycarbonchat-store-")), "sessions.json");
@@ -57,17 +56,24 @@ async function chat(env: Record<string, string> = {}) {
       env: { FAKE_MODE: "persist", FAKE_STORE: store, ...env },
     },
   ];
-  const { log } = createLog();
+  const { log, lines } = createLog();
   const manager = new AgentManager(createContext(), log);
   const messages: HostToWebview[] = [];
   manager.onMessage((m) => messages.push(m));
   await manager.start("opencode");
   const source = await manager.newSession("opencode");
-  // Once something is said in it the chat is not the empty one any more, so the next new chat is a second chat:
-  // the one the stand-in says OpenCode made when it was asked to fork.
+  // The stand-in returns an agent-side fork that the extension has never opened.
   await manager.prompt(source, "m0", "first question", []);
-  const target = await manager.newSession("opencode");
-  return { manager, messages, source, target, asked: oc.asked };
+  const target = "fake-2";
+  const saved = JSON.parse(readFileSync(store, "utf8")) as unknown[];
+  writeFileSync(
+    store,
+    JSON.stringify([
+      ...saved,
+      { id: target, state: { model: "think", effort: "high" }, used: true },
+    ]),
+  );
+  return { manager, messages, source, target, lines, asked: oc.asked };
 }
 
 describe("editing a message by opening a new chat as it was before it (OpenCode)", () => {
@@ -80,16 +86,23 @@ describe("editing a message by opening a new chat as it was before it (OpenCode)
     }
   });
 
-  it("asks OpenCode for the message and forks before it, then opens that chat and brings it into view", async () => {
-    const { manager, messages, source, target, asked } = await chat();
+  it("asks OpenCode for the message, forks before it, and loads that new chat", async () => {
+    const { manager, source, target, lines, asked } = await chat();
     try {
+      expect(manager.snapshot(target)).toBeNull();
       const id = await manager.editFork(source, 1, "first question");
       expect(id).toBe(target);
       const text = asked();
       expect(text).toContain(`GET /api/session/${source}/message?limit=100`);
       expect(text).toContain(`POST /api/session/${source}/fork -d {"before":"msg_u1"}`);
       expect(manager.snapshot(target)?.meta).toMatchObject({ agentId: "opencode", live: true });
-      expect(messages).toContainEqual({ type: "session/focus", sessionId: target });
+      expect(manager.snapshot(target)?.events).toContainEqual(
+        expect.objectContaining({
+          type: "update",
+          update: expect.objectContaining({ sessionUpdate: "user_message_chunk" }),
+        }),
+      );
+      await vi.waitFor(() => expect(lines).toContain(`[opencode] session-loaded ${target}`));
     } finally {
       manager.dispose();
     }

@@ -226,7 +226,12 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
     this.clients.add(client);
     const listener = webview.onDidReceiveMessage((message: WebviewToHost) => {
       void this.handle(client, message).catch((error) => {
-        this.post(client, { type: "toast", level: "error", message: errorMessage(error) });
+        this.post(client, {
+          type: "toast",
+          level: "error",
+          message: errorMessage(error),
+          ...("focusId" in message && message.focusId ? { focusId: message.focusId } : {}),
+        });
       });
     });
     return new vscode.Disposable(() => {
@@ -284,14 +289,19 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "session/new": {
         const sessionId = await this.manager.newSession(message.agentId);
         this.post(client, { type: "context", context: getContext() });
-        this.post(client, { type: "session/focus", sessionId });
+        this.post(client, { type: "session/focus", sessionId, focusId: message.focusId });
         return;
       }
       case "session/open": {
         await this.manager.openSession(message.agentId, message.sessionId);
         const snapshot = this.manager.snapshot(message.sessionId);
-        if (snapshot) this.post(client, { type: "session/snapshot", ...snapshot });
-        this.post(client, { type: "session/focus", sessionId: message.sessionId });
+        if (!snapshot) throw new Error("This session is no longer open.");
+        this.post(client, { type: "session/snapshot", ...snapshot });
+        this.post(client, {
+          type: "session/focus",
+          sessionId: message.sessionId,
+          focusId: message.focusId,
+        });
         return;
       }
       case "session/close":
@@ -426,9 +436,23 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "session/rewind":
         await this.manager.rewindSession(message.sessionId, message.cursorId, message.userIndex);
         return;
-      case "session/edit-fork":
-        await this.manager.editFork(message.sessionId, message.fromEnd, message.text);
+      case "session/edit-fork": {
+        const sessionId = await this.manager.editFork(
+          message.sessionId,
+          message.fromEnd,
+          message.text,
+        );
+        // Every view still follows the fork, but only its origin may put the edit in the composer.
+        for (const view of this.clients) {
+          if (!view.ready) continue;
+          this.post(view, {
+            type: "session/focus",
+            sessionId,
+            ...(view === client && message.focusId ? { focusId: message.focusId } : {}),
+          });
+        }
         return;
+      }
       case "marks/pin":
         this.manager.pinChat(message.agentId, message.sessionId, message.pinned);
         return;

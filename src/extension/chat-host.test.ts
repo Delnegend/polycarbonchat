@@ -1,6 +1,8 @@
+import { setImmediate } from "node:timers/promises";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview, SessionEvent, WebviewToHost } from "../shared/protocol";
+import type { HostToWebview, SessionEvent, SessionMeta, WebviewToHost } from "../shared/protocol";
 
 /** The user's settings, and who wants to hear when one changes. */
 const config = vi.hoisted(() => ({
@@ -68,26 +70,7 @@ const restarted: string[] = [];
 /** The names and pins the chat asked the manager to keep. */
 const marked: unknown[][] = [];
 
-function setup(keepAlive = false, agentSetup?: unknown) {
-  const emitter = new EventEmitter<HostToWebview>();
-  const manager = {
-    onMessage: emitter.event,
-    getInit: () => ({
-      agents: [],
-      sessions: [],
-      defaultAgentId: null,
-      context: { workspaceName: null, folders: [], cwd: "/w" },
-      prefs: { favorites: {}, defaults: {} },
-      efforts: {},
-    }),
-    snapshot: () => null,
-    restart: async (id: string) => {
-      restarted.push(id);
-    },
-    agentStates: () => agentStates,
-    pinChat: (...args: unknown[]) => void marked.push(["pin", ...args]),
-    renameChat: (...args: unknown[]) => void marked.push(["rename", ...args]),
-  };
+function connect(host: InstanceType<typeof ChatHost>) {
   const posted: HostToWebview[] = [];
   let listener: Listener | undefined;
   const webview = {
@@ -104,6 +87,35 @@ function setup(keepAlive = false, agentSetup?: unknown) {
       return { dispose() {} };
     },
   };
+  host.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) } as never);
+  const open = () => listener!({ type: "ready" });
+  const receive = (message: WebviewToHost) => listener!(message);
+  return { posted, webview, open, receive };
+}
+
+function setup(keepAlive = false, agentSetup?: unknown) {
+  const emitter = new EventEmitter<HostToWebview>();
+  const manager = {
+    onMessage: emitter.event,
+    getInit: () => ({
+      agents: [],
+      sessions: [],
+      defaultAgentId: null,
+      context: { workspaceName: null, folders: [], cwd: "/w" },
+      prefs: { favorites: {}, defaults: {} },
+      efforts: {},
+    }),
+    snapshot: vi.fn<() => { meta: SessionMeta; events: SessionEvent[] } | null>(() => null),
+    newSession: vi.fn(async () => "new"),
+    openSession: vi.fn(async () => {}),
+    editFork: vi.fn(async () => "edited"),
+    restart: async (id: string) => {
+      restarted.push(id);
+    },
+    agentStates: () => agentStates,
+    pinChat: (...args: unknown[]) => void marked.push(["pin", ...args]),
+    renameChat: (...args: unknown[]) => void marked.push(["rename", ...args]),
+  };
   const host = new ChatHost(
     {} as never,
     manager as never,
@@ -112,16 +124,13 @@ function setup(keepAlive = false, agentSetup?: unknown) {
     keepAlive,
     agentSetup as never,
   );
-  host.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) } as never);
-  const open = () => listener!({ type: "ready" });
   const send = (sessionId: string, ...at: number[]) =>
     emitter.fire({
       type: "session/events",
       sessionId,
       events: at.map((n): SessionEvent => ({ type: "error", message: `e${n}`, at: n })),
     });
-  const receive = (message: WebviewToHost) => listener!(message);
-  return { host, posted, open, send, emitter, webview, receive };
+  return { host, send, emitter, manager, ...connect(host) };
 }
 
 const kinds = (posted: HostToWebview[]) =>
@@ -176,6 +185,80 @@ describe("ChatHost message flow", () => {
     send("a", 2);
     vi.advanceTimersByTime(100);
     expect(posted).toEqual([]);
+  });
+});
+
+describe("ChatHost session focus", () => {
+  const focus = (posted: HostToWebview[]) => posted.filter((m) => m.type === "session/focus");
+
+  it("finishes opening in the requesting view but brings an edit-fork into both views", async () => {
+    const origin = setup();
+    const peer = connect(origin.host);
+    origin.open();
+    peer.open();
+    origin.receive({ type: "session/new", agentId: "agent", focusId: "new-request" });
+    await vi.waitFor(() =>
+      expect(focus(origin.posted)).toEqual([
+        { type: "session/focus", sessionId: "new", focusId: "new-request" },
+      ]),
+    );
+    expect(focus(peer.posted)).toEqual([]);
+
+    const meta = { agentId: "agent", sessionId: "history", cwd: "/w", live: true };
+    const snapshot = { meta, events: [{ type: "ready", at: 1 } satisfies SessionEvent] };
+    origin.manager.openSession.mockReturnValueOnce(setImmediate());
+    origin.manager.snapshot.mockReturnValueOnce(snapshot);
+    origin.receive({
+      type: "session/open",
+      agentId: "agent",
+      sessionId: "history",
+      focusId: "open-request",
+    });
+    origin.emitter.fire({ type: "session/snapshot", meta, events: [] });
+    await Promise.resolve();
+    expect(focus(origin.posted)).toHaveLength(1);
+    expect(peer.posted.at(-1)).toEqual({ type: "session/snapshot", meta, events: [] });
+    await vi.waitFor(() =>
+      expect(origin.posted.slice(-2)).toEqual([
+        { type: "session/snapshot", ...snapshot },
+        { type: "session/focus", sessionId: "history", focusId: "open-request" },
+      ]),
+    );
+    expect(focus(peer.posted)).toEqual([]);
+
+    origin.receive({
+      type: "session/edit-fork",
+      sessionId: "history",
+      fromEnd: 0,
+      text: "hi",
+      focusId: "edit-request",
+    });
+    await vi.waitFor(() =>
+      expect(focus(origin.posted).at(-1)).toEqual({
+        type: "session/focus",
+        sessionId: "edited",
+        focusId: "edit-request",
+      }),
+    );
+    expect(focus(peer.posted)).toEqual([{ type: "session/focus", sessionId: "edited" }]);
+  });
+
+  it("reports a failed request only to the view waiting for it", async () => {
+    const origin = setup();
+    const peer = connect(origin.host);
+    origin.open();
+    peer.open();
+    origin.manager.openSession.mockRejectedValueOnce(new Error("Not found"));
+    origin.receive({ type: "session/open", agentId: "agent", sessionId: "gone", focusId: "open" });
+    await vi.waitFor(() =>
+      expect(origin.posted.at(-1)).toEqual({
+        type: "toast",
+        level: "error",
+        message: "Not found",
+        focusId: "open",
+      }),
+    );
+    expect(peer.posted.at(-1)?.type).toBe("init");
   });
 });
 

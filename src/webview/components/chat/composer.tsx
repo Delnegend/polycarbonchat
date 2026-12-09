@@ -79,7 +79,8 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   const session = useStore((s) => (sessionId ? s.states[sessionId] : undefined));
   const attachments = useStore((s) => s.attachments);
   const cwd = useStore((s) => s.context?.cwd);
-  const creating = useStore((s) => s.creating);
+  const creating = useStore((s) => !sessionId && !!s.creating);
+  const opening = useStore((s) => sessionId !== null && s.opening === sessionId);
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agents = useStore((s) => s.agents);
   const activeAgentId = useStore((s) => (sessionId ? s.metas[sessionId]?.agentId : null));
@@ -194,7 +195,8 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
     input.current?.focus();
   };
 
-  const canSend = (text.trim().length > 0 || attachments.length > 0) && !creating && !blocked;
+  const canSend =
+    (text.trim().length > 0 || attachments.length > 0) && !creating && !opening && !blocked;
 
   const send = () => {
     if (!canSend) return;
@@ -205,7 +207,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
     } else if (sessionId) {
       actions.prompt(sessionId, body, attachments);
     } else if (agent) {
-      actions.startWithPrompt(agent.id, body, attachments);
+      if (!actions.startWithPrompt(agent.id, body, attachments)) return;
     } else {
       return;
     }

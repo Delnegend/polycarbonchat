@@ -183,7 +183,8 @@ export type HostToWebview =
   /** Several events of one chat in a single message, so a fast stream crosses to the webview in few trips. */
   | { type: "session/events"; sessionId: string; events: SessionEvent[] }
   | { type: "session/removed"; sessionId: string }
-  | { type: "session/focus"; sessionId: string }
+  /** `focusId`, when sent on a request, is echoed only to that webview, on its focus or error. */
+  | { type: "session/focus"; sessionId: string; focusId?: string }
   | { type: "files/results"; reqId: number; files: FileHit[] }
   | { type: "composer/attach"; attachment: Attachment }
   | { type: "context"; context: EditorContext }
@@ -201,7 +202,7 @@ export type HostToWebview =
    * user's own machine and the extension does not.
    */
   | { type: "sound"; kind: SoundKind; url: string }
-  | { type: "toast"; level: "info" | "error"; message: string };
+  | { type: "toast"; level: "info" | "error"; message: string; focusId?: string };
 
 export type WebviewToHost =
   | { type: "ready" }
@@ -210,8 +211,8 @@ export type WebviewToHost =
   | { type: "agent/authenticate"; agentId: string; methodId: string }
   | { type: "agent/default"; agentId: string }
   | { type: "sessions/list"; agentId: string }
-  | { type: "session/new"; agentId: string }
-  | { type: "session/open"; agentId: string; sessionId: string }
+  | { type: "session/new"; agentId: string; focusId?: string }
+  | { type: "session/open"; agentId: string; sessionId: string; focusId?: string }
   | { type: "session/close"; sessionId: string }
   /** Throw away a chat that was opened but never used. The host only does so if it is still untouched. */
   | { type: "session/discard"; sessionId: string }
@@ -252,7 +253,13 @@ export type WebviewToHost =
    * Open a new chat as it was before a message of the user (agents that can "fork"). The message is told by how many
    * of the user's messages come after it, and by its text, so the host can check it found the right one.
    */
-  | { type: "session/edit-fork"; sessionId: string; fromEnd: number; text: string }
+  | {
+      type: "session/edit-fork";
+      sessionId: string;
+      fromEnd: number;
+      text: string;
+      focusId?: string;
+    }
   | { type: "bionic/set"; bionic: number }
   | { type: "bionic/weights/set"; weights: BionicWeights }
   /** Look for agents installed on this computer that are not set up yet. */
