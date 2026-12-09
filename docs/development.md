@@ -96,10 +96,10 @@ The sounds in `media/sounds` are made by `bun scripts/make-sounds.ts`, so they c
 
 CI runs `just check` and the shared repository scans on every pull request and push to `main`. Dependencies are upgraded daily behind a 7-day cooldown, and GitHub Actions weekly.
 
-To release, open **Actions > Release / Build Artifacts > Run workflow**. Leave `ref` empty to ship: the next version comes from the Conventional Commits since the last tag, the workflow bumps `package.json`, tags, builds `polycarbonchat-<version>.vsix` and `polycarbonchat-companion-<version>.vsix`, attaches them to a GitHub release and publishes them to the VS Code Marketplace. Tick `dry-run` to preview, give a commit SHA to test-build without publishing, or give a tag to rebuild it.
+To release, open **Actions > Release / Build Artifacts > Run workflow** and leave `ref` empty. The first release uses the version already in both manifests. Later versions come from the Conventional Commits since the last tag. The workflow builds both VSIX packages, attaches them to a GitHub release, and publishes them to the VS Code Marketplace. Give a commit SHA to test-build without publishing, or a release tag to rebuild and publish it. Tick `dry-run` to preview without publishing.
 
-One-time setup on GitHub:
+One-time setup:
 
-- Add a repository secret `VSCE_PAT`: a Marketplace token for the `delnegend` publisher.
+- In [Marketplace publisher management](https://marketplace.visualstudio.com/manage), create a Trusted Publishing policy under `delnegend` for owner `Delnegend`, repository `polycarbonchat`, workflow `release.yml`, with Environment left blank. The workflow obtains short-lived credentials from GitHub Actions.
 - Create the first tag on the root commit: `git tag -a v0.0.0 "$(git rev-list --max-parents=0 HEAD)"`, then push it.
 - Branch protection on `main`: no force-push, no deletion, linear history, and no required status checks, so the release can push its version commit.
