@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import type { SessionState } from "@shared/session";
 
 import { useSearchFocus } from "./chat-search";
+import { CopyButton } from "./code-block";
 import { DiffStats, DiffView } from "./diff-view";
 import { TerminalView } from "./terminal-view";
 
@@ -56,10 +57,16 @@ function PlainOutput({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? text : text.slice(0, TEXT_LIMIT);
   return (
-    <div className="overflow-hidden rounded-lg border bg-layer-1">
+    <div className="group/out relative overflow-hidden rounded-lg border bg-layer-1">
       <pre className="max-h-60 overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all select-text">
         {shown}
       </pre>
+      {/* It copies all of the text, also what "Show all" has not shown yet. */}
+      <CopyButton
+        text={text}
+        label="Copy output"
+        className="absolute top-1 right-1 bg-layer-1 text-faint opacity-0 transition-opacity group-hover/out:opacity-100 focus-visible:opacity-100"
+      />
       {text.length > TEXT_LIMIT && !all && (
         <button
           type="button"

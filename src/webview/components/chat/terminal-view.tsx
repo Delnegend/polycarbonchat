@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 
 import { Spinner } from "@/components/ui/spinner";
-import { parseAnsi } from "@/lib/ansi";
+import { parseAnsi, stripAnsi } from "@/lib/ansi";
+import { cn } from "@/lib/utils";
+
+import { CopyButton } from "./code-block";
 
 export function TerminalView({
   command,
@@ -29,27 +32,42 @@ export function TerminalView({
   const failed = !running && ((exitCode ?? 0) !== 0 || !!signal);
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-layer-1">
+    <div className="group/out relative overflow-hidden rounded-lg border bg-layer-1">
       {command && (
-        <div className="flex items-center gap-2 border-b px-3 py-1.5 font-mono text-xs">
+        <div className="flex items-center gap-2 border-b py-1.5 pr-1 pl-3 font-mono text-xs">
           <span className="text-faint select-none">$</span>
-          <span className="min-w-0 break-all whitespace-pre-wrap">{command}</span>
+          <span className="min-w-0 flex-1 break-all whitespace-pre-wrap">{command}</span>
+          <CopyButton
+            text={command}
+            label="Copy command"
+            className="text-faint opacity-0 transition-opacity group-hover/out:opacity-100 focus-visible:opacity-100"
+          />
         </div>
       )}
       {truncated && (
         <div className="border-b px-3 py-1 text-xs text-faint">Earlier output is not shown.</div>
       )}
       {output ? (
-        <pre
-          ref={body}
-          className="max-h-60 overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all select-text"
-        >
-          {parseAnsi(output).map((segment, index) => (
-            <span key={index} className={segment.className} style={{ color: segment.color }}>
-              {segment.text}
-            </span>
-          ))}
-        </pre>
+        <>
+          <CopyButton
+            text={stripAnsi(output)}
+            label="Copy output"
+            className={cn(
+              "absolute right-1 z-10 bg-layer-1 text-faint opacity-0 transition-opacity group-hover/out:opacity-100 focus-visible:opacity-100",
+              command ? "top-9" : "top-1",
+            )}
+          />
+          <pre
+            ref={body}
+            className="max-h-60 overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all select-text"
+          >
+            {parseAnsi(output).map((segment, index) => (
+              <span key={index} className={segment.className} style={{ color: segment.color }}>
+                {segment.text}
+              </span>
+            ))}
+          </pre>
+        </>
       ) : (
         !running && <div className="px-3 py-2 text-ui text-muted-foreground">No output</div>
       )}

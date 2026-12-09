@@ -1,5 +1,6 @@
 import {
   BellIcon,
+  ClipboardCopyIcon,
   EllipsisIcon,
   ExternalLinkIcon,
   PencilIcon,
@@ -22,6 +23,7 @@ import {
 import { BIONIC_SCALE, WEIGHT_SCALE, scaleIndex, weightIndex } from "@shared/bionic";
 import { VERBOSITY_SCALE } from "@shared/detail";
 import { actions, isPinned, sessionTitle, useStore } from "@/lib/store";
+import { chatToMarkdown } from "@/lib/transcript";
 import { useRef, useState } from "react";
 
 import { AgentIcon } from "./agent-icon";
@@ -44,9 +46,18 @@ export function Header() {
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
   const marks = useStore((s) => s.marks);
+  const cwd = useStore((s) => s.context?.cwd);
   const title = active ? sessionTitle(meta, state, marks) : "PolycarbonChat";
   const [renaming, setRenaming] = useState(false);
   const pinned = !!meta && isPinned(marks, meta);
+
+  const copyChat = () => {
+    if (!state) return;
+    void navigator.clipboard.writeText(chatToMarkdown(title, state.items, cwd)).then(
+      () => actions.notify("info", "Chat copied as Markdown."),
+      () => actions.notify("error", "Could not copy the chat."),
+    );
+  };
 
   return (
     <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
@@ -104,6 +115,9 @@ export function Header() {
               >
                 <PinIcon /> Pin chat
               </DropdownMenuCheckboxItem>
+              <DropdownMenuItem disabled={!state?.items.length} onSelect={copyChat}>
+                <ClipboardCopyIcon /> Copy chat as Markdown
+              </DropdownMenuItem>
             </>
           )}
           {active && (

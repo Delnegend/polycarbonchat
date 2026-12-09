@@ -6,13 +6,23 @@ import { highlight, highlightWait } from "@/lib/highlight";
 import { actions } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-export function CopyButton({ text, className }: { text: string; className?: string }) {
+export function CopyButton({
+  text,
+  className,
+  label = "Copy",
+}: {
+  text: string;
+  className?: string;
+  /** What the button is called for a screen reader and the tooltip: say what is copied when it is not obvious. */
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       variant="ghost"
       size="icon-xs"
-      aria-label="Copy"
+      aria-label={label}
+      title={label}
       className={cn("text-muted-foreground", className)}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(
