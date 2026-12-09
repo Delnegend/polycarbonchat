@@ -13,15 +13,17 @@ import {
   useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import { jumpTarget, type Row } from "@/lib/jump";
-import { projectTimeline } from "@/lib/timeline";
+import { projectTimeline, type Block } from "@/lib/timeline";
 import { detailOf, type DetailPreset } from "@shared/detail";
 import type { SessionState } from "@shared/session";
 
+import { Button } from "@/components/ui/button";
 import { ChangesCard } from "./changes-card";
 import { ChatSearch, SearchFocusProvider, STEP_ATTR, stepIds } from "./chat-search";
 import { ItemView } from "./item-view";
 import { ActivityGroup } from "./tool-group";
-import { Button } from "@/components/ui/button";
+
+type Turn = { prompt?: Extract<Block, { type: "item" }>; replies: Block[] };
 
 /**
  * Goes to the message the user wrote before (or after) what is on screen: with Alt and the up or down arrow, or with
@@ -53,7 +55,7 @@ function JumpToMessage({ rows }: { rows: Row[] }) {
       size="icon-sm"
       aria-label="Previous message from you"
       title="Previous message from you (Alt+Up)"
-      className="absolute right-4 bottom-3 border bg-background"
+      className="absolute right-4 bottom-3 z-20 border bg-background"
       onClick={() => scrollToMessage(previous, { align: "start", behavior: "smooth" })}
     >
       <ChevronsUpIcon />
@@ -88,10 +90,48 @@ export function Timeline({
   const pendingToolIds = new Set(session.permissions.map((p) => p.toolCall.toolCallId));
   // The step the search is showing, so a step that is folded away can open itself.
   const [searched, setSearched] = useState<string | null>(null);
+  // The registered row for a prompt is its whole turn. The prompt can then stick inside that row, while
+  // the scroller still jumps to its natural position and observes which turn is on screen.
+  const turns: Turn[] = [];
+  let turn: Turn = { replies: [] };
+  for (const block of blocks) {
+    if (block.type === "item" && block.item.kind === "user") {
+      if (turn.prompt || turn.replies.length) turns.push(turn);
+      turn = { prompt: block, replies: [] };
+    } else {
+      turn.replies.push(block);
+    }
+  }
+  if (turn.prompt || turn.replies.length) turns.push(turn);
   const rows: Row[] = blocks.map((block) => ({
     id: block.type === "group" ? block.id : block.item.id,
     user: block.type === "item" && block.item.kind === "user",
   }));
+
+  const renderBlock = (block: Block) =>
+    block.type === "group" ? (
+      <ActivityGroup
+        items={block.items}
+        session={session}
+        cwd={cwd}
+        pendingToolIds={pendingToolIds}
+      />
+    ) : (
+      <ItemView
+        item={block.item}
+        open={block.open}
+        session={session}
+        cwd={cwd}
+        detail={detail}
+        pendingToolIds={pendingToolIds}
+        onRestartAgent={onRestartAgent}
+      />
+    );
+  const changes = preset !== "messages" && (
+    <MessageScrollerItem messageId="changes" className="empty:hidden">
+      <ChangesCard session={session} cwd={cwd} />
+    </MessageScrollerItem>
+  );
 
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -101,51 +141,47 @@ export function Timeline({
             content by the scrollbar's width and re-wrapped the text every time it came back. */}
           <MessageScrollerViewport
             data-glide={glide}
-            className="px-4 overflow-y-scroll! scrollbar-thin! data-autoscrolling:scrollbar-thin!"
+            className="px-4 overflow-y-scroll! scrollbar-thin! [container-type:size] data-autoscrolling:scrollbar-thin!"
           >
             <MessageScrollerContent className="chat-column gap-4 py-4">
-              {blocks.map((block) => (
+              {turns.map(({ prompt, replies }, index) => (
                 <MessageScrollerItem
-                  key={block.type === "group" ? block.id : block.item.id}
-                  messageId={block.type === "group" ? block.id : block.item.id}
-                  {...{
-                    [STEP_ATTR]: stepIds(
-                      block.type === "group" ? block.items.map((i) => i.id) : [block.item.id],
-                    ),
-                  }}
-                  className="[contain-intrinsic-size:auto_2rem]"
+                  key={prompt?.item.id ?? "preamble"}
+                  messageId={prompt?.item.id}
+                  className="flex flex-col gap-4 [content-visibility:visible]"
                 >
-                  {block.type === "group" ? (
-                    <ActivityGroup
-                      items={block.items}
-                      session={session}
-                      cwd={cwd}
-                      pendingToolIds={pendingToolIds}
-                    />
-                  ) : (
-                    <ItemView
-                      item={block.item}
-                      open={block.open}
-                      session={session}
-                      cwd={cwd}
-                      detail={detail}
-                      pendingToolIds={pendingToolIds}
-                      onRestartAgent={onRestartAgent}
-                    />
+                  {prompt && (
+                    <div
+                      {...{ [STEP_ATTR]: stepIds([prompt.item.id]) }}
+                      data-chat-prompt=""
+                      className="sticky top-0 z-10 max-h-[min(12rem,33cqh)] overflow-y-auto bg-background"
+                    >
+                      {renderBlock(prompt)}
+                    </div>
                   )}
+                  {replies.map((block) => (
+                    <MessageScrollerItem
+                      key={block.type === "group" ? block.id : block.item.id}
+                      messageId={block.type === "group" ? block.id : block.item.id}
+                      {...{
+                        [STEP_ATTR]: stepIds(
+                          block.type === "group" ? block.items.map((i) => i.id) : [block.item.id],
+                        ),
+                      }}
+                      className="[contain-intrinsic-size:auto_2rem]"
+                    >
+                      {renderBlock(block)}
+                    </MessageScrollerItem>
+                  ))}
+                  {index === turns.length - 1 && changes}
                 </MessageScrollerItem>
               ))}
-              {/* A card for what the latest task changed, once it has finished. Its edits are not in the chat's rows. */}
-              {preset !== "messages" && (
-                <MessageScrollerItem messageId="changes" className="empty:hidden">
-                  <ChangesCard session={session} cwd={cwd} />
-                </MessageScrollerItem>
-              )}
+              {turns.length === 0 && changes}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <ChatSearch session={session} cwd={cwd} onFocusChange={setSearched} />
           <JumpToMessage rows={rows} />
-          <MessageScrollerButton className="bottom-3" aria-label="Scroll to latest">
+          <MessageScrollerButton className="bottom-3 z-20" aria-label="Scroll to latest">
             <ArrowDownIcon />
           </MessageScrollerButton>
         </MessageScroller>

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 
 import { Button } from "@/components/ui/button";
 import { useMessageScroller } from "@/components/ui/message-scroller";
-import { findInChat, stepHit, type SearchHit } from "@/lib/chat-search";
+import { findInChat, stepHit } from "@/lib/chat-search";
 import { clearPaint, paint, rangesFor } from "@/lib/highlight-dom";
 import type { SessionState } from "@shared/session";
 
@@ -23,11 +23,6 @@ function rowOf(root: ParentNode, id: string): HTMLElement | null {
     if ((row.getAttribute(STEP_ATTR) ?? "").split(SEP).includes(id)) return row;
   }
   return null;
-}
-
-/** The ids of the rows that hold the hit, to scroll to by id: the scroller knows rows by the id they were given. */
-function rowId(root: ParentNode, hit: SearchHit): string | null {
-  return rowOf(root, hit.itemId)?.getAttribute("data-message-id") ?? null;
 }
 
 /**
@@ -84,8 +79,15 @@ export function ChatSearch({
     if (!id) return;
     // The step opens in the next render; the row is there already, so the scroll can start now and settle after.
     const root = document.querySelector("[data-slot=message-scroller]") ?? document;
-    const row = rowId(root, current!);
-    if (row) scroller.scrollToMessage(row, { align: "center", behavior: "auto" });
+    const step = rowOf(root, id);
+    const row = step?.closest("[data-message-id]")?.getAttribute("data-message-id");
+    if (row) {
+      scroller.scrollToMessage(row, {
+        align: step?.hasAttribute("data-chat-prompt") ? "start" : "center",
+        // A second scroll reveals the exact match once its row has expanded. The first must land before then.
+        behavior: "instant",
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new match moves the view
   }, [open, current?.itemId, current?.occurrence, query]);
 
@@ -105,7 +107,20 @@ export function ChatSearch({
         if (row) {
           const inRow = rangesFor(row, query);
           currentRange = inRow[Math.min(current.occurrence, inRow.length - 1)] ?? null;
-          currentRange?.startContainer.parentElement?.scrollIntoView({ block: "center" });
+          if (currentRange && row.hasAttribute("data-chat-prompt")) {
+            if (row.scrollHeight > row.clientHeight) {
+              const match = currentRange.getBoundingClientRect();
+              const prompt = row.getBoundingClientRect();
+              if (match.top < prompt.top || match.bottom > prompt.bottom) {
+                row.scrollTop += match.top - prompt.top - row.clientHeight / 2;
+              }
+            }
+          } else {
+            currentRange?.startContainer.parentElement?.scrollIntoView({
+              block: "center",
+              behavior: "instant",
+            });
+          }
         }
       }
       paint(all, currentRange);
