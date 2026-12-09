@@ -8,24 +8,34 @@ import type { SessionEvent } from "./protocol";
  *
  * The settings the old chat started with (`ready`) are kept, because they say which mode and model each message was
  * sent in. Left out are the things that belong to the moment and not to the conversation: permission questions,
- * questions in the shape of a form, errors, the agent's guess at what the user will say next, and the positions
- * it announced.
+ * questions in the shape of a form, the agent's guess at what the user will say next, and the positions it
+ * announced. A failure that ended a turn becomes a turn boundary without the original error message.
  */
 export function eventsToFork(events: readonly SessionEvent[]): SessionEvent[] {
-  return events.filter(
-    (e) =>
-      e.type !== "permission_request" &&
-      e.type !== "permission_resolved" &&
-      e.type !== "elicitation_request" &&
-      e.type !== "elicitation_resolved" &&
-      e.type !== "error" &&
-      // The new chat holds none of the old chat's positions: asking the agent for one would be refused.
-      !(
-        e.type === "update" &&
-        (e.update.sessionUpdate === "prompt_suggestions_update" ||
-          e.update.sessionUpdate === "cursor_update")
-      ),
-  );
+  const history: SessionEvent[] = [];
+  let running = false;
+  for (const event of events) {
+    if (event.type === "error") {
+      if (running) history.push({ type: "turn_end", stopReason: "end_turn", at: event.at });
+      running = false;
+      continue;
+    }
+    if (
+      event.type === "permission_request" ||
+      event.type === "permission_resolved" ||
+      event.type === "elicitation_request" ||
+      event.type === "elicitation_resolved" ||
+      (event.type === "update" &&
+        (event.update.sessionUpdate === "prompt_suggestions_update" ||
+          event.update.sessionUpdate === "cursor_update"))
+    ) {
+      continue;
+    }
+    if (event.type === "user_prompt") running = true;
+    if (event.type === "turn_end" || event.type === "rewound") running = false;
+    history.push(event);
+  }
+  return history;
 }
 
 /**

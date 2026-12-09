@@ -94,6 +94,23 @@ describe("forking a chat", () => {
     }
   });
 
+  it("opens idle after a failed turn, without showing the source error", async () => {
+    const { manager, id } = await chat({ FAKE_PROMPT: "error" });
+    try {
+      expect(manager.snapshot(id)?.events.some((event) => event.type === "error")).toBe(true);
+      const forked = await manager.forkSession(id);
+      const state = reduceAll(forked, manager.snapshot(forked)?.events ?? []);
+      expect(state.running).toBe(false);
+      expect(state.items.map((item) => item.kind)).toEqual(["user"]);
+      await manager.prompt(forked, "m2", "second question", []);
+      const after = reduceAll(forked, manager.snapshot(forked)?.events ?? []);
+      expect(after.items.map((item) => item.kind)).toEqual(["user", "user", "error"]);
+      expect(after.running).toBe(false);
+    } finally {
+      manager.dispose();
+    }
+  });
+
   it("says so when the agent cannot fork, and makes no new chat", async () => {
     const { manager, messages, id } = await chat({ FAKE_FORK: "off" });
     try {

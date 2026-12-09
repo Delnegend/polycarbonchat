@@ -24,7 +24,6 @@ const history = (): SessionEvent[] => [
   }),
   ev({ type: "permission_resolved", requestId: "perm-1" }),
   ev({ type: "error", message: "The agent process ended (exit code 143)." }),
-  ev({ type: "turn_end", stopReason: "end_turn" }),
   ev({ type: "user_prompt", messageId: "m2", text: "second question", attachments: [] }),
   answer("second answer"),
   ev({ type: "turn_end", stopReason: "end_turn" }),
@@ -75,6 +74,24 @@ describe("eventsToFork", () => {
       "update",
       "turn_end",
     ]);
+  });
+
+  it("leaves a failed turn idle in the fork without carrying over the error", () => {
+    const original = [
+      ev({ type: "user_prompt", messageId: "first", text: "try this", attachments: [] }),
+      answer("Part of the reply"),
+      ev({ type: "error", message: "Connection lost" }),
+    ];
+    const history = eventsToFork(original);
+    const forked = reduceAll("fork", history);
+    expect(forked.running).toBe(false);
+    expect(forked.items.map((item) => item.kind)).toEqual(["user", "assistant"]);
+    expect(
+      reduceAll("fork", [
+        ...history,
+        ev({ type: "user_prompt", messageId: "second", text: "try again", attachments: [] }),
+      ]).running,
+    ).toBe(true);
   });
 
   it("makes a chat that reads the same: the same messages in the same order", () => {
