@@ -9,9 +9,17 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-import { optionForKey, shortcutKeys } from "@/lib/permission-keys";
 import { Spinner } from "@/components/ui/spinner";
+import { optionForKey, shortcutKeys } from "@/lib/permission-keys";
 import { actions } from "@/lib/store";
 import { toolView, type ToolItem } from "@/lib/tools";
 import { cn } from "@/lib/utils";
@@ -61,7 +69,9 @@ export function PermissionDock({
   const request = useHeld(current);
   return (
     <Reveal show={!!current}>
-      {request && <PermissionCard session={session} request={request} cwd={cwd} />}
+      {request && (
+        <PermissionCard key={request.requestId} session={session} request={request} cwd={cwd} />
+      )}
     </Reveal>
   );
 }
@@ -76,17 +86,19 @@ function PermissionCard({
   cwd: string | undefined;
 }) {
   const view = toolView(asToolItem(request, session), cwd);
+  const subject = view.command ?? view.subject;
+  const subjectClass = view.group === "run" ? "font-mono text-xs" : undefined;
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const more = session.permissions.length - 1;
   const ordered = [...request.options].sort(
     (a, b) => Object.keys(VARIANT).indexOf(a.kind) - Object.keys(VARIANT).indexOf(b.kind),
   );
   const keys = shortcutKeys(ordered);
 
-  // A key answers the question, as long as this is the one being asked (the card lingers a moment as it slides
-  // away) and the key is not being typed into something.
+  // Shortcuts only answer the current request, and not while its details dialog is open or in a text field.
   const asking = session.permissions[0]?.requestId === request.requestId;
   useEffect(() => {
-    if (!asking) return;
+    if (!asking || detailsOpen) return;
     const onKey = (e: KeyboardEvent) => {
       const option = optionForKey(e, request.options);
       if (!option) return;
@@ -95,7 +107,7 @@ function PermissionCard({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [asking, request, session.id]);
+  }, [asking, detailsOpen, request, session.id]);
 
   return (
     <div
@@ -110,12 +122,35 @@ function PermissionCard({
             Permission required
             {more > 0 && <span className="ml-2 font-normal text-faint">+{more} more</span>}
           </div>
-          <div className="mt-0.5 text-ui text-muted-foreground">
-            <span className="font-medium text-foreground">{view.verb}</span>{" "}
-            <span className={cn("break-all", view.group === "run" && "font-mono text-xs")}>
-              {view.subject}
-            </span>
-          </div>
+          <Dialog open={asking && detailsOpen} onOpenChange={setDetailsOpen}>
+            <DialogTrigger
+              type="button"
+              aria-label="View full permission details"
+              className="mt-0.5 block w-full cursor-pointer rounded-sm text-left text-ui text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="line-clamp-3 whitespace-pre-wrap break-all">
+                <span className="font-medium text-foreground">{view.verb}</span>{" "}
+                <span className={subjectClass}>{subject}</span>
+              </span>
+            </DialogTrigger>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]">
+              <DialogHeader className="pr-6 text-left">
+                <DialogTitle>Permission details</DialogTitle>
+                <DialogDescription>
+                  Review the full request before choosing whether to allow it.
+                </DialogDescription>
+              </DialogHeader>
+              <div
+                role="region"
+                aria-label="Full permission request"
+                tabIndex={0}
+                className="min-w-0 overflow-y-auto overscroll-contain rounded-md bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere select-text focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <span className="font-medium">{view.verb}</span>{" "}
+                <span className={subjectClass}>{subject}</span>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 px-3 pb-3 @max-[32rem]:grid @max-[32rem]:grid-cols-2 @max-[18rem]:grid-cols-1">
