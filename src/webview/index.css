@@ -623,6 +623,7 @@
   background-color: color-mix(in oklab, var(--warn) 35%, transparent);
   color: inherit;
 }
+
 ::highlight(search-current) {
   background-color: var(--warn);
   color: var(--background);

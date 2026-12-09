@@ -79,15 +79,9 @@ export function ChatSearch({
     if (!id) return;
     // The step opens in the next render; the row is there already, so the scroll can start now and settle after.
     const root = document.querySelector("[data-slot=message-scroller]") ?? document;
-    const step = rowOf(root, id);
-    const row = step?.closest("[data-message-id]")?.getAttribute("data-message-id");
-    if (row) {
-      scroller.scrollToMessage(row, {
-        align: step?.hasAttribute("data-chat-prompt") ? "start" : "center",
-        // A second scroll reveals the exact match once its row has expanded. The first must land before then.
-        behavior: "instant",
-      });
-    }
+    const row = rowOf(root, id)?.getAttribute("data-message-id");
+    // Jump before revealing the exact match, even when live replies are gliding.
+    if (row) scroller.scrollToMessage(row, { align: "center", behavior: "instant" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new match moves the view
   }, [open, current?.itemId, current?.occurrence, query]);
 
@@ -107,20 +101,10 @@ export function ChatSearch({
         if (row) {
           const inRow = rangesFor(row, query);
           currentRange = inRow[Math.min(current.occurrence, inRow.length - 1)] ?? null;
-          if (currentRange && row.hasAttribute("data-chat-prompt")) {
-            if (row.scrollHeight > row.clientHeight) {
-              const match = currentRange.getBoundingClientRect();
-              const prompt = row.getBoundingClientRect();
-              if (match.top < prompt.top || match.bottom > prompt.bottom) {
-                row.scrollTop += match.top - prompt.top - row.clientHeight / 2;
-              }
-            }
-          } else {
-            currentRange?.startContainer.parentElement?.scrollIntoView({
-              block: "center",
-              behavior: "instant",
-            });
-          }
+          currentRange?.startContainer.parentElement?.scrollIntoView({
+            block: "center",
+            behavior: "instant",
+          });
         }
       }
       paint(all, currentRange);
