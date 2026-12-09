@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 
 import * as acp from "@agentclientprotocol/sdk/unstable";
+import { spawn } from "cross-spawn";
 
 import type { AgentConfig } from "../shared/protocol";
 import { tapCursors } from "./cursor-tap";
@@ -87,7 +88,6 @@ export class AgentConnection {
       cwd,
       env: { ...process.env, ...config.env },
       stdio: ["pipe", "pipe", "pipe"],
-      shell: process.platform === "win32",
       windowsHide: true,
     });
 

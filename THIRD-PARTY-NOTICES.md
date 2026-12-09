@@ -1,7 +1,6 @@
 # Third-party notices
 
-PolycarbonChat is MIT licensed (see `LICENSE-MIT`). Parts of its browser tools are adapted from the work of others,
-whose licence requires this notice to travel with them.
+PolycarbonChat is MIT licensed (see `LICENSE-MIT`). These notices cover adapted browser tools and bundled libraries.
 
 ## Integrated Browser MCP
 
@@ -36,4 +35,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Bundled MIT libraries
+
+- `cross-spawn`: Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
+- `path-key` and `shebang-regex`: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `shebang-command`: Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)
+
+The MIT license text above also applies to these libraries.
+
+## Bundled ISC libraries
+
+`which` and `isexe`:
+
+```
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```

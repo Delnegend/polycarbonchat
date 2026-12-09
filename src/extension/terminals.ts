@@ -1,6 +1,7 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 
 import type * as acp from "@agentclientprotocol/sdk/unstable";
+import { spawn } from "cross-spawn";
 
 import type { TerminalSnapshot } from "../shared/protocol";
 
@@ -45,7 +46,6 @@ class ManagedTerminal {
       cwd: params.cwd ?? fallbackCwd,
       env,
       stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
       windowsHide: true,
     });
     this.proc.stdout?.on("data", (chunk: Buffer) => this.append(chunk.toString("utf8")));
