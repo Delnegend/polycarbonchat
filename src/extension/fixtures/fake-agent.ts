@@ -12,6 +12,8 @@
  * FAKE_PROMPT is what happens when it is prompted: "error" fails, "refusal", "max_tokens" and "cancelled" end the turn
  * that way, "ask" asks for permission first, "die" exits the process; anything else just finishes the turn;
  * any other mode opens sessions and can delete them. FAKE_FORK=off takes away its ability to fork a session.
+ * FAKE_ATTACH=on logs incoming prompt blocks and advertises image and embedded context support;
+ * FAKE_ATTACH=off still logs the blocks but advertises neither capability.
  * FAKE_COMMANDS announces two slash commands the moment a session is created: "after" right behind the answer
  * that creates it, "before" ahead of that answer (agents differ in which they do). FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
  * forked it reports the MCP servers it was given. It reports what it did on stderr.
@@ -185,6 +187,9 @@ connection = acp
       agentCapabilities: {
         loadSession: loadable,
         mcpCapabilities: { http: process.env.FAKE_MCP !== "off" },
+        ...(process.env.FAKE_ATTACH === "on"
+          ? { promptCapabilities: { image: true, embeddedContext: true } }
+          : {}),
         sessionCapabilities: {
           ...(persistent ? { list: {}, resume: {}, close: {} } : { delete: {} }),
           ...(process.env.FAKE_FORK === "off" ? {} : { fork: {} }),
@@ -194,6 +199,7 @@ connection = acp
     };
   })
   .onRequest(acp.methods.agent.session.prompt, async ({ params }) => {
+    if (process.env.FAKE_ATTACH) console.error(`prompt-blocks=${JSON.stringify(params.prompt)}`);
     if (persistent)
       keep(saved().map((s) => (s.id === params.sessionId ? { ...s, used: true } : s)));
     if (process.env.FAKE_MODE === "subagent") await runWithSubagent(params.sessionId);
