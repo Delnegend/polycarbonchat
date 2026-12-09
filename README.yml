@@ -17,9 +17,13 @@ quick_start: |
 
   **Answer once, in the right place.** Permission requests queue up with a count. When an agent asks a structured question (choices, yes or no, a text, a number), you get a card that asks one thing at a time and checks your answer before it is sent. A chime and a desktop notification tell you when you are needed, over Remote SSH too.
 
-  **Pick up where you left off.** Earlier chats are listed per agent. Fork a chat from its latest message (agents that support it). Every reply shows how long the task took and has a copy button.
+  **Pick up where you left off.** Earlier chats are listed per agent, and you can rename a chat or pin it to the top. Unsent text is kept for each chat, even across a reload. Fork a chat from its latest message (agents that support it), or take a message back to say it differently (Claude Code and OpenCode; see Editing a message). Every reply shows how long the task took and has a copy button.
 
   **Set the amount of detail.** Five verbosity levels, from every step to just your prompt and the answer. Model and reasoning pickers with starred favourites, and a context meter. Optional bionic reading for long answers.
+
+  **Keep typing while the agent works.** Press Enter and your message waits, then goes by itself when the agent has finished. Up and Down bring back what you sent before. A chat that is waiting for you is marked in the history list, and a task that edited files ends with a list of them, each opening its diff.
+
+  **Find your way around a long chat.** Ctrl+F (Cmd+F) searches the whole chat, including steps that are folded away, and opens the step it finds. Alt+Up and Alt+Down jump between your own messages. Commands, their output and code each have a copy button, and **Copy chat as Markdown** in the `...` menu keeps the whole chat.
 
   **Point at things.** `@` attaches files (open tabs first), `/` runs the agent's commands, and "Add selection" sends the code you have selected. Turn on the browser tool and the agent can check its own work in VS Code's integrated browser.
 highlights:
@@ -61,6 +65,33 @@ sections:
       Both come from programs your system already has (`afplay`/`osascript` on macOS, PowerShell on Windows, `paplay` and friends, `notify-send` or `kdialog` on Linux), so nothing to install on your own machine. Your system's Do Not Disturb silences notifications, and clicking one does not switch to VS Code.
 
       Over Remote SSH, in a dev container or in WSL, PolycarbonChat runs on the other machine, out of reach of your speakers and desktop. There it asks the **PolycarbonChat Companion** extension, which VS Code always runs on your own computer: install it there and sounds and notifications work as usual (`just build` makes `polycarbonchat-companion.vsix`; **PolycarbonChat Companion: Test the sounds** / **Test the desktop notification** check them). Without the companion, sounds fall back to the chat view (kept alive in the background, using more memory), but there is no fallback for notifications.
+  - title: Keyboard
+    content: |
+      | Keys                  | What they do                                                                      |
+      | --------------------- | --------------------------------------------------------------------------------- |
+      | Enter                 | Send. While the agent works, the message waits and is sent when it has finished  |
+      | Shift+Enter           | A new line                                                                        |
+      | Up, Down              | Bring back the prompts you sent before (in an empty box; Down returns to your text) |
+      | Tab                   | Take the agent's guess at your next prompt, when it offers one                    |
+      | Esc                   | Stop the agent while it works                                                     |
+      | Ctrl+F (Cmd+F)        | Search the chat. Enter and Shift+Enter go to the next and previous match          |
+      | Alt+Up, Alt+Down      | Jump to your previous or next message                                             |
+      | Y, A, N               | Answer a permission question: allow once, allow always, reject (not while typing) |
+
+      A message that waits is kept only until the window is reloaded. If the agent is stopped or fails, waiting messages are not sent by themselves: each has a **Send now** button. Putting a message back in the box does not undo anything the agent already did: it is sent as a new message.
+  - title: Editing a message
+    content: |
+      The pencil under a message of yours takes it back, puts it in the chat box to change, and sends nothing until you do. How it is taken back depends on the agent:
+
+      | Agent       | What happens                                                                                                                              | Limits                                                                                         |
+      | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+      | Claude Code | The message and everything after it are taken out of the same chat, and Claude Code forgets them too. It asks you first                   | Not while the agent works, not for the first message of a chat, and not for messages from before the chat's context was compacted. Files already changed stay as they are |
+      | OpenCode    | A new chat opens as it was before the message, with the message in its box. The chat you edited stays as it was                           | Needs the `opencode` command to be the one that runs the agent                                 |
+      | Others      | No pencil: these agents have no way to go back                                                                                            |                                                                                                |
+
+      It never replaces text you are in the middle of writing, or files you attached: it asks you to send or clear them first.
+
+      For Claude Code the chat also asks for its list of changed files after each task, so the "files changed" card includes edits made by the agent's helpers, which have no diff to open. Both extras work because the chat tells the Claude Code adapter (`@agentclientprotocol/claude-agent-acp`) that it understands them; other agents are not told.
   - title: Verbosity
     content: |
       How much of the agent's work you see. Drag the Verbosity slider in the `...` menu of the chat header, from less to more, or set `polycarbonchat.verbosity`:
