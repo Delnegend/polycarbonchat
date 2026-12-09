@@ -309,8 +309,10 @@
 }
 
 .markdown a:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  color: var(
+    --vscode-textLink-activeForeground,
+    color-mix(in srgb, var(--link) 75%, var(--foreground))
+  );
 }
 
 .markdown ul,
