@@ -41,3 +41,16 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
 export function formatTook(ms: number): string {
   return ms < 1000 ? "Took <1s" : `Took ${formatDuration(ms)}`;
 }
+
+/** "820 KB": a count of bytes in the units a person reads. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** How many bytes a base64 text stands for. */
+export function bytesOfBase64(data: string): number {
+  const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+  return Math.floor((data.length * 3) / 4) - padding;
+}

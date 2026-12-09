@@ -1,83 +1,49 @@
 import {
   BrainIcon,
   ChevronRightIcon,
-  FileTextIcon,
   InfoIcon,
   RotateCcwIcon,
-  TextSelectIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Attachment,
-  AttachmentContent,
-  AttachmentMedia,
-  AttachmentTitle,
-} from "@/components/ui/attachment";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Spinner } from "@/components/ui/spinner";
 import { formatDuration } from "@/lib/format";
-import { actions } from "@/lib/store";
+import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import type { Attachment as AttachmentData } from "@shared/protocol";
 import type { SessionState, TimelineItem } from "@shared/session";
 
+import { AttachmentCard } from "./attachment-card";
 import { useSearchFocus } from "./chat-search";
 import { Markdown } from "./markdown";
 import { AssistantStatus, UserStatus } from "./message-status";
 
 type Item<K extends TimelineItem["kind"]> = Extract<TimelineItem, { kind: K }>;
 
-function AttachmentChip({ attachment }: { attachment: AttachmentData }) {
-  if (attachment.type === "image") {
-    return (
-      <img
-        alt={attachment.name}
-        src={`data:${attachment.mimeType};base64,${attachment.data}`}
-        className="h-20 max-w-48 rounded-lg border object-cover"
-      />
-    );
-  }
-  const open = () =>
-    actions.openFile(
-      attachment.path,
-      attachment.type === "selection" ? attachment.startLine : undefined,
-    );
-  return (
-    <button type="button" onClick={open} className="max-w-full text-left">
-      <Attachment size="xs" className="min-w-0 bg-background hover:bg-accent">
-        <AttachmentMedia>
-          {attachment.type === "selection" ? <TextSelectIcon /> : <FileTextIcon />}
-        </AttachmentMedia>
-        <AttachmentContent className="self-center">
-          <AttachmentTitle className="font-normal">
-            {attachment.name}
-            {attachment.type === "selection" && (
-              <span className="text-faint">
-                :{attachment.startLine}
-                {attachment.endLine !== attachment.startLine && `-${attachment.endLine}`}
-              </span>
-            )}
-          </AttachmentTitle>
-        </AttachmentContent>
-      </Attachment>
-    </button>
-  );
-}
-
 export function UserMessage({ item, session }: { item: Item<"user">; session: SessionState }) {
+  const cwd = useStore((s) => s.context?.cwd);
   return (
     <Message align="end">
       <MessageContent className="group/status items-end">
         {item.attachments.length > 0 && (
-          <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
+          <div className="flex max-w-[85%] flex-wrap items-start justify-end gap-1.5">
             {item.attachments.map((a, index) => (
-              <AttachmentChip key={index} attachment={a} />
+              <AttachmentCard
+                key={index}
+                attachment={a}
+                cwd={cwd}
+                onOpen={
+                  a.type === "image"
+                    ? undefined
+                    : () =>
+                        actions.openFile(a.path, a.type === "selection" ? a.startLine : undefined)
+                }
+              />
             ))}
           </div>
         )}

@@ -1,12 +1,5 @@
 import type { FileHit } from "@shared/protocol";
-import {
-  ArrowUpIcon,
-  FileTextIcon,
-  SlashIcon,
-  SquareIcon,
-  TextSelectIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowUpIcon, FileTextIcon, SlashIcon, SquareIcon } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -16,10 +9,13 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { AttachmentGroup } from "@/components/ui/attachment";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import { bridge } from "@/lib/bridge";
+import { droppedFiles, MAX_IMAGE_BYTES, uriListOf } from "@/lib/drop";
+import { formatBytes, bytesOfBase64 } from "@/lib/format";
 import { browse, type Browsing } from "@/lib/prompt-history";
 import { promptHistory } from "@/lib/prompt-history-store";
 import { HOME_DRAFT, actions, useStore } from "@/lib/store";
@@ -27,6 +23,7 @@ import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
 import { activeNextPrompt } from "@shared/session";
 
+import { AttachmentCard } from "./attachment-card";
 import { ContextMeter } from "./context-meter";
 import { FilePicker } from "./file-picker";
 import { ConfigPills } from "./pickers";
@@ -55,52 +52,33 @@ function readImage(file: File): Promise<AttachmentData> {
   });
 }
 
-function AttachmentChips({ attachments }: { attachments: AttachmentData[] }) {
+/** The attachments waiting to be sent, in one row that scrolls sideways when there are many. */
+function PendingAttachments({
+  attachments,
+  cwd,
+}: {
+  attachments: AttachmentData[];
+  cwd: string | undefined;
+}) {
   if (attachments.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-1.5 px-2.5 pt-2.5">
-      {attachments.map((a, index) => (
-        <span
+    <AttachmentGroup className="gap-1.5 px-2.5 pt-2.5">
+      {attachments.map((attachment, index) => (
+        <AttachmentCard
           key={index}
-          className="group/chip flex h-6 max-w-full items-center gap-1.5 rounded-md bg-muted pr-1 pl-1.5 text-xs"
-        >
-          {a.type === "image" ? (
-            <img
-              alt=""
-              src={`data:${a.mimeType};base64,${a.data}`}
-              className="size-4 rounded-sm object-cover"
-            />
-          ) : a.type === "selection" ? (
-            <TextSelectIcon className="size-3.5 shrink-0 text-faint" />
-          ) : (
-            <FileTextIcon className="size-3.5 shrink-0 text-faint" />
-          )}
-          <span className="min-w-0 truncate">
-            {a.name}
-            {a.type === "selection" && (
-              <span className="text-faint">
-                :{a.startLine}
-                {a.endLine !== a.startLine && `-${a.endLine}`}
-              </span>
-            )}
-          </span>
-          <button
-            type="button"
-            aria-label={`Remove ${a.name}`}
-            className="flex size-4 shrink-0 items-center justify-center rounded-sm text-faint hover:bg-accent hover:text-foreground"
-            onClick={() => actions.removeAttachment(index)}
-          >
-            <XIcon className="size-3" />
-          </button>
-        </span>
+          attachment={attachment}
+          cwd={cwd}
+          onRemove={() => actions.removeAttachment(index)}
+        />
       ))}
-    </div>
+    </AttachmentGroup>
   );
 }
 
 export function Composer({ sessionId }: { sessionId: string | null }) {
   const session = useStore((s) => (sessionId ? s.states[sessionId] : undefined));
   const attachments = useStore((s) => s.attachments);
+  const cwd = useStore((s) => s.context?.cwd);
   const creating = useStore((s) => s.creating);
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agents = useStore((s) => s.agents);
@@ -112,6 +90,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   const text = useStore((s) => s.drafts[draftKey] ?? "");
   const setText = (value: string) => actions.setDraft(draftKey, value);
   const composerFocus = useStore((s) => s.composerFocus);
+  const [dragging, setDragging] = useState(false);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<FileHit[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -320,29 +299,46 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       actions.notify("error", `${agent?.name ?? "This agent"} does not accept images.`);
       return true;
     }
-    for (const file of images) actions.addAttachment(await readImage(file));
+    for (const file of images) {
+      if (file.size > MAX_IMAGE_BYTES) {
+        actions.notify(
+          "error",
+          `${file.name || "The image"} is ${formatBytes(file.size)}, more than the ${formatBytes(MAX_IMAGE_BYTES)} that can be sent.`,
+        );
+        continue;
+      }
+      const image = await readImage(file);
+      if (image.type === "image" && bytesOfBase64(image.data) > MAX_IMAGE_BYTES) continue;
+      actions.addAttachment(image);
+    }
     return true;
   };
 
   const onPaste = (e: ClipboardEvent) => {
-    const files = [...e.clipboardData.files];
-    if (files.length > 0) {
+    // Only pictures are taken from the clipboard: anything else (text, or a file that is not a picture) pastes as usual.
+    const images = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+    if (images.length > 0) {
       e.preventDefault();
-      void addImages(files);
+      void addImages(images);
     }
   };
 
+  const carriesFiles = (e: DragEvent) =>
+    ["Files", "text/uri-list", "resourceurls"].some((type) => e.dataTransfer.types.includes(type));
+
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
-    const uris = e.dataTransfer
-      .getData("text/uri-list")
-      .split(/\r?\n/)
-      .filter((u) => u.startsWith("file://"));
-    for (const uri of uris) {
-      const path = decodeURIComponent(new URL(uri).pathname);
-      actions.addAttachment({ type: "file", path, name: path.split("/").pop() ?? path });
-    }
-    if (uris.length === 0) void addImages([...e.dataTransfer.files]);
+    setDragging(false);
+    const files = droppedFiles(uriListOf((type) => e.dataTransfer.getData(type)));
+    for (const file of files) actions.addAttachment({ type: "file", ...file });
+    if (files.length > 0) return;
+    const dropped = [...e.dataTransfer.files];
+    void addImages(dropped).then((tookImages) => {
+      // A file from outside VS Code has no path the agent could use: only pictures can be sent that way.
+      if (!tookImages && dropped.length > 0) {
+        actions.notify("info", "Hold Shift while dragging a file from the Explorer to attach it.");
+      }
+    });
   };
 
   // What the agent expects the user to send next, offered in the empty box (Tab fills it in).
@@ -354,7 +350,18 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
     : "What should we work on?";
 
   return (
-    <div className="@container relative" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <div
+      className="@container relative"
+      onDragEnter={(e) => carriesFiles(e) && setDragging(true)}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (carriesFiles(e)) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={onDrop}
+    >
       {suggestionsOpen && (
         <Suggestions
           items={suggestions}
@@ -366,7 +373,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       )}
       <div className="rounded-xl bg-background shadow-raised transition-shadow focus-within:shadow-[0_0_0_1px_var(--ring),var(--shadow-raised)]">
         {sessionId && <QueuedMessages sessionId={sessionId} />}
-        <AttachmentChips attachments={attachments} />
+        <PendingAttachments attachments={attachments} cwd={cwd} />
         {/* One row: add files, the text, send. The buttons stay level with the last line as the text grows. */}
         <div className="flex items-end gap-0.5 p-1.5">
           <FilePicker onDone={() => input.current?.focus()} />
@@ -426,6 +433,11 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
           </div>
         </div>
       </div>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-background/85 text-ui font-medium shadow-[0_0_0_2px_var(--ring)]">
+          Drop to attach
+        </div>
+      )}
       {/* Mode, model and reasoning sit below the box, so the box itself stays uncluttered. */}
       <div className="flex min-w-0 items-center gap-0.5 px-1 pt-1.5 empty:hidden">
         {sessionId && session && (
