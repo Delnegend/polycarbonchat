@@ -493,8 +493,8 @@ export const actions = {
   closeSession(sessionId: string): void {
     bridge.post({ type: "session/close", sessionId });
   },
-  deleteSession(sessionId: string): void {
-    bridge.post({ type: "session/delete", sessionId });
+  deleteSession(agentId: string, sessionId: string): void {
+    bridge.post({ type: "session/delete", agentId, sessionId });
   },
   prompt(sessionId: string, text: string, attachments: Attachment[]): void {
     sendPrompt(sessionId, text, attachments);

@@ -192,6 +192,7 @@ connection = acp
           : {}),
         sessionCapabilities: {
           ...(persistent ? { list: {}, resume: {}, close: {} } : { delete: {} }),
+          ...(process.env.FAKE_DELETE === "on" ? { delete: {} } : {}),
           ...(process.env.FAKE_FORK === "off" ? {} : { fork: {} }),
         },
       },
@@ -442,7 +443,8 @@ connection = acp
     console.error(`set ${params.configId}=${String(params.value)}`);
     return { configOptions: options(state) };
   })
-  .onRequest(acp.methods.agent.session.delete, () => {
+  .onRequest(acp.methods.agent.session.delete, ({ params }) => {
+    if (persistent) keep(saved().filter((s) => s.id !== params.sessionId));
     console.error("session-deleted");
     return {};
   })

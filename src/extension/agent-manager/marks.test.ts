@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { markKey } from "../../shared/marks";
@@ -85,13 +89,45 @@ describe("the names and pins of chats", () => {
     m.dispose();
   });
 
-  it("forgets a chat's name and pin when the chat is deleted", async () => {
-    const { m } = manager();
-    m.pinChat("claude", "s1", true);
-    m.renameChat("claude", "s1", "Gone soon");
-    m.pinChat("claude", "s2", true);
-    await m.deleteSession("claude", "s1");
-    expect(m.getInit().marks).toEqual({ pinned: [markKey("claude", "s2")], names: {} });
-    m.dispose();
+  it("deletes unopened history and forgets only the owning agent's name and pin", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "polycarbonchat-delete-"));
+    const store = join(dir, "store.json");
+    const sessionId = "older-chat";
+    writeFileSync(
+      store,
+      JSON.stringify([{ id: sessionId, state: { model: "fast", effort: "low" }, used: true }]),
+    );
+    const messages: HostToWebview[] = [];
+    testAgents.current = [
+      {
+        id: "opencode",
+        command: "bun",
+        args: [new URL("../fixtures/fake-agent.ts", import.meta.url).pathname],
+        env: { FAKE_MODE: "persist", FAKE_STORE: store, FAKE_DELETE: "on" },
+      },
+    ];
+    const m = new AgentManager(createContext(), createLog().log);
+    m.onMessage((message) => messages.push(message));
+    try {
+      await m.start("opencode");
+      await m.listSessions("opencode");
+      const history = () => messages.findLast((x) => x.type === "sessions")?.sessions;
+      expect(history()?.map((s) => s.sessionId)).toContain(sessionId);
+      expect(m.snapshot(sessionId)).toBeNull();
+      m.pinChat("opencode", sessionId, true);
+      m.renameChat("opencode", sessionId, "Gone soon");
+      m.pinChat("claude", sessionId, true);
+      await expect(m.deleteSession("claude", sessionId)).rejects.toThrow(
+        "not in the agent's history",
+      );
+      await m.deleteSession("opencode", sessionId);
+      expect(history()?.map((s) => s.sessionId)).not.toContain(sessionId);
+      await m.listSessions("opencode");
+      expect(history()?.map((s) => s.sessionId)).not.toContain(sessionId);
+      expect(m.getInit().marks).toEqual({ pinned: [markKey("claude", sessionId)], names: {} });
+    } finally {
+      m.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

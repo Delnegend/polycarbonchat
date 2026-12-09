@@ -247,11 +247,18 @@ export class Sessions {
   }
 
   async deleteSession(agentId: string, sessionId: string): Promise<void> {
+    const belongs =
+      this.hub.sessions.get(sessionId)?.meta.agentId === agentId ||
+      this.remote.get(agentId)?.some((s) => s.sessionId === sessionId);
+    if (!belongs) throw new Error("This chat is not in the agent's history or open chats.");
     const conn = this.hub.runtimes.get(agentId)?.conn;
-    if (conn?.capabilities.sessionCapabilities?.delete) {
-      await conn.agent.request(acp.methods.agent.session.delete, { sessionId });
+    if (!conn?.capabilities.sessionCapabilities?.delete) {
+      throw new Error("The agent is not available to delete this chat.");
     }
-    await this.closeSession(sessionId);
+    await conn.agent.request(acp.methods.agent.session.delete, { sessionId });
+    if (this.hub.sessions.get(sessionId)?.meta.agentId === agentId) {
+      await this.closeSession(sessionId);
+    }
     this.remote.set(
       agentId,
       (this.remote.get(agentId) ?? []).filter((s) => s.sessionId !== sessionId),

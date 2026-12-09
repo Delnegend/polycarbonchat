@@ -303,11 +303,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "session/discard":
         await this.manager.discardIfEmpty(message.sessionId);
         return;
-      case "session/delete": {
-        const meta = this.manager.snapshot(message.sessionId)?.meta;
-        await this.manager.deleteSession(meta?.agentId ?? "", message.sessionId);
+      case "session/delete":
+        await this.manager.deleteSession(message.agentId, message.sessionId);
         return;
-      }
       case "session/prompt":
         await this.manager.prompt(
           message.sessionId,

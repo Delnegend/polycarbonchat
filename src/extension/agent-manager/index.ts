@@ -235,6 +235,7 @@ export class AgentManager implements vscode.Disposable {
     return this.sessions.discardIfEmpty(sessionId);
   }
 
+  /** Forget the owner's marks only once the agent has deleted the chat. */
   async deleteSession(agentId: string, sessionId: string): Promise<void> {
     await this.sessions.deleteSession(agentId, sessionId);
     this.marks.forget(agentId, sessionId);

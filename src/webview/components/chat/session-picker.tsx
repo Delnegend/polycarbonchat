@@ -106,7 +106,7 @@ export function SessionPicker() {
             className="pointer-events-none flex size-5 shrink-0 items-center justify-center rounded text-faint opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-data-[selected=true]/row:pointer-events-auto group-data-[selected=true]/row:opacity-100 hover:bg-accent hover:text-bad"
             onClick={(e) => {
               e.stopPropagation();
-              actions.deleteSession(meta.sessionId);
+              actions.deleteSession(meta.agentId, meta.sessionId);
             }}
           >
             <Trash2Icon className="size-3.5" />

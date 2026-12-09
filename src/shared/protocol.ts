@@ -215,7 +215,7 @@ export type WebviewToHost =
   | { type: "session/close"; sessionId: string }
   /** Throw away a chat that was opened but never used. The host only does so if it is still untouched. */
   | { type: "session/discard"; sessionId: string }
-  | { type: "session/delete"; sessionId: string }
+  | { type: "session/delete"; agentId: string; sessionId: string }
   | {
       type: "session/prompt";
       sessionId: string;
