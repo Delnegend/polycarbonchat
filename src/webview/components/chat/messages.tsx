@@ -7,7 +7,7 @@ import {
   TextSelectIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
 import type { SessionState, TimelineItem } from "@shared/session";
 
+import { useSearchFocus } from "./chat-search";
 import { Markdown } from "./markdown";
 import { AssistantStatus, UserStatus } from "./message-status";
 
@@ -131,6 +132,10 @@ export function ThoughtBlock({
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = userOpen ?? (defaultOpen || !finished);
   const hasText = item.text.trim().length > 0;
+  const searched = useSearchFocus();
+  useEffect(() => {
+    if (searched === item.id && hasText) setUserOpen(true);
+  }, [searched, item.id, hasText]);
 
   return (
     <Collapsible open={open && hasText} onOpenChange={setUserOpen}>

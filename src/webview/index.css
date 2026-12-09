@@ -615,3 +615,13 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The matches of the chat search (see `chat-search.tsx`): every match, and the one being shown. */
+::highlight(search-hit) {
+  background-color: color-mix(in oklab, var(--warn) 35%, transparent);
+  color: inherit;
+}
+::highlight(search-current) {
+  background-color: var(--warn);
+  color: var(--background);
+}

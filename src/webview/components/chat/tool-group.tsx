@@ -1,5 +1,5 @@
 import { ChevronRightIcon, LayersIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
@@ -7,6 +7,7 @@ import { currentActivity, summarizeActivity } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import type { SessionState, TimelineItem } from "@shared/session";
 
+import { useSearchFocus } from "./chat-search";
 import { CompactionRow, NoticeRow, ThoughtBlock } from "./messages";
 import { ToolRow } from "./tool-row";
 
@@ -24,6 +25,11 @@ export function ActivityGroup({
 }) {
   const live = currentActivity(items, cwd, session.subagents);
   const [open, setOpen] = useState(false);
+  // A match of the chat search inside this group opens it.
+  const searched = useSearchFocus();
+  useEffect(() => {
+    if (searched && items.some((i) => i.id === searched)) setOpen(true);
+  }, [searched, items]);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
