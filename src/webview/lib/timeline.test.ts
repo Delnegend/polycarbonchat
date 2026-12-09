@@ -1,4 +1,4 @@
-import { detailOf, type DetailPreset } from "@shared/detail";
+import { VERBOSITY_SCALE, detailOf, type DetailPreset } from "@shared/detail";
 import type { TimelineItem } from "@shared/session";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -184,5 +184,39 @@ describe("projectTimeline with subagents", () => {
       );
     expect(open("everything")).toMatchObject({ open: true });
     expect(open("detailed")).toMatchObject({ open: false });
+  });
+});
+
+describe("projectTimeline and the recap", () => {
+  const recap = (): TimelineItem => ({
+    kind: "recap",
+    id: id(),
+    text: "Where it stands.",
+    when: null,
+  });
+
+  it("is shown at every level of detail, even the quietest", () => {
+    for (const preset of VERBOSITY_SCALE) {
+      const items = [...turn(), recap()];
+      expect(kinds(preset, items).at(-1), preset).toBe("recap");
+    }
+  });
+
+  it("is never folded into a group of steps", () => {
+    for (const preset of VERBOSITY_SCALE) {
+      expect(
+        kinds(preset, [tool("read"), tool("search"), recap(), tool("read")]).join(),
+        preset,
+      ).toContain("recap");
+    }
+  });
+
+  it("stays where it came, between the messages around it", () => {
+    expect(kinds("messages", [user(), say("a"), recap(), user("again")])).toEqual([
+      "user",
+      "assistant",
+      "recap",
+      "user",
+    ]);
   });
 });

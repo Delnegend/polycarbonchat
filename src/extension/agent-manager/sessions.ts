@@ -11,6 +11,7 @@ import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
+import type { Recaps } from "./recaps";
 import { Questions } from "./questions";
 import type { SessionConfig } from "./session-config";
 import type { SessionRecord } from "./types";
@@ -29,6 +30,7 @@ export class Sessions {
     private readonly questions: Questions,
     private readonly config: SessionConfig,
     private readonly agents: AgentRegistry,
+    private readonly recaps: Recaps,
   ) {}
 
   snapshot(sessionId: string): { meta: SessionMeta; events: SessionEvent[] } | null {
@@ -159,6 +161,8 @@ export class Sessions {
         modes: response?.modes,
         configOptions: response?.configOptions,
       });
+      // The recap of where the chat stood, for someone coming back to it. Not waited for.
+      void this.recaps.check(sessionId);
     } catch (error) {
       hub.sessions.delete(sessionId);
       hub.dropChildren(sessionId);

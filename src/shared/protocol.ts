@@ -97,6 +97,11 @@ export type SessionEventBody =
    * messages from 0: it is the first one that is gone.
    */
   | { type: "rewound"; userIndex: number }
+  /**
+   * The recap an agent keeps of where the chat stands (see `shared/recap.ts`). `id` names it, so one that is told twice
+   * is shown once; `when` is when it was written.
+   */
+  | { type: "recap"; id: string; text: string; when: string | null }
   | { type: "turn_end"; stopReason: acp.StopReason }
   | { type: "error"; message: string }
   | {

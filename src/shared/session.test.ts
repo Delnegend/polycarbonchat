@@ -936,3 +936,69 @@ describe("the files the agent says it changed", () => {
     expect(state.title).toBe("T");
   });
 });
+
+describe("the agent's recap of a chat", () => {
+  const recap = (
+    id: string,
+    text: string,
+    when: string | null = "2026-12-04T19:40:08.148Z",
+  ): SessionEvent => ev({ type: "recap", id, text, when });
+
+  it("is a row of its own at the end of the chat", () => {
+    const state = reduceAll("s", [prompt("one"), chunk("answer"), recap("r1", "Goal: ship.")]);
+    expect(state.items.at(-1)).toEqual({
+      kind: "recap",
+      id: "recap-r1",
+      text: "Goal: ship.",
+      when: "2026-12-04T19:40:08.148Z",
+    });
+  });
+
+  it("is shown once however often it is told", () => {
+    const state = reduceAll("s", [recap("r1", "a"), recap("r1", "a"), recap("r1", "changed")]);
+    expect(state.items.filter((i) => i.kind === "recap")).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({ text: "a" });
+  });
+
+  it("is told apart by its id, so a different recap is another row", () => {
+    const state = reduceAll("s", [recap("r1", "a"), recap("r2", "b")]);
+    expect(state.items.map((i) => i.id)).toEqual(["recap-r1", "recap-r2"]);
+  });
+
+  it("does not make the chat busy", () => {
+    const state = reduceAll("s", [recap("r1", "a")]);
+    expect(state.running).toBe(false);
+    expect(state.permissions).toEqual([]);
+  });
+
+  it("goes with the messages that are taken back when it came after them", () => {
+    const state = reduceAll("s", [
+      prompt("one"),
+      chunk("a"),
+      prompt("two"),
+      recap("r1", "x"),
+      ev({ type: "rewound", userIndex: 1 }),
+    ]);
+    expect(state.items.some((i) => i.kind === "recap")).toBe(false);
+  });
+
+  it("stays when it came before the messages that are taken back", () => {
+    const state = reduceAll("s", [
+      prompt("one"),
+      recap("r1", "x"),
+      prompt("two"),
+      ev({ type: "rewound", userIndex: 1 }),
+    ]);
+    expect(state.items.some((i) => i.kind === "recap")).toBe(true);
+  });
+
+  it("is not counted as a message of the user", () => {
+    const state = reduceAll("s", [
+      prompt("one"),
+      recap("r1", "x"),
+      prompt("two"),
+      ev({ type: "rewound", userIndex: 1 }),
+    ]);
+    expect(state.items.filter((i) => i.kind === "user")).toHaveLength(1);
+  });
+});

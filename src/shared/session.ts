@@ -68,6 +68,8 @@ export type TimelineItem =
   /** A subagent the agent announced; its details live in `SessionState.subagents`. */
   | { kind: "subagent"; id: string; sessionId: string }
   | { kind: "compaction"; id: string; status: string; error?: string | null }
+  /** The agent's own recap of where the chat stands, for someone coming back to it. */
+  | { kind: "recap"; id: string; text: string; when: string | null }
   | { kind: "notice"; id: string; severity: string; title: string; description?: string | null }
   | { kind: "error"; id: string; message: string }
   | { kind: "interrupted"; id: string };
@@ -712,6 +714,12 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       );
       // The prediction was for this prompt, and is spent.
       return { ...next, running: true, turnStartedAt: at, nextPrompt: null, changedFiles: null };
+    }
+    case "recap": {
+      const id = `recap-${event.id}`;
+      // The same recap, told again (a chat reopened, a turn that ended), is already there.
+      if (state.items.some((i) => i.id === id)) return state;
+      return push(state, { kind: "recap", id, text: event.text, when: event.when }, at);
     }
     case "rewound": {
       let seen = -1;

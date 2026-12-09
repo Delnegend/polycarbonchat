@@ -157,3 +157,13 @@ describe("stepHit", () => {
     expect(stepHit(0, 3, -1)).toBe(0);
   });
 });
+
+describe("the search and a recap", () => {
+  it("finds words in the recap", () => {
+    const chat = session([
+      { kind: "recap", id: "recap-1", text: "Goal: ship the release.", when: null },
+      user("u1", "unrelated"),
+    ]);
+    expect(findInChat(chat, "release", undefined)).toEqual([{ itemId: "recap-1", occurrence: 0 }]);
+  });
+});

@@ -21,6 +21,7 @@ import {
   ErrorCard,
   InterruptedRow,
   NoticeRow,
+  RecapRow,
   ThoughtBlock,
   UserMessage,
 } from "./messages";
@@ -86,6 +87,8 @@ export function ItemView({
       return <NoticeRow item={item} />;
     case "interrupted":
       return <InterruptedRow />;
+    case "recap":
+      return <RecapRow item={item} />;
     case "compaction":
       return <CompactionRow item={item} />;
   }

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { AgentConnection } from "../agent-connection";
+import { readRecap } from "./claude-recap";
 import type { Harness } from "./types";
 
 /**
@@ -49,6 +50,8 @@ export const claude: Harness = {
       },
     },
   }),
+
+  recap: (agent, chatId) => readRecap(agent.config, chatId),
 
   async rewind(conn: AgentConnection, sessionId: string, cursorId: string): Promise<void> {
     const result = await conn.agent.request<RewindResult, { sessionId: string; cursorId: string }>(

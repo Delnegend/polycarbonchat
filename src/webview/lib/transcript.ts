@@ -69,6 +69,11 @@ export function chatToMarkdown(
           `> **${item.title}**${item.description ? `: ${item.description.trim().replace(/\n/g, "\n> ")}` : ""}`,
         );
         break;
+      case "recap":
+        speak("agent");
+        flushSteps();
+        parts.push(`> **Recap:** ${item.text.replace(/\n/g, "\n> ")}`);
+        break;
       case "interrupted":
         flushSteps();
         parts.push("_Interrupted_");

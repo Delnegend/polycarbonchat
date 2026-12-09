@@ -10,6 +10,7 @@ import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
 import { harnessFor } from "../harnesses";
 import type { Questions } from "./questions";
+import type { Recaps } from "./recaps";
 
 /**
  * What to send the agent for a message: the text, and each attachment in the form the agent accepts (a link to a
@@ -59,6 +60,7 @@ export class Prompting {
     private readonly connections: Connections,
     private readonly blanks: BlankChats,
     private readonly questions: Questions,
+    private readonly recaps: Recaps,
   ) {}
 
   async prompt(
@@ -90,6 +92,7 @@ export class Prompting {
         ...promptMeta(hub.runtime(record.meta.agentId).config),
       });
       hub.push(sessionId, { type: "turn_end", stopReason: response.stopReason });
+      void this.recaps.check(sessionId);
     } catch (error) {
       this.connections.noteAuth(hub.runtime(record.meta.agentId), error);
       hub.push(sessionId, { type: "error", message: errorMessage(error) });

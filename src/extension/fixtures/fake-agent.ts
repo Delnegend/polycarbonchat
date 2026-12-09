@@ -15,6 +15,7 @@
  * FAKE_COMMANDS announces two slash commands the moment a session is created: "after" right behind the answer
  * that creates it, "before" ahead of that answer (agents differ in which they do). FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
  * forked it reports the MCP servers it was given. It reports what it did on stderr.
+ * FAKE_UUID=on gives its sessions ids shaped like Claude Code's chat ids (`00000000-0000-4000-8000-000000000001`).
  * FAKE_REWIND=on behaves like the Claude adapter towards a client that says it is JetBrains AIR: it announces where
  * each message lies (`cursor_update`), can rewind to one (`_session/rewind`, which FAKE_REWIND_REFUSE=<reason> refuses),
  * and reports the files it changed to a client that asks.
@@ -33,6 +34,12 @@ const persistent =
   process.env.FAKE_MODE === "persist" || process.env.FAKE_MODE === "persist-resume";
 const loadable = process.env.FAKE_MODE === "persist";
 const titles = process.env.FAKE_MODE === "persist-resume";
+
+/** The id of the nth session: `fake-1`, or with FAKE_UUID=on one shaped like the ids of Claude Code's chats. */
+const idFor = (n: number): string =>
+  process.env.FAKE_UUID === "on"
+    ? `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
+    : `fake-${n}`;
 
 type State = { model: string; effort: string };
 const sessions = new Map<string, State>();
@@ -341,10 +348,10 @@ connection = acp
     if (persistent) {
       // Written at once, as Oh My Pi does, so an unused session is already in the agent's history.
       const all = saved();
-      sessionId = `fake-${all.length + 1}`;
+      sessionId = idFor(all.length + 1);
       keep([...all, { id: sessionId, state, used: false }]);
     } else {
-      sessionId = `fake-${++counter}`;
+      sessionId = idFor(++counter);
       sessions.set(sessionId, state);
     }
     console.error("session-created");
@@ -379,10 +386,10 @@ connection = acp
       let sessionId: string;
       if (persistent) {
         const all = saved();
-        sessionId = `fake-${all.length + 1}`;
+        sessionId = idFor(all.length + 1);
         keep([...all, { id: sessionId, state, used: true }]);
       } else {
-        sessionId = `fake-${++counter}`;
+        sessionId = idFor(++counter);
         sessions.set(sessionId, state);
       }
       console.error(`session-forked ${params.sessionId} -> ${sessionId}`);

@@ -1,5 +1,6 @@
 import type { AgentConfig, EditKind, SessionMeta } from "../../shared/protocol";
 import type { AgentConnection } from "../agent-connection";
+import type { RecapRead } from "./claude-recap";
 
 /** What is known about a running agent: how it is set up, and what it called itself when it started. */
 export type AgentIdentity = {
@@ -26,6 +27,11 @@ export type Harness = {
   clientMeta?: Record<string, unknown>;
   /** Extra data to send with every message (the prompt's `_meta`), for the extras `clientMeta` switched on. */
   promptMeta?(): Record<string, unknown>;
+  /**
+   * The latest recap of a chat, for agents that keep one the protocol cannot carry. Never fails: a chat with none, or
+   * a file that cannot be read, has no recap.
+   */
+  recap?(agent: AgentIdentity, chatId: string): Promise<RecapRead>;
   /** For "rewind": takes the message at the position out of the chat, and everything after it. Throws, saying why, if it cannot. */
   rewind?(conn: AgentConnection, sessionId: string, cursorId: string): Promise<void>;
   /**

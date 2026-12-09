@@ -32,6 +32,7 @@ export function searchableText(
       return [item.text, ...item.attachments.map((a) => a.name)].join("\n");
     case "assistant":
     case "thought":
+    case "recap":
       return item.text;
     case "error":
       return item.message;

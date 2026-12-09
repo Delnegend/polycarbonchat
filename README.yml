@@ -17,7 +17,7 @@ quick_start: |
 
   **Answer once, in the right place.** Permission requests queue up with a count. When an agent asks a structured question (choices, yes or no, a text, a number), you get a card that asks one thing at a time and checks your answer before it is sent. A chime and a desktop notification tell you when you are needed, over Remote SSH too.
 
-  **Pick up where you left off.** Earlier chats are listed per agent, and you can rename a chat or pin it to the top. Unsent text is kept for each chat, even across a reload. Fork a chat from its latest message (agents that support it), or take a message back to say it differently (Claude Code and OpenCode; see Editing a message). Every reply shows how long the task took and has a copy button.
+  **Pick up where you left off.** Earlier chats are listed per agent, and you can rename a chat or pin it to the top. Unsent text is kept for each chat, even across a reload. Fork a chat from its latest message (agents that support it), or take a message back to say it differently (Claude Code and OpenCode; see Editing a message). Open an earlier Claude Code chat and its own recap of where it stood is shown at the end. Every reply shows how long the task took and has a copy button.
 
   **Set the amount of detail.** Five verbosity levels, from every step to just your prompt and the answer. Model and reasoning pickers with starred favourites, and a context meter. Optional bionic reading for long answers.
 
@@ -92,6 +92,11 @@ sections:
       It never replaces text you are in the middle of writing, or files you attached: it asks you to send or clear them first.
 
       For Claude Code the chat also asks for its list of changed files after each task, so the "files changed" card includes edits made by the agent's helpers, which have no diff to open. Both extras work because the chat tells the Claude Code adapter (`@agentclientprotocol/claude-agent-acp`) that it understands them; other agents are not told.
+  - title: Claude Code recaps
+    content: |
+      Claude Code writes a short recap of where a chat stands (goal, state, next step) into the chat's own file when you come back to it. The protocol has no way to carry it, so PolycarbonChat reads it from that file (`~/.claude/projects/...`, or the folder in `CLAUDE_CONFIG_DIR`) and shows the latest one as a **Recap** card at the end of the chat, when you open the chat and when a task ends. It is shown at every level of detail.
+
+      Limits: only Claude Code writes them, and in practice only in the terminal, so a chat started here does not get one; the file must be on the same machine as the agent (as it is over Remote SSH, where both are on the remote one); and it reads Claude Code's file layout, which is not a public format. If Claude Code changes it, recaps stop showing and the PolycarbonChat log says why.
   - title: Verbosity
     content: |
       How much of the agent's work you see. Drag the Verbosity slider in the `...` menu of the chat header, from less to more, or set `polycarbonchat.verbosity`:

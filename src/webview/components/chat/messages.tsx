@@ -2,6 +2,7 @@ import {
   BrainIcon,
   ChevronRightIcon,
   InfoIcon,
+  NotebookTextIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -13,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Spinner } from "@/components/ui/spinner";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, relativeTime } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { SessionState, TimelineItem } from "@shared/session";
@@ -201,5 +202,27 @@ export function CompactionRow({ item }: { item: Item<"compaction"> }) {
             : `Compaction ${item.status}${item.error ? `: ${item.error}` : ""}`}
       </MarkerContent>
     </Marker>
+  );
+}
+
+/** The agent's recap of where the chat stands: a quiet card, so that someone coming back to a chat can see where it was. */
+export function RecapRow({ item }: { item: Item<"recap"> }) {
+  const age = relativeTime(item.when);
+  return (
+    <section
+      aria-label="Recap"
+      className="flex items-start gap-2.5 rounded-lg border bg-layer-1 px-3 py-2.5 text-ui"
+    >
+      <NotebookTextIcon className="mt-px size-4 shrink-0 text-faint" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">
+          Recap
+          {age && <span className="ml-2 font-normal text-faint">{age}</span>}
+        </div>
+        <div className="mt-0.5 break-words whitespace-pre-wrap text-muted-foreground select-text">
+          {item.text}
+        </div>
+      </div>
+    </section>
   );
 }

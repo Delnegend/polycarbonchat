@@ -27,6 +27,7 @@ import { ChatMarks } from "./marks";
 import { Elicitations } from "./elicitations";
 import { Permissions } from "./permissions";
 import { Questions } from "./questions";
+import { Recaps } from "./recaps";
 import { Preferences } from "./preferences";
 import { Prompting } from "./prompting";
 import { SessionConfig } from "./session-config";
@@ -86,6 +87,8 @@ export class AgentManager implements vscode.Disposable {
       this.questions,
     );
     this.config = new SessionConfig(this.hub, this.prefs);
+    // One of them serves both, so that what it says in the log is said once.
+    const recaps = new Recaps(this.hub);
     this.sessions = new Sessions(
       this.hub,
       this.connections,
@@ -93,8 +96,9 @@ export class AgentManager implements vscode.Disposable {
       this.questions,
       this.config,
       this.agents,
+      recaps,
     );
-    this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.questions);
+    this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.questions, recaps);
     this.efforts = new Efforts(this.hub, this.blanks);
     this.editing = new Editing(this.hub, this.sessions);
 

@@ -229,6 +229,13 @@ export function earlierChatScript(): SessionEventBody[] {
       },
     },
     { type: "turn_end", stopReason: "end_turn" },
+    // Claude Code's recap of where the chat stood, as the host shows it when a chat is opened from the history.
+    {
+      type: "recap",
+      id: "mock-recap",
+      text: "Goal: convert greet.js to TypeScript. The change is made and the tests pass. Next: update the README example.",
+      when: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    },
   ];
 }
 

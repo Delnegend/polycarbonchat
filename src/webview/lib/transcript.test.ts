@@ -141,3 +141,14 @@ describe("chatToMarkdown", () => {
     expect(md).not.toContain("## Agent");
   });
 });
+
+describe("chatToMarkdown and a recap", () => {
+  it("quotes it, so it reads as the agent's note and not as something that was said", () => {
+    const md = chatToMarkdown(
+      "T",
+      [user("hi"), { kind: "recap", id: "r", text: "Goal: ship.\nNext: release.", when: null }],
+      undefined,
+    );
+    expect(md).toContain("> **Recap:** Goal: ship.\n> Next: release.");
+  });
+});
