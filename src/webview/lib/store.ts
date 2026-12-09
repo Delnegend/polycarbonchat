@@ -19,6 +19,9 @@ import { toast as sonner } from "sonner";
 import { create } from "zustand";
 
 import { bridge } from "./bridge";
+import { readDrafts, withDraft, type Drafts } from "./drafts";
+import { endedCleanly, enqueue, type QueuedMessage } from "./queue";
+import { promptHistory } from "./prompt-history-store";
 import { playSound } from "./sound";
 
 type ToastLevel = "info" | "error";
@@ -63,7 +66,15 @@ export type Store = {
   pendingPrompt: { text: string; attachments: Attachment[] } | null;
   /** The names and pins the user gave chats. */
   marks: Marks;
+  /** Unsent text for each chat (and for the start page, under `HOME_DRAFT`), kept across reloads. */
+  drafts: Drafts;
+  /** Messages written while the agent was working, by chat, to be sent as its turn ends. */
+  queued: Record<string, QueuedMessage[]>;
 };
+
+/** Where the start page's unsent text is kept. */
+export const HOME_DRAFT = "home";
+
 export const useStore = create<Store>(() => ({
   initialized: false,
   surface: "sidebar",
@@ -90,6 +101,8 @@ export const useStore = create<Store>(() => ({
   selectedAgentId: null,
   pendingPrompt: null,
   marks: NO_MARKS,
+  drafts: readDrafts(bridge.load("drafts")),
+  queued: {},
 }));
 
 /** How long a fork may take before its button works again, even if nothing came of it. */
@@ -128,6 +141,37 @@ function flushEvents(): void {
     }
     return states === s.states ? s : { states };
   });
+  // A turn that ended in the ordinary way sends the next message that was waiting for it.
+  const bySession = new Map<string, SessionEvent[]>();
+  for (const { sessionId, event } of batch) {
+    bySession.set(sessionId, [...(bySession.get(sessionId) ?? []), event]);
+  }
+  for (const [sessionId, events] of bySession) {
+    if (endedCleanly(events)) sendNextQueued(sessionId);
+  }
+}
+
+/** Sends the first message waiting in a chat, if the chat is free to take it. */
+function sendNextQueued(sessionId: string): void {
+  const [next, ...rest] = get().queued[sessionId] ?? [];
+  const state = get().states[sessionId];
+  if (!next || !state || state.running) return;
+  set((s) => ({ queued: { ...s.queued, [sessionId]: rest } }));
+  sendPrompt(sessionId, next.text, next.attachments);
+}
+
+/** Posts a message to the agent. Whatever is in the chat box is not touched. */
+function sendPrompt(sessionId: string, text: string, attachments: Attachment[]): void {
+  promptHistory.add(text);
+  bridge.post({
+    type: "session/prompt",
+    sessionId,
+    messageId: crypto.randomUUID(),
+    text,
+    attachments,
+  });
+  const meta = get().metas[sessionId];
+  if (meta) persistActive({ agentId: meta.agentId, sessionId });
 }
 
 export function handleHostMessage(message: HostToWebview): void {
@@ -247,11 +291,13 @@ export function handleHostMessage(message: HostToWebview): void {
       set((s) => {
         const { [message.sessionId]: _state, ...states } = s.states;
         const { [message.sessionId]: _meta, ...metas } = s.metas;
+        const { [message.sessionId]: _queued, ...queued } = s.queued;
         const active = s.active?.sessionId === message.sessionId ? null : s.active;
         if (active !== s.active) persistActive(active);
         return {
           states,
           metas,
+          queued,
           active,
           opening: s.opening === message.sessionId ? null : s.opening,
         };
@@ -396,16 +442,40 @@ export const actions = {
     bridge.post({ type: "session/delete", sessionId });
   },
   prompt(sessionId: string, text: string, attachments: Attachment[]): void {
-    bridge.post({
-      type: "session/prompt",
-      sessionId,
-      messageId: crypto.randomUUID(),
-      text,
-      attachments,
-    });
-    const meta = get().metas[sessionId];
-    if (meta) persistActive({ agentId: meta.agentId, sessionId });
+    sendPrompt(sessionId, text, attachments);
     set({ attachments: [] });
+  },
+  /**
+   * Keeps a message to send when the agent has finished what it is doing. False when the chat already has as many
+   * waiting as it can hold, in which case nothing is kept (and the chat box is left as it was).
+   */
+  enqueue(sessionId: string, text: string, attachments: Attachment[]): boolean {
+    const queue = get().queued[sessionId] ?? [];
+    const next = enqueue(queue, { id: crypto.randomUUID(), text, attachments });
+    if (next.length === queue.length) {
+      toast("error", "Too many messages are waiting. Wait for the agent, or remove one.");
+      return false;
+    }
+    set((s) => ({ queued: { ...s.queued, [sessionId]: next }, attachments: [] }));
+    return true;
+  },
+  /** Takes a waiting message off the queue without sending it. */
+  unqueue(sessionId: string, id: string): void {
+    set((s) => ({
+      queued: { ...s.queued, [sessionId]: (s.queued[sessionId] ?? []).filter((m) => m.id !== id) },
+    }));
+  },
+  /** Sends a waiting message now, rather than at the end of the turn. Only a chat that is free takes it. */
+  sendQueued(sessionId: string, id: string): void {
+    const message = (get().queued[sessionId] ?? []).find((m) => m.id === id);
+    const state = get().states[sessionId];
+    if (!message || !state || state.running) return;
+    actions.unqueue(sessionId, id);
+    sendPrompt(sessionId, message.text, message.attachments);
+  },
+  /** Changes the unsent text of a chat (or of the start page). */
+  setDraft(key: string, text: string): void {
+    set((s) => ({ drafts: withDraft(s.drafts, key, text) }));
   },
   pinChat(meta: Pick<SessionMeta, "agentId" | "sessionId">, pinned: boolean): void {
     set((s) => ({ marks: withPinned(s.marks, markKey(meta.agentId, meta.sessionId), pinned) }));
@@ -595,4 +665,22 @@ export function allSessions(
   return [...merged.values()].sort((a, b) =>
     (b.updatedAt ?? "9").localeCompare(a.updatedAt ?? "9"),
   );
+}
+
+// Unsent text is kept across reloads, a moment after it stops changing.
+const DRAFT_SAVE_MS = 400;
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+const saveDrafts = () => {
+  clearTimeout(draftTimer);
+  draftTimer = undefined;
+  bridge.save("drafts", get().drafts);
+};
+useStore.subscribe((now, before) => {
+  if (now.drafts === before.drafts) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDrafts, DRAFT_SAVE_MS);
+});
+if (typeof window !== "undefined") {
+  // A window closed in the moment before the save must not lose what was typed.
+  window.addEventListener("pagehide", () => draftTimer !== undefined && saveDrafts());
 }

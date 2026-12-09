@@ -20,7 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import { bridge } from "@/lib/bridge";
-import { actions, useStore } from "@/lib/store";
+import { browse, type Browsing } from "@/lib/prompt-history";
+import { promptHistory } from "@/lib/prompt-history-store";
+import { HOME_DRAFT, actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
 import { activeNextPrompt } from "@shared/session";
@@ -28,9 +30,8 @@ import { activeNextPrompt } from "@shared/session";
 import { ContextMeter } from "./context-meter";
 import { FilePicker } from "./file-picker";
 import { ConfigPills } from "./pickers";
+import { QueuedMessages } from "./queued-messages";
 import { Suggestions, type Suggestion } from "./suggestions";
-
-const history: string[] = [];
 
 type Mention = { start: number; end: number; query: string };
 
@@ -106,17 +107,25 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   const activeAgentId = useStore((s) => (sessionId ? s.metas[sessionId]?.agentId : null));
   const agent = agents.find((a) => a.id === (activeAgentId ?? selectedAgentId));
 
-  const [text, setText] = useState("");
+  // Unsent text belongs to the chat it was typed in, and is still there when the user comes back to it.
+  const draftKey = sessionId ?? HOME_DRAFT;
+  const text = useStore((s) => s.drafts[draftKey] ?? "");
+  const setText = (value: string) => actions.setDraft(draftKey, value);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<FileHit[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const historyIndex = useRef(-1);
+  const browsing = useRef<Browsing | null>(null);
   const searchId = useRef(0);
 
   const running = session?.running ?? false;
   const blocked = (session?.permissions.length ?? 0) > 0;
+
+  // Going to another chat leaves any browsing of earlier prompts behind.
+  useEffect(() => {
+    browsing.current = null;
+  }, [draftKey]);
 
   // Keep the cursor ready: when the chat changes and when a permission prompt is answered.
   useEffect(() => {
@@ -199,12 +208,19 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !creating && !blocked;
 
   const send = () => {
-    if (!canSend || running) return;
+    if (!canSend) return;
     const body = text.trim();
-    history.push(body);
-    historyIndex.current = -1;
-    if (sessionId) actions.prompt(sessionId, body, attachments);
-    else if (agent) actions.startWithPrompt(agent.id, body, attachments);
+    if (sessionId && running) {
+      // The agent is still working: the message waits, and goes when it is done.
+      if (!actions.enqueue(sessionId, body, attachments)) return;
+    } else if (sessionId) {
+      actions.prompt(sessionId, body, attachments);
+    } else if (agent) {
+      actions.startWithPrompt(agent.id, body, attachments);
+    } else {
+      return;
+    }
+    browsing.current = null;
     setText("");
     setCaret(0);
   };
@@ -257,10 +273,31 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       actions.cancel(sessionId);
       return;
     }
-    if (e.key === "ArrowUp" && text === "" && history.length > 0) {
+    if (
+      (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey
+    ) {
+      const el = e.currentTarget;
+      const older = e.key === "ArrowUp";
+      // Earlier prompts come back with the arrows in an empty box. Once one is back (and not changed) the arrows
+      // go on through the list, as long as the cursor is not moving within a prompt of several lines.
+      const free = older
+        ? text === "" ||
+          (browsing.current !== null && !text.slice(0, el.selectionStart).includes("\n"))
+        : browsing.current !== null && !text.slice(el.selectionEnd).includes("\n");
+      if (!free) return;
+      const step = browse(promptHistory.get(), browsing.current, older ? "older" : "newer", text);
+      if (!step) return;
       e.preventDefault();
-      historyIndex.current = Math.min(historyIndex.current + 1, history.length - 1);
-      setText(history[history.length - 1 - historyIndex.current] ?? "");
+      browsing.current = step.browsing;
+      setText(step.text);
+      setCaret(step.text.length);
+      requestAnimationFrame(() =>
+        input.current?.setSelectionRange(step.text.length, step.text.length),
+      );
     }
   };
 
@@ -302,7 +339,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   const nextPrompt = session ? activeNextPrompt(session) : null;
   const placeholder = sessionId
     ? running
-      ? "The agent is working…"
+      ? "The agent is working…  Enter to send this next"
       : "Ask anything…  @ to add files, / for commands"
     : "What should we work on?";
 
@@ -318,6 +355,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
         />
       )}
       <div className="rounded-xl bg-background shadow-raised transition-shadow focus-within:shadow-[0_0_0_1px_var(--ring),var(--shadow-raised)]">
+        {sessionId && <QueuedMessages sessionId={sessionId} />}
         <AttachmentChips attachments={attachments} />
         {/* One row: add files, the text, send. The buttons stay level with the last line as the text grows. */}
         <div className="flex items-end gap-0.5 p-1.5">
@@ -343,7 +381,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
               onChange={(e) => {
                 setText(e.target.value);
                 setCaret(e.target.selectionStart);
-                historyIndex.current = -1;
+                browsing.current = null;
                 setActiveIndex(0);
               }}
               onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
