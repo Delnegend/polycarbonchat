@@ -3,6 +3,7 @@ import {
   ClipboardCopyIcon,
   EllipsisIcon,
   ExternalLinkIcon,
+  GlobeIcon,
   PencilIcon,
   PinIcon,
   RotateCcwIcon,
@@ -20,17 +21,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BIONIC_SCALE, WEIGHT_SCALE, scaleIndex, weightIndex } from "@shared/bionic";
-import { VERBOSITY_SCALE } from "@shared/detail";
 import { actions, isPinned, sessionTitle, useStore } from "@/lib/store";
 import { chatToMarkdown } from "@/lib/transcript";
+import { BIONIC_SCALE, WEIGHT_SCALE, scaleIndex, weightIndex } from "@shared/bionic";
+import { VERBOSITY_SCALE } from "@shared/detail";
 import { useRef, useState } from "react";
 
 import { AgentIcon } from "./agent-icon";
-import { NewChatButton } from "./new-chat-button";
-import { SessionPicker } from "./session-picker";
 import { BionicControl, BionicWeightControl } from "./bionic-control";
+import { NewChatButton } from "./new-chat-button";
 import { Reveal } from "./reveal";
+import { SessionPicker } from "./session-picker";
 import { VerbosityControl } from "./verbosity-control";
 
 export function Header() {
@@ -42,6 +43,7 @@ export function Header() {
   const bionic = useStore((s) => s.bionic);
   const weights = useStore((s) => s.bionicWeights);
   const alerts = useStore((s) => s.alerts);
+  const browserMcp = useStore((s) => s.browserMcp);
   const selectedAgentId = useStore((s) => s.selectedAgentId);
   const agentId = active?.agentId ?? selectedAgentId;
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId));
@@ -192,6 +194,21 @@ export function Header() {
               </DropdownMenuItem>
             ))}
           </Reveal>
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem
+            checked={browserMcp}
+            onCheckedChange={(enabled) => actions.setBrowserMcp(enabled)}
+            onSelect={(e) => e.preventDefault()}
+            textValue="Browser MCP"
+          >
+            <GlobeIcon />
+            <span className="min-w-0">
+              <span className="block">Browser MCP</span>
+              <span className="block text-xs text-muted-foreground">
+                {browserMcp ? "Open a new chat to use it" : "Off for all chats"}
+              </span>
+            </span>
+          </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           {/* Kept open on a click, so both can be set in one visit. */}
           <DropdownMenuCheckboxItem

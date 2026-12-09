@@ -12,12 +12,12 @@ import {
 } from "../shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Alerts, Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
+import { AgentManager, errorMessage } from "./agent-manager";
 import type { AgentSetup } from "./agent-setup";
+import { MessageBatcher } from "./message-batcher";
 import { noticeMode } from "./notifications";
 import { soundMode } from "./sounds";
-import { AgentManager, errorMessage } from "./agent-manager";
-import { MessageBatcher } from "./message-batcher";
-import { openFile, DiffContent, FileIndex, getContext } from "./workspace";
+import { DiffContent, FileIndex, getContext, openFile } from "./workspace";
 
 type Client = {
   webview: vscode.Webview;
@@ -63,6 +63,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       };
       if (e.affectsConfiguration("polycarbonchat.verbosity")) {
         broadcast({ type: "detail", detail: this.detail() });
+      }
+      if (e.affectsConfiguration("polycarbonchat.browser")) {
+        broadcast({ type: "browser-mcp", enabled: this.browserMcp() });
       }
       if (
         e.affectsConfiguration("polycarbonchat.sounds") ||
@@ -125,6 +128,10 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       sound: soundMode(config.get("sounds")) !== "off",
       notification: noticeMode(config.get("notifications")) !== "off",
     };
+  }
+
+  private browserMcp(): boolean {
+    return vscode.workspace.getConfiguration("polycarbonchat").get("browser") === true;
   }
 
   /** How much of the agent's work the chat shows (the `polycarbonchat.verbosity` setting). */
@@ -257,6 +264,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           bionic: this.bionic(),
           bionicWeights: this.bionicWeights(),
           alerts: this.alerts(),
+          browserMcp: this.browserMcp(),
         });
         for (const attachment of this.queued.splice(0)) {
           this.post(client, { type: "composer/attach", attachment });
@@ -369,6 +377,11 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "agents/dismiss":
         await this.agentSetup?.dismiss(message.ids);
         await this.offerAgents();
+        return;
+      case "browser-mcp/set":
+        await vscode.workspace
+          .getConfiguration("polycarbonchat")
+          .update("browser", message.enabled, vscode.ConfigurationTarget.Global);
         return;
       case "alerts/set": {
         const config = vscode.workspace.getConfiguration("polycarbonchat");

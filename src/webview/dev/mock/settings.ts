@@ -1,6 +1,6 @@
 import { rankFiles } from "@shared/fuzzy";
-import { withFavorite } from "@shared/preferences";
 import { NO_MARKS, markKey, withName, withPinned, type Marks } from "@shared/marks";
+import { withFavorite } from "@shared/preferences";
 import {
   prefKey,
   type Alerts,
@@ -20,6 +20,7 @@ export interface Settings {
   handle: Handler;
   prefs(): Prefs;
   alerts(): Alerts;
+  browserMcp(): boolean;
   marks(): Marks;
   rememberChoice(agentId: string, configId: string, value: string | boolean): void;
   applyDefaults(agentId: string, script: SessionEventBody[]): SessionEventBody[];
@@ -29,6 +30,7 @@ export interface Settings {
 /** The settings, favourites and lookups the chat asks the fake host about. */
 export function createSettings(emit: Emit): Settings {
   let alerts: Alerts = { sound: true, notification: true };
+  let browserMcp = false;
   let marks: Marks = NO_MARKS;
   let prefs: Prefs = {
     favorites: { "opencode:model": ["anthropic/claude-sonnet-5-5"] },
@@ -51,6 +53,10 @@ export function createSettings(emit: Emit): Settings {
       case "alerts/set":
         alerts = { ...alerts, ...message.alerts };
         emit({ type: "alerts", alerts });
+        return true;
+      case "browser-mcp/set":
+        browserMcp = message.enabled;
+        emit({ type: "browser-mcp", enabled: browserMcp });
         return true;
       case "bionic/set":
         emit({ type: "bionic", bionic: message.bionic });
@@ -139,6 +145,7 @@ export function createSettings(emit: Emit): Settings {
     handle,
     prefs: () => prefs,
     alerts: () => alerts,
+    browserMcp: () => browserMcp,
     marks: () => marks,
     rememberChoice(agentId, configId, value) {
       prefs = { ...prefs, defaults: { ...prefs.defaults, [prefKey(agentId, configId)]: value } };

@@ -60,6 +60,7 @@ export function createMockHost(
       bionic: bionicParam(),
       bionicWeights: DEFAULT_WEIGHTS,
       alerts: settings.alerts(),
+      browserMcp: settings.browserMcp(),
       marks: settings.marks(),
     });
     // `?attach=1` starts with a file, a selection and a picture waiting in the chat box.

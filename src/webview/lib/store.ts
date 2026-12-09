@@ -66,6 +66,7 @@ export type Store = {
   bionicWeights: BionicWeights;
   /** Whether the sound and the desktop notification are on. */
   alerts: Alerts;
+  browserMcp: boolean;
   /** The agent chosen on the start page. */
   selectedAgentId: string | null;
   /** A prompt typed on the start page, sent as soon as its new session exists. */
@@ -116,6 +117,7 @@ export const useStore = create<Store>(() => ({
   bionic: 0,
   bionicWeights: DEFAULT_WEIGHTS,
   alerts: { sound: true, notification: true },
+  browserMcp: false,
   selectedAgentId: null,
   pendingPrompt: null,
   marks: NO_MARKS,
@@ -279,6 +281,7 @@ export function handleHostMessage(message: HostToWebview): void {
         bionic: message.bionic,
         bionicWeights: message.bionicWeights,
         alerts: message.alerts,
+        browserMcp: message.browserMcp,
         marks: message.marks,
         selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
         metas,
@@ -325,6 +328,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "alerts":
       set({ alerts: message.alerts });
+      return;
+    case "browser-mcp":
+      set({ browserMcp: message.enabled });
       return;
     case "marks":
       set({ marks: message.marks });
@@ -717,6 +723,9 @@ export const actions = {
   setAlerts(change: Partial<Alerts>): void {
     set({ alerts: { ...get().alerts, ...change } });
     bridge.post({ type: "alerts/set", alerts: change });
+  },
+  setBrowserMcp(enabled: boolean): void {
+    bridge.post({ type: "browser-mcp/set", enabled });
   },
   setBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });

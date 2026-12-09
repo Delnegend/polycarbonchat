@@ -384,6 +384,26 @@ describe("ChatHost and the sound and notification switches", () => {
   });
 });
 
+describe("ChatHost and the Browser MCP switch", () => {
+  it("uses the saved setting, writes changes from the menu, and updates other open views", async () => {
+    config.values = { browser: true };
+    config.writes = [];
+    config.changed = [];
+    const first = setup();
+    const second = connect(first.host);
+    first.open();
+    second.open();
+    expect(second.posted.find((m) => m.type === "init")).toMatchObject({ browserMcp: true });
+
+    first.receive({ type: "browser-mcp/set", enabled: false });
+    await vi.waitFor(() => expect(config.writes).toEqual([["browser", false]]));
+    for (const listener of config.changed) {
+      listener({ affectsConfiguration: (key) => key === "polycarbonchat.browser" });
+    }
+    expect(second.posted).toContainEqual({ type: "browser-mcp", enabled: false });
+  });
+});
+
 describe("ChatHost and the agents found on this computer", () => {
   const goose = { id: "goose", name: "Goose", icon: "goose", command: "goose", args: ["acp"] };
 
