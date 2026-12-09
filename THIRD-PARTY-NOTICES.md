@@ -42,6 +42,7 @@ SOFTWARE.
 - `cross-spawn`: Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
 - `path-key` and `shebang-regex`: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `shebang-command`: Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)
+- `re2js`: Copyright (c) 2023 Oleksii Vasyliev
 
 The MIT license text above also applies to these libraries.
 

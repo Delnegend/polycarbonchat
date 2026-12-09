@@ -5,6 +5,7 @@
  *
  * The schema comes from the agent, so it is read defensively: anything odd is skipped or limited, never trusted.
  */
+import { RE2JS } from "re2js";
 
 /** One choice in a pick-one or pick-several field. */
 type ElicitationOption = { value: string; title: string; description?: string };
@@ -84,7 +85,7 @@ export type ElicitationContent = Record<string, string | number | boolean | stri
 const MAX_FIELDS = 50;
 const MAX_OPTIONS = 100;
 const MAX_TEXT = 500;
-/** Patterns and the text they are tried on are kept small (see also `safeToRun`), so a pattern cannot hang the chat. */
+/** Keep pattern compilation and matching small, even with a linear-time engine. */
 const MAX_PATTERN = 200;
 const MAX_MATCHED = 500;
 
@@ -423,20 +424,10 @@ export function answersToContent(
   return { content, errors };
 }
 
-/**
- * Whether a pattern is one that cannot take forever: not a repeated group holding a repeat, like `(a+)+`, which can
- * make a short text take minutes to check. The pattern is the agent's own wish, and the agent checks the answer too,
- * so one that is not safe to run is simply not enforced here.
- */
-function safeToRun(pattern: string): boolean {
-  return !/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)[+*{]/.test(pattern);
-}
-
-/** Whether the text fits a pattern the agent gave. A pattern that is not valid, or not safe, matches anything. */
+/** Check agent patterns without backtracking. Invalid or unsupported syntax is left to the agent to validate. */
 function matches(pattern: string, value: string): boolean {
-  if (!safeToRun(pattern)) return true;
   try {
-    return new RegExp(pattern, "u").test(value);
+    return RE2JS.compile(RE2JS.translateRegExp(pattern)).test(value);
   } catch {
     return true;
   }
