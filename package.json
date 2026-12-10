@@ -1,7 +1,7 @@
 {
   "name": "polycarbonchat",
   "displayName": "PolycarbonChat",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "A clean, fast chat client for any Agent Client Protocol (ACP) coding agent, inside VS Code.",
   "categories": [
