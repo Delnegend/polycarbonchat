@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ChevronsUpIcon } from "lucide-react";
+import { ArrowDownIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -9,7 +9,6 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
   useMessageScroller,
-  useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import { jumpTarget, type Row } from "@/lib/jump";
@@ -17,21 +16,15 @@ import { projectTimeline } from "@/lib/timeline";
 import { detailOf, type DetailPreset } from "@shared/detail";
 import type { SessionState } from "@shared/session";
 
-import { Button } from "@/components/ui/button";
 import { ChangesCard } from "./changes-card";
 import { ChatSearch, SearchFocusProvider, STEP_ATTR, stepIds } from "./chat-search";
 import { ItemView } from "./item-view";
 import { ActivityGroup } from "./tool-group";
 
-/**
- * Goes to the message the user wrote before (or after) what is on screen: with Alt and the up or down arrow, or with
- * the button that shows while the chat is scrolled away from the end.
- */
-function JumpToMessage({ rows }: { rows: Row[] }) {
+/** Alt+Up and Alt+Down jump to the user's previous and next messages. */
+function JumpToMessageShortcuts({ rows }: { rows: Row[] }) {
   const { scrollToMessage } = useMessageScroller();
   const { visibleMessageIds } = useMessageScrollerVisibility();
-  const scrollable = useMessageScrollerScrollable();
-  const previous = jumpTarget(rows, visibleMessageIds, "previous");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,19 +39,7 @@ function JumpToMessage({ rows }: { rows: Row[] }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [rows, visibleMessageIds, scrollToMessage]);
 
-  if (!previous || !(scrollable.start || scrollable.end)) return null;
-  return (
-    <Button
-      variant="secondary"
-      size="icon-sm"
-      aria-label="Previous message from you"
-      title="Previous message from you (Alt+Up)"
-      className="absolute right-4 bottom-3 border bg-background"
-      onClick={() => scrollToMessage(previous, { align: "start", behavior: "smooth" })}
-    >
-      <ChevronsUpIcon />
-    </Button>
-  );
+  return null;
 }
 
 export function Timeline({
@@ -144,7 +125,7 @@ export function Timeline({
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <ChatSearch session={session} cwd={cwd} onFocusChange={setSearched} />
-          <JumpToMessage rows={rows} />
+          <JumpToMessageShortcuts rows={rows} />
           <MessageScrollerButton className="bottom-3" aria-label="Scroll to latest">
             <ArrowDownIcon />
           </MessageScrollerButton>
