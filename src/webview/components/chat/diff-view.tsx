@@ -36,7 +36,7 @@ export function DiffView({
       <div className="flex h-8 items-center gap-2 border-b pr-1 pl-3">
         <button
           type="button"
-          className="min-w-0 truncate text-ui font-medium hover:underline"
+          className="min-w-0 cursor-pointer truncate text-ui font-medium hover:text-link"
           onClick={() => actions.openFile(path)}
         >
           {basename(path)}

@@ -88,7 +88,6 @@ function Code({ className, children, ...props }: ComponentProps<"code">) {
         {...props}
         role="link"
         tabIndex={0}
-        className="cursor-pointer text-link hover:underline"
         onClick={() => actions.openFile(target.path, target.line)}
         onKeyDown={(e) => e.key === "Enter" && actions.openFile(target.path, target.line)}
       >

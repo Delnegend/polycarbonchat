@@ -302,13 +302,13 @@
   font-weight: max(var(--bionic-bold-weight, 500), 500);
 }
 
-.markdown a {
+.markdown :is(a, code[role="link"]) {
   color: var(--link);
   text-decoration: none;
   cursor: pointer;
 }
 
-.markdown a:hover {
+.markdown :is(a, code[role="link"]):hover {
   color: var(
     --vscode-textLink-activeForeground,
     color-mix(in srgb, var(--link) 75%, var(--foreground))
@@ -372,10 +372,6 @@
  */
 .markdown code {
   color: inherit;
-}
-
-.markdown code[role="link"] {
-  color: var(--link);
 }
 
 .markdown :not(pre) > code {
