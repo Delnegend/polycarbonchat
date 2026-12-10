@@ -97,11 +97,11 @@ export function Timeline({
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <SearchFocusProvider value={searched}>
         <MessageScroller>
-          {/* The scrollbar is always there. The default hides it while the chat scrolls itself, which narrowed the
-            content by the scrollbar's width and re-wrapped the text every time it came back. */}
+          {/* Keep the scrollbar during auto-scroll to avoid rewrapping. Reserve equal space on both
+            sides so the timeline and composer are centered on the same line. */}
           <MessageScrollerViewport
             data-glide={glide}
-            className="px-4 overflow-y-scroll! scrollbar-thin! data-autoscrolling:scrollbar-thin!"
+            className="overflow-y-scroll! scrollbar-thin! scrollbar-gutter-both data-autoscrolling:scrollbar-thin!"
           >
             <MessageScrollerContent className="chat-column gap-4 py-4">
               {blocks.map((block) => (

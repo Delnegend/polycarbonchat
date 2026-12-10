@@ -82,7 +82,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
 
 function Dock({ children }: { children: React.ReactNode }) {
   return (
-    <div className="shrink-0 px-3 pb-3">
+    <div className="shrink-0 pb-3">
       {/* No gap: each card brings its own spacing inside its slide-open area, so a shut one leaves none behind. */}
       <div className="chat-column flex flex-col">{children}</div>
     </div>
@@ -98,7 +98,7 @@ export function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="flex h-full flex-col">
+      <div className="@container flex h-full flex-col">
         <Header />
         {!initialized ? (
           <div className="flex flex-1 items-center justify-center text-muted-foreground">
