@@ -20,8 +20,8 @@ function vscodeBridge(api: VsCodeApi): Bridge {
     post: (message) => api.postMessage(message),
     listen: (handler) => {
       const listener = (event: MessageEvent<HostToWebview>) => {
-        // VS Code posts from the same-origin parent frame that hosts the webview.
-        if (event.origin !== window.origin || event.source !== window.parent) return;
+        // VS Code forwards messages from the webview's own origin but replaces window.parent with window.
+        if (event.origin !== window.origin || event.source === window) return;
         handler(event.data);
       };
       window.addEventListener("message", listener);

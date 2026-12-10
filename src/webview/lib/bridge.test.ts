@@ -2,10 +2,11 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("only receives messages from the same-origin VS Code parent", async () => {
+it("receives same-origin host messages when VS Code hides the parent frame", async () => {
   const origin = "https://webview.example";
   const parent = new EventTarget();
-  const frame = Object.assign(new EventTarget(), { origin, parent });
+  const frame = new EventTarget();
+  Object.assign(frame, { origin, parent: frame });
   vi.stubGlobal("window", frame);
   vi.stubGlobal("acquireVsCodeApi", () => ({}));
   vi.resetModules();
