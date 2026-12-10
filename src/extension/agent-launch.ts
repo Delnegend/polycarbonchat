@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
-import { access } from "node:fs/promises";
-import { join } from "node:path";
+import { access, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import { usesBundledAdapter } from "../shared/agents";
 import type { AgentConfig } from "../shared/protocol";
@@ -34,20 +34,21 @@ export async function agentLaunch(
     );
   }
 
-  const script = join(
-    extensionPath,
-    "dist",
-    "adapters",
-    "node_modules",
-    adapter.package,
-    "dist",
-    "index.js",
-  );
+  const directory = join(extensionPath, "dist", "adapters", "node_modules", adapter.package);
+  let script: string;
   try {
+    // `bin` is the package's public CLI entry, even if an update moves the script.
+    const { bin } = JSON.parse(await readFile(join(directory, "package.json"), "utf8")) as {
+      bin?: string | Record<string, string>;
+    };
+    const entry = typeof bin === "string" ? bin : bin?.[basename(adapter.package)];
+    if (typeof entry !== "string" || !entry) throw new Error("Missing CLI entry in package.json");
+    script = join(directory, entry);
     await access(script, constants.R_OK);
-  } catch {
+  } catch (cause) {
     throw new Error(
-      `The bundled adapter for "${adapter.id}" is missing. Reinstall PolycarbonChat or run just build from source.`,
+      `The bundled adapter for "${adapter.id}" is missing or invalid. Reinstall PolycarbonChat or run just build from source.`,
+      { cause },
     );
   }
 

@@ -22,13 +22,11 @@ afterEach(async () => {
 });
 
 async function adapterEntry(name: string) {
-  const path = join(
-    extensionPath,
-    "dist/adapters/node_modules/@agentclientprotocol",
-    name,
-    "dist/index.js",
-  );
+  const directory = join(extensionPath, "dist/adapters/node_modules/@agentclientprotocol", name);
+  const entry = "cli/adapter.mjs";
+  const path = join(directory, entry);
   await mkdir(dirname(path), { recursive: true });
+  await writeFile(join(directory, "package.json"), JSON.stringify({ bin: { [name]: entry } }));
   await writeFile(path, "");
   return path;
 }
