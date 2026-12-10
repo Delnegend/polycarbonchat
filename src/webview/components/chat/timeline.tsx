@@ -138,7 +138,7 @@ export function Timeline({
               {/* A card for what the latest task changed, once it has finished. Its edits are not in the chat's rows. */}
               {preset !== "messages" && (
                 <MessageScrollerItem messageId="changes" className="empty:hidden">
-                  <ChangesCard session={session} cwd={cwd} />
+                  <ChangesCard key={session.id} session={session} cwd={cwd} />
                 </MessageScrollerItem>
               )}
             </MessageScrollerContent>
