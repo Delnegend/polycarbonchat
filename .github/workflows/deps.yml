@@ -16,6 +16,22 @@ concurrency:
 
 jobs:
   update:
-    uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main # nosemgrep
-    with:
-      bun: true
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Upgrade extension dependencies
+        uses: Delnegend/actions/bun-cooldown@main # nosemgrep
+        with:
+          update: "true"
+
+      - name: Upgrade bundled ACP adapters
+        uses: Delnegend/actions/bun-cooldown@main # nosemgrep
+        with:
+          update: "true"
+          working-directory: adapters
+
+      - name: Gate on CI and land on main
+        uses: Delnegend/actions/gate-and-land@main # nosemgrep
