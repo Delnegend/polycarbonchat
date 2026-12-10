@@ -217,12 +217,14 @@ function PickerRow({
   );
 }
 
-/** An arrow that points the way the list opens, so it reads as "this unfolds up/left/...". */
+/** The arrow points toward the list when closed and flips to show it can be closed. */
 function SideChevron({
   side,
+  open,
   className,
 }: {
   side: "top" | "bottom" | "left" | "right";
+  open: boolean;
   className?: string;
 }) {
   const Icon = {
@@ -231,7 +233,16 @@ function SideChevron({
     left: ChevronLeftIcon,
     right: ChevronRightIcon,
   }[side];
-  return <Icon className={className} />;
+  return (
+    <Icon
+      aria-hidden
+      className={cn(
+        "transition-transform motion-reduce:transition-none",
+        open && "rotate-180",
+        className,
+      )}
+    />
+  );
 }
 
 function OptionPicker({
@@ -336,7 +347,11 @@ function OptionPicker({
             >
               {leading ?? (Icon && <Icon className="size-3.5 @max-[360px]:hidden" />)}
               <span className="truncate">{label}</span>
-              <SideChevron side={side} className="size-3 opacity-60 @max-[360px]:hidden" />
+              <SideChevron
+                side={side}
+                open={open}
+                className="size-3 opacity-60 @max-[360px]:hidden"
+              />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
