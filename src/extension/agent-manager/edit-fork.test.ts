@@ -102,7 +102,11 @@ describe("editing a message by opening a new chat as it was before it (OpenCode)
           update: expect.objectContaining({ sessionUpdate: "user_message_chunk" }),
         }),
       );
-      await vi.waitFor(() => expect(lines).toContain(`[opencode] session-loaded ${target}`));
+      await vi.waitFor(() =>
+        expect(lines.flatMap((chunk) => chunk.replace(/^\[opencode\] /, "").split("\n"))).toContain(
+          `session-loaded ${target}`,
+        ),
+      );
     } finally {
       manager.dispose();
     }
