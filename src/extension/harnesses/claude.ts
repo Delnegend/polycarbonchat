@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { usesBundledAdapter } from "../../shared/agents";
 import type { AgentConnection } from "../agent-connection";
 import { readRecap } from "./claude-recap";
 import type { Harness } from "./types";
@@ -34,6 +35,7 @@ export const claude: Harness = {
   id: "claude",
 
   matches: ({ config }) =>
+    usesBundledAdapter(config)?.id === "claude" ||
     /claude-(agent|code)-acp/.test([config.command, ...(config.args ?? [])].join(" ")),
 
   editing: "rewind",

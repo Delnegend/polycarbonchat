@@ -56,7 +56,7 @@ export function forkChat(
 
 export class AgentConnection {
   private constructor(
-    readonly config: AgentConfig,
+    readonly config: AgentConfig & { command: string },
     private readonly child: ChildProcess,
     private readonly connection: acp.ClientConnection,
     readonly init: acp.InitializeResponse,
@@ -73,7 +73,7 @@ export class AgentConnection {
   }
 
   static async start(
-    config: AgentConfig,
+    config: AgentConfig & { command: string },
     cwd: string,
     handlers: ClientHandlers,
     version: string,

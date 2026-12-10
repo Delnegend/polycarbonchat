@@ -2,6 +2,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import * as vscode from "vscode";
 
 import { AgentConnection, AgentStartError, type ClientHandlers } from "../agent-connection";
+import { agentLaunch } from "../agent-launch";
 import { harnessFor } from "../harnesses";
 import { TerminalManager } from "../terminals";
 import { getContext, readTextFile, writeTextFile } from "../workspace";
@@ -94,7 +95,7 @@ export class Connections {
     try {
       const version = String(hub.context.extension.packageJSON.version ?? "0.0.0");
       const conn = await AgentConnection.start(
-        runtime.config,
+        await agentLaunch(runtime.config, hub.context.extensionPath),
         getContext().cwd,
         this.handlersFor(runtime),
         version,
@@ -165,9 +166,9 @@ export class Connections {
       // The user finishes signing in inside the terminal; "Check again" on the start page re-checks.
       const terminal = vscode.window.createTerminal({
         name: `${runtime.config.name} login`,
-        shellPath: runtime.config.command,
-        shellArgs: [...(runtime.config.args ?? []), ...(method.args ?? [])],
-        env: { ...runtime.config.env, ...method.env },
+        shellPath: conn.config.command,
+        shellArgs: [...(conn.config.args ?? []), ...(method.args ?? [])],
+        env: { ...conn.config.env, ...method.env },
       });
       terminal.show();
       return;

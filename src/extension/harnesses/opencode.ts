@@ -18,7 +18,7 @@ const MAX_PAGES = 40;
 const execApi: Exec = (agent, args) =>
   new Promise((resolve, reject) => {
     execFile(
-      agent.config.command,
+      agent.config.command ?? "opencode",
       ["api", ...args],
       {
         env: { ...process.env, ...agent.config.env },
@@ -111,7 +111,7 @@ export const opencode: Harness = {
   id: "opencode",
 
   matches: ({ config, info }) =>
-    info?.name === "OpenCode" || /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(config.command),
+    info?.name === "OpenCode" || /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(config.command ?? ""),
 
   editing: "fork",
 

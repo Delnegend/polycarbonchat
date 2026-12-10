@@ -21,7 +21,8 @@ export type AgentConfig = {
    * `null` means no icon: the name is shown instead.
    */
   icon?: string | null;
-  command: string;
+  /** Omit for the bundled Claude Code or Codex adapter. */
+  command?: string;
   args?: string[];
   env?: Record<string, string>;
 };

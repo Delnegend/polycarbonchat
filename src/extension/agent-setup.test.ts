@@ -73,14 +73,10 @@ describe("AgentSetup", () => {
     expect(state.configured).toHaveLength(1);
   });
 
-  it("saves the agent as only an id, a command and its arguments", async () => {
-    const { agents, state } = setup({ installed: ["claude", "bunx", "npx"] });
-    await agents.add(["claude"]);
-    expect(state.configured.at(-1)).toEqual({
-      id: "claude",
-      command: "bunx",
-      args: ["@agentclientprotocol/claude-agent-acp@latest"],
-    });
+  it("saves only ids for the built-in adapters", async () => {
+    const { agents, state } = setup({ installed: ["claude", "codex"] });
+    expect(await agents.add(["claude", "codex"])).toEqual(["claude", "codex"]);
+    expect(state.configured.slice(-2)).toEqual([{ id: "claude" }, { id: "codex" }]);
   });
 
   it("stops offering the ones the user said no thanks to, and remembers it", async () => {

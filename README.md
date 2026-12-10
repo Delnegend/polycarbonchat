@@ -28,9 +28,13 @@ Open PolycarbonChat in the activity bar, pick an agent, and chat.
 
 ## Agents
 
-PolycarbonChat starts with no agents. Tick the ones you want and press **Add all** (or **Add selected**). Pick an agent from the **+** menu and sign in if it asks. To add an ACP agent it does not know, set `polycarbonchat.agents` in your settings:
+Tick the agents you want, press **Add all** (or **Add selected**), then pick one from the **+** menu.
 
-It looks in the folders of the `PATH` VS Code sees, then in the usual install folders (`~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, Homebrew and a few more), and offers any of about 35 known agents that is installed and not set up yet. An agent found only in an install folder is saved with its full path, shown when you hover it. **Add all** saves them to `polycarbonchat.agents`, and **No thanks** stops offering them. **PolycarbonChat: Find Agents on This Computer** in the Command Palette shows the list again, including the ones you said no thanks to. Over Remote SSH or in a dev container it looks on that machine, because that is where the agent would run. Claude Code and Codex talk ACP through a small adapter package, so they are offered when `claude` or `codex` is installed, and run with `bunx` if you have it, otherwise `npx`.
+PolycarbonChat searches `PATH` and common install folders on the machine running the extension, including in dev containers and over Remote SSH. **PolycarbonChat: Find Agents on This Computer** in the Command Palette shows the list again, including dismissed suggestions.
+
+For Claude Code and Codex, install the native `claude` or `codex` executable on that machine. Use `{"id":"claude"}` or `{"id":"codex"}` without `command`. Their bundled adapters use VS Code's Node.js 22+ runtime, so no separate Node.js or Bun installation is needed. For a custom executable path, set `CLAUDE_CODE_EXECUTABLE` or `CODEX_PATH` in the entry's `env`.
+
+To add another ACP agent, set `polycarbonchat.agents`:
 
 ```json
 [

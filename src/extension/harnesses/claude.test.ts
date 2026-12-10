@@ -7,6 +7,7 @@ import { harnessFor } from "./index";
 describe("claude.matches", () => {
   it("knows the adapter however it is launched", () => {
     for (const config of [
+      { id: "claude" },
       { id: "claude", command: "bunx", args: ["@agentclientprotocol/claude-agent-acp"] },
       {
         id: "claude",

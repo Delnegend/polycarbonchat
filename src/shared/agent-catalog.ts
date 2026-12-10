@@ -1,18 +1,15 @@
-import { resolveAgent } from "./agents";
+import { bundledAdapter, resolveAgent } from "./agents";
 import type { AgentConfig } from "./protocol";
 
 /**
  * Agents PolycarbonChat knows how to start, so it can offer the ones found on the user's computer. The commands follow
  * the ACP agent registry (https://github.com/agentclientprotocol/registry), checked on 2026-12-08.
  *
- * Two kinds:
- * - A program of its own: found when `command` is on the PATH, and started with `command` and `args`.
- * - An adapter: the agent's own program (`installed`, such as `claude`) does not speak ACP, so a small package
- *   (`package`) that does is run through bunx or npx. It is offered when `installed` is on the PATH, because that is
- *   what shows the user has the agent.
+ * An agent can speak ACP itself, use a bundled adapter, or need an adapter from a package runner.
  */
 export type KnownAgent = (
   | { id: string; command: string; args: string[] }
+  | { id: "claude" | "codex"; installed: string }
   | { id: string; installed: string; package: string; args?: string[] }
 ) & {
   /** What the chat calls it, for agents whose name cannot be worked out from the id. */
@@ -21,8 +18,8 @@ export type KnownAgent = (
 
 export const KNOWN_AGENTS: readonly KnownAgent[] = [
   { id: "opencode", command: "opencode", args: ["acp"] },
-  { id: "claude", installed: "claude", package: "@agentclientprotocol/claude-agent-acp" },
-  { id: "codex", installed: "codex", package: "@agentclientprotocol/codex-acp" },
+  { id: "claude", installed: "claude" },
+  { id: "codex", installed: "codex" },
   { id: "gemini", name: "Gemini CLI", command: "gemini", args: ["--acp"] },
   { id: "copilot", command: "copilot", args: ["--acp"] },
   { id: "cursor", command: "cursor-agent", args: ["acp"] },
@@ -64,7 +61,12 @@ export const KNOWN_AGENTS: readonly KnownAgent[] = [
  * An agent found on the computer: what to show, and what adding it saves. `added` agents are already set up; they are
  * listed so the start page shows everything that was found, but there is nothing to do for them.
  */
-export type AgentSuggestion = AgentConfig & { name: string; icon: string | null; added: boolean };
+export type AgentSuggestion = AgentConfig & {
+  name: string;
+  icon: string | null;
+  added: boolean;
+  foundPath?: string;
+};
 
 /**
  * Where a program was found, as a command to run it by: its bare name when it is on the PATH (so it is found again
@@ -99,13 +101,18 @@ function runner(locate: Locate, pkg: string, args: string[]): AgentConfig | null
 }
 
 /** The agent as it would be saved in the `polycarbonchat.agents` setting, or null when it cannot be started here. */
-function configFor(agent: KnownAgent, locate: Locate): AgentConfig | null {
+function configFor(
+  agent: KnownAgent,
+  locate: Locate,
+): (AgentConfig & { foundPath?: string }) | null {
   const named = agent.name ? { name: agent.name } : {};
   if ("command" in agent) {
     const command = locate(agent.command);
     return command ? { id: agent.id, ...named, command, args: agent.args } : null;
   }
-  if (!locate(agent.installed)) return null;
+  const found = locate(agent.installed);
+  if (!found) return null;
+  if (!("package" in agent)) return { id: agent.id, foundPath: found, ...named };
   const run = runner(locate, agent.package, agent.args ?? []);
   return run ? { ...run, id: agent.id, ...named } : null;
 }
@@ -116,12 +123,14 @@ function isSetUp(
   config: AgentConfig,
   configured: readonly AgentConfig[],
 ): boolean {
-  const signature = (c: AgentConfig) => [programOf(c.command), ...(c.args ?? [])].join(" ");
+  const signature = (c: AgentConfig) => [programOf(c.command ?? ""), ...(c.args ?? [])].join(" ");
+  const adapter = "package" in agent ? agent.package : bundledAdapter(agent.id)?.package;
   return configured.some(
     (c) =>
       c.id === agent.id ||
-      signature(c) === signature(config) ||
-      ("package" in agent && (c.args ?? []).some((a) => a.startsWith(agent.package))),
+      (!!c.command && !!config.command && signature(c) === signature(config)) ||
+      (adapter !== undefined &&
+        (c.args ?? []).some((a) => a === adapter || a.startsWith(`${adapter}@`))),
   );
 }
 
@@ -149,5 +158,9 @@ export function suggestAgents(options: {
 /** What gets saved in the setting for a suggestion: no more than the user needs, and a name only when it cannot be worked out. */
 export function savedConfig({ id, command, args }: AgentConfig): AgentConfig {
   const known = KNOWN_AGENTS.find((a) => a.id === id);
-  return { id, ...(known?.name ? { name: known.name } : {}), command, args };
+  return {
+    id,
+    ...(known?.name ? { name: known.name } : {}),
+    ...(command ? { command, args } : {}),
+  };
 }

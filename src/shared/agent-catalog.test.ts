@@ -72,27 +72,34 @@ describe("suggestAgents", () => {
     expect(suggestAgents({ ...none, locate: on("bunx", "npx") })).toEqual([]);
   });
 
-  describe("an agent that needs an adapter, such as Claude Code", () => {
+  it.each(["claude", "codex"])("offers %s without a package runner", (id) => {
+    const [found] = suggestAgents({ ...none, locate: on(id) });
+    expect(found?.id).toBe(id);
+    expect(found?.command).toBeUndefined();
+    expect(savedConfig(found!)).toEqual({ id });
+  });
+
+  describe("an agent that needs a package runner, such as Pi", () => {
     it("runs the adapter with bunx when there is one, even when npx is there too", () => {
-      const [claude] = suggestAgents({ ...none, locate: on("claude", "bunx", "npx") });
-      expect(claude).toMatchObject({
-        id: "claude",
+      const [pi] = suggestAgents({ ...none, locate: on("pi", "bunx", "npx") });
+      expect(pi).toMatchObject({
+        id: "pi",
         command: "bunx",
-        args: ["@agentclientprotocol/claude-agent-acp@latest"],
+        args: ["pi-acp@latest"],
       });
     });
 
     it("runs it with npx when bunx is missing", () => {
-      const [codex] = suggestAgents({ ...none, locate: on("codex", "npx") });
-      expect(codex).toMatchObject({
-        id: "codex",
+      const [pi] = suggestAgents({ ...none, locate: on("pi", "npx") });
+      expect(pi).toMatchObject({
+        id: "pi",
         command: "npx",
-        args: ["-y", "@agentclientprotocol/codex-acp"],
+        args: ["-y", "pi-acp"],
       });
     });
 
     it("is not offered when there is nothing to run the adapter with, or the agent itself is missing", () => {
-      expect(suggestAgents({ ...none, locate: on("claude") })).toEqual([]);
+      expect(suggestAgents({ ...none, locate: on("pi") })).toEqual([]);
       expect(suggestAgents({ ...none, locate: on("bunx") })).toEqual([]);
     });
   });
@@ -139,15 +146,15 @@ describe("suggestAgents", () => {
       });
     });
 
-    it("runs an adapter with the runner's full path, too", () => {
+    it("shows the full path for a bundled adapter's agent without saving a command", () => {
       const [claude] = suggestAgents({
         ...none,
-        locate: at("/home/me/.bun/bin", "claude", "bunx"),
+        locate: at("/home/me/.local/bin", "claude"),
       });
       expect(claude).toMatchObject({
-        command: "/home/me/.bun/bin/bunx",
-        args: ["@agentclientprotocol/claude-agent-acp@latest"],
+        foundPath: "/home/me/.local/bin/claude",
       });
+      expect(savedConfig(claude!)).toEqual({ id: "claude" });
     });
 
     it("counts as added when it is set up by its bare name", () => {

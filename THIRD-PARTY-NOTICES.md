@@ -2,6 +2,11 @@
 
 PolycarbonChat is MIT licensed (see `LICENSE-MIT`). These notices cover adapted browser tools and bundled libraries.
 
+The main extension also packages the Apache-2.0 `@agentclientprotocol/claude-agent-acp` and
+`@agentclientprotocol/codex-acp` adapters and their JavaScript dependencies. Their license files travel with the
+packages in `dist/adapters/node_modules`, including Anthropic's terms for the Claude Agent SDK. The native agent
+executables are not distributed with PolycarbonChat.
+
 ## Integrated Browser MCP
 
 The browser tools (`src/companion/browser`, and the tool list in `src/shared/browser.ts`) are adapted from

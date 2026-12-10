@@ -43,6 +43,10 @@ build:
     for bundle in extension companion; do
       ! grep -q 'require("\./' "dist/$bundle.cjs" || { echo "dist/$bundle.cjs needs another file and would not start" >&2; exit 1; }
     done
+    # Install only the adapters' JavaScript dependencies. Their optional platform packages contain the agents.
+    mkdir -p dist/adapters
+    cp adapters/{package.json,bun.lock,bunfig.toml} dist/adapters/
+    (cd dist/adapters && bun install --frozen-lockfile --omit=optional --ignore-scripts)
     cp LICENSE-MIT LICENSE
     bunx vsce package --no-dependencies --out polycarbonchat.vsix
     # The PolycarbonChat Companion is staged in its own folder: its manifest and bundle, and the sounds.

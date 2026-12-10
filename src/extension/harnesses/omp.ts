@@ -154,7 +154,7 @@ export const omp: Harness = {
   id: "omp",
 
   matches: ({ config, info }) =>
-    info?.name === "omp" || /(^|[\\/])omp(\.exe|\.cmd)?$/i.test(config.command),
+    info?.name === "omp" || /(^|[\\/])omp(\.exe|\.cmd)?$/i.test(config.command ?? ""),
 
   /** Hide unused chats and fill missing display labels. Never write to the transcripts. */
   async filterHistory(sessions: SessionMeta[], agent: AgentIdentity): Promise<SessionMeta[]> {

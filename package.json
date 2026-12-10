@@ -209,8 +209,24 @@
           "items": {
             "type": "object",
             "required": [
-              "id",
-              "command"
+              "id"
+            ],
+            "anyOf": [
+              {
+                "properties": {
+                  "id": {
+                    "enum": [
+                      "claude",
+                      "codex"
+                    ]
+                  }
+                }
+              },
+              {
+                "required": [
+                  "command"
+                ]
+              }
             ],
             "properties": {
               "id": {
@@ -223,7 +239,7 @@
               },
               "command": {
                 "type": "string",
-                "description": "The program to run."
+                "description": "The program to run. Omit for claude or codex to use the bundled ACP adapter with the installed agent."
               },
               "args": {
                 "type": "array",

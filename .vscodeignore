@@ -3,6 +3,15 @@
 !README.md
 !media/**
 !dist/extension.cjs
+# Ship adapter runtime files and their license notices, without sources or source maps.
+!dist/adapters/node_modules/**/*.js
+!dist/adapters/node_modules/**/*.cjs
+!dist/adapters/node_modules/**/*.mjs
+!dist/adapters/node_modules/**/*.json
+!dist/adapters/node_modules/**/[Ll][Ii][Cc][Ee][Nn][Ss][Ee]*
+!dist/adapters/node_modules/**/[Nn][Oo][Tt][Ii][Cc][Ee]*
+!dist/adapters/node_modules/**/COPYING*
+!dist/adapters/node_modules/@anthropic-ai/claude-agent-sdk/README.md
 !dist/webview/**
 !LICENSE
 !THIRD-PARTY-NOTICES.md

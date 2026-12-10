@@ -7,8 +7,8 @@ export const CWD = "/home/dev/projects/acme-app";
 // real extension uses, so this harness shows exactly what the real chat would.
 const AGENT_SETTINGS: AgentConfig[] = [
   { id: "opencode", command: "opencode", args: ["acp"] },
-  { id: "claude", command: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"] },
-  { id: "codex", command: "npx", args: ["-y", "@agentclientprotocol/codex-acp"] },
+  { id: "claude" },
+  { id: "codex" },
   {
     id: "custom",
     name: "My agent",

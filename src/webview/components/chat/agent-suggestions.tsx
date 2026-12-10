@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils";
 
 import { AgentIcon } from "./agent-icon";
 
+const displayPath = (path?: string) =>
+  path && /[\\/]/.test(path) ? `Found at ${path}` : undefined;
+
 /**
  * Agents found on this computer, as a grid of cards: tap one to tick or untick it. The new ones are ticked to begin
  * with, so adding everything is one click. Ones that are already set up are shown too, ticked and locked, so the grid
@@ -43,7 +46,7 @@ export function AgentSuggestions() {
           <li key={agent.id} className="flex">
             <label
               // Only said on hover, and only when the PATH did not find it: that is when it matters which copy it is.
-              title={/[\\/]/.test(agent.command) ? `Found at ${agent.command}` : undefined}
+              title={displayPath(agent.foundPath ?? agent.command)}
               className={cn(
                 "relative flex w-full flex-col items-center gap-2 rounded-lg border px-2 pt-4 pb-3 text-center transition-colors has-checked:border-foreground/40 has-checked:bg-accent/50 has-focus-visible:ring-2 has-focus-visible:ring-ring/50",
                 agent.added ? "cursor-default opacity-60" : "cursor-pointer hover:bg-accent",

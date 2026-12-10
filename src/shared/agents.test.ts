@@ -114,6 +114,7 @@ describe("the settings schema and the defaults", () => {
             default: { id: string; command: string; args?: string[] }[];
             items: {
               required: string[];
+              anyOf: unknown[];
               properties: { icon: { anyOf: { enum?: string[]; enumItemLabels?: string[] }[] } };
             };
           }
@@ -124,8 +125,12 @@ describe("the settings schema and the defaults", () => {
   const manifest = JSON.parse(readFileSync("package.json", "utf8")) as Manifest;
   const agents = manifest.contributes.configuration.properties["polycarbonchat.agents"]!;
 
-  it("only requires an id and a command", () => {
-    expect(agents.items.required.toSorted()).toEqual(["command", "id"]);
+  it("requires a command except for the bundled adapters", () => {
+    expect(agents.items.required).toEqual(["id"]);
+    expect(agents.items.anyOf).toEqual([
+      { properties: { id: { enum: ["claude", "codex"] } } },
+      { required: ["command"] },
+    ]);
   });
 
   it("labels every built-in icon with the name used in the chat", () => {
@@ -139,15 +144,17 @@ describe("the settings schema and the defaults", () => {
 });
 
 describe("configuredAgents", () => {
-  it("keeps the entries that have an id and a command, and nothing else", () => {
+  it("keeps commands and accepts ids on their own for bundled adapters", () => {
     expect(
       configuredAgents([
         { id: "a", command: "a" },
         { id: "", command: "b" },
         { id: "c", command: "" },
+        { id: "claude" },
+        { id: "codex" },
         null as never,
       ]),
-    ).toEqual([{ id: "a", command: "a" }]);
+    ).toEqual([{ id: "a", command: "a" }, { id: "claude" }, { id: "codex" }]);
   });
 
   it("is empty when nothing is set", () => {
