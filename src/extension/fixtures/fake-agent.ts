@@ -5,6 +5,7 @@
  * unused one stays in the list for good, and the list never gives a session a title;
  * FAKE_MODE=persist-resume is the same but it can only resume sessions, and it titles the ones that were used;
  * FAKE_NAME is the name it gives itself when it starts (default "fake");
+ * FAKE_CODEV_MODELS=on advertises OpenCode, CoDev, and custom-provider models in the same picker;
  * FAKE_SUGGEST=on sends a prompt suggestion ("Run the tests") after each turn, to a client that said it can offer one.
  * FAKE_PROMPT "elicit" asks the user a form question and reports the answer on stderr, "elicit-custom" asks a
  * choice question with a box to type an answer of one's own (as Claude Code does), "elicit-url" sends the user to
@@ -36,6 +37,7 @@ const persistent =
   process.env.FAKE_MODE === "persist" || process.env.FAKE_MODE === "persist-resume";
 const loadable = process.env.FAKE_MODE === "persist";
 const titles = process.env.FAKE_MODE === "persist-resume";
+const codevModels = process.env.FAKE_CODEV_MODELS === "on";
 
 /** The id of the nth session: `fake-1`, or with FAKE_UUID=on one shaped like the ids of Claude Code's chats. */
 const idFor = (n: number): string =>
@@ -76,11 +78,28 @@ function options(state: State): acp.SessionConfigOption[] {
       category: "model",
       type: "select",
       currentValue: state.model,
-      options: [
-        { value: "fast", name: "Fake / Fast" },
-        { value: "think", name: "Fake / Think" },
-        { value: "think2", name: "Fake / Think 2" },
-      ],
+      options: codevModels
+        ? [
+            {
+              group: "opencode",
+              name: "OpenCode",
+              options: [{ value: "opencode/big-pickle", name: "Big Pickle" }],
+            },
+            {
+              group: "other",
+              name: "Other providers",
+              options: [
+                { value: "opencode/flint-v1.1-free", name: "Flint" },
+                { value: "codev/model", name: "CoDev Model" },
+                { value: "custom/big-pickle", name: "Big Pickle" },
+              ],
+            },
+          ]
+        : [
+            { value: "fast", name: "Fake / Fast" },
+            { value: "think", name: "Fake / Think" },
+            { value: "think2", name: "Fake / Think 2" },
+          ],
     },
   ];
   if (state.model !== "fast") {
@@ -350,7 +369,7 @@ connection = acp
   .onRequest(acp.methods.agent.session.new, async ({ params }) => {
     console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
     if (signedOut) throw acp.RequestError.authRequired();
-    const state = { model: "fast", effort: "low" };
+    const state = { model: codevModels ? "opencode/big-pickle" : "fast", effort: "low" };
     let sessionId: string;
     if (persistent) {
       // Written at once, as Oh My Pi does, so an unused session is already in the agent's history.

@@ -1,9 +1,10 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 
-import { prefKey } from "../../shared/protocol";
 import { selectValues } from "../../shared/efforts";
+import { prefKey } from "../../shared/protocol";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
+import { modelFilterFor } from "./model-options";
 import type { Preferences } from "./preferences";
 
 /** A chat's mode, model and other settings: changing them, and starting a new chat on the last ones chosen. */
@@ -65,6 +66,7 @@ export class SessionConfig {
     initial: acp.SessionConfigOption[] | null | undefined,
   ): Promise<void> {
     const { defaults } = this.prefs.get();
+    const keep = modelFilterFor(this.hub.runtime(agentId).config);
     let options = initial ?? [];
     // Two passes: changing the model can add or change other settings (such as the reasoning level).
     for (let pass = 0; pass < 2; pass++) {
@@ -75,7 +77,9 @@ export class SessionConfig {
         const offered =
           option.type === "boolean"
             ? typeof wanted === "boolean"
-            : typeof wanted === "string" && selectValues(option).some((c) => c.value === wanted);
+            : typeof wanted === "string" &&
+              !(option.category === "model" && keep && !keep(wanted)) &&
+              selectValues(option).some((c) => c.value === wanted);
         if (!offered) continue;
         try {
           options = await this.setConfig(sessionId, id, wanted);

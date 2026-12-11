@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 
+import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { attentionSound, noticeFor, type Notice, type SoundKind } from "../../shared/attention";
 import type {
   AgentState,
@@ -8,10 +9,10 @@ import type {
   SessionEventBody,
 } from "../../shared/protocol";
 import { appendEvent, titleFromEvents } from "../../shared/session";
-import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { AgentConnection } from "../agent-connection";
 import type { BrowserBridge } from "../browser/bridge";
+import { filterModelOptions, modelFilterFor } from "./model-options";
 import type { Runtime, SessionRecord } from "./types";
 
 /** How many chats' early commands are kept at once. Ids that never turn up as chats (subagents) must not pile up. */
@@ -96,6 +97,21 @@ export class Hub {
     if (!chatId || !record) {
       this.holdEarly(sessionId, body);
       return;
+    }
+    if (
+      body.type === "ready" ||
+      (body.type === "update" && body.update.sessionUpdate === "config_option_update")
+    ) {
+      const config = this.runtimes.get(record.meta.agentId)?.config;
+      const keep = config && modelFilterFor(config);
+      if (keep) {
+        if (body.type === "ready" && body.configOptions) {
+          body = { ...body, configOptions: filterModelOptions(body.configOptions, keep) };
+        } else if (body.type === "update" && body.update.sessionUpdate === "config_option_update") {
+          const configOptions = filterModelOptions(body.update.configOptions, keep);
+          body = { ...body, update: { ...body.update, configOptions } };
+        }
+      }
     }
     const tagged =
       body.type === "update" && sessionId !== chatId ? { ...body, subagentId: sessionId } : body;

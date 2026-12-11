@@ -6,6 +6,7 @@ import { getContext } from "../workspace";
 import type { BlankChats } from "./blank-chats";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
+import { modelFilterFor } from "./model-options";
 
 /** The reasoning levels each model offers, which an agent only reveals once the model is selected. */
 export class Efforts {
@@ -45,7 +46,11 @@ export class Efforts {
       const { response: ready } = await this.blanks.ensureBlank(conn, agentId, cwd);
       const model = modelOptionOf(ready.configOptions ?? []);
       if (!model) return;
-      const values = selectValues(model).map((c) => c.value);
+      const keep = modelFilterFor(conn.config);
+      const values = selectValues(model)
+        .filter(({ value }) => !keep || keep(value))
+        .map(({ value }) => value);
+      if (!values.length) return;
       const signature = values.join("|");
       const cached = this.cache()[agentId];
       if (cached?.models === signature) {

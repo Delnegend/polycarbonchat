@@ -458,7 +458,10 @@ function selectChoices(option: SelectOption): PickerOption[] {
 function inToolbar(option: acp.SessionConfigOption): boolean {
   const category = option.category ?? "";
   if (option.type === "boolean") return category === "speed";
-  return ["model", "thought_level", "mode"].includes(category) && selectChoices(option).length > 0;
+  return (
+    category === "model" ||
+    (["thought_level", "mode"].includes(category) && selectChoices(option).length > 0)
+  );
 }
 
 function BooleanPill({
