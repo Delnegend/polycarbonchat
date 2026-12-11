@@ -1,5 +1,5 @@
-import { Spinner } from "@/components/ui/spinner";
 import { Toaster } from "@/components/ui/sonner";
+import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useBionicWeights } from "@/hooks/use-bionic-weights";
 import { useTheme } from "@/hooks/use-theme";
@@ -21,7 +21,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const detail = useStore((s) => s.detail);
   const agentId = useStore((s) => s.metas[sessionId]?.agentId);
   const opening = useStore((s) => s.opening === sessionId);
-  const agentDead = useStore((s) => s.agents.find((a) => a.id === agentId)?.status === "error");
+  const agentStatus = useStore((s) => s.agents.find((a) => a.id === agentId)?.status);
 
   if (!session) {
     return (
@@ -51,7 +51,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
             session={session}
             cwd={cwd}
             detail={detail}
-            onRestartAgent={agentDead && agentId ? () => actions.restartAgent(agentId) : undefined}
+            onRestartAgent={
+              agentStatus === "error" && agentId ? () => actions.restartAgent(agentId) : undefined
+            }
           />
           {opening && session.items.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center text-ui text-muted-foreground">
@@ -74,7 +76,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         <ElicitationDock session={session} />
         {/* "Messages only" means just the prompt, the answer and one status line. */}
         <PlanDock plan={detail === "messages" ? null : session.plan} />
-        <Composer sessionId={sessionId} />
+        {agentStatus !== "starting" && <Composer sessionId={sessionId} />}
       </Dock>
     </>
   );
@@ -94,7 +96,8 @@ export function App() {
   useBionicWeights();
   const initialized = useStore((s) => s.initialized);
   const sessionId = useStore((s) => s.active?.sessionId ?? null);
-  const hasAgents = useStore((s) => s.agents.length > 0);
+  const agentStatus = useStore((s) => s.agents.find((a) => a.id === s.selectedAgentId)?.status);
+  const showComposer = agentStatus && agentStatus !== "idle" && agentStatus !== "starting";
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -109,8 +112,7 @@ export function App() {
         ) : (
           <>
             <Home />
-            {/* With no agent there is nobody to send a message to, so the start page only offers to set one up. */}
-            {hasAgents && (
+            {showComposer && (
               <Dock>
                 <Composer sessionId={null} />
               </Dock>
