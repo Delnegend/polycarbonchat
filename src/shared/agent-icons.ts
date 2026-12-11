@@ -137,12 +137,12 @@ const words = (text: string): string[] =>
 
 function known(word: string): AgentIconId | undefined {
   if ((AGENT_ICON_IDS as readonly string[]).includes(word)) return word as AgentIconId;
-  return TOKEN_ALIASES[word];
+  return Object.hasOwn(TOKEN_ALIASES, word) ? TOKEN_ALIASES[word] : undefined;
 }
 
 function wholeId(id: string): AgentIconId | undefined {
   const key = id.trim().toLowerCase();
-  return known(key) ?? ID_ALIASES[key];
+  return known(key) ?? (Object.hasOwn(ID_ALIASES, key) ? ID_ALIASES[key] : undefined);
 }
 
 /**
