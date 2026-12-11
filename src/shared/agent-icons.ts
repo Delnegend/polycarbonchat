@@ -1,13 +1,14 @@
 /**
- * Icons an agent can show in the chat. The artwork lives in src/webview/assets/agents/ (one monochrome SVG per
- * id, taken from the ACP agent registry); this file only knows the names, so the extension host can validate
- * the `icon` setting without bundling any images.
+ * Icons an agent can show in the chat. The artwork lives in src/webview/assets/agents/ (one SVG per id,
+ * from the ACP agent registry or the agent's own site). This file only knows the names, so the extension
+ * host can validate the `icon` setting without bundling any images.
  */
 
 export const AGENT_ICON_IDS = [
   "claude",
   "codex",
   "opencode",
+  "codev",
   "omp",
   "agy",
   "copilot",
@@ -39,6 +40,7 @@ export type AgentIconId = (typeof AGENT_ICON_IDS)[number];
 export const COLOR_AGENT_ICON_IDS: readonly AgentIconId[] = [
   "claude",
   "codex",
+  "codev",
   "agy",
   "copilot",
   "omp",
@@ -76,6 +78,7 @@ export const AGENT_NAMES: Record<AgentIconId, string> = {
   claude: "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
+  codev: "CoDev Code",
   omp: "Oh My Pi",
   agy: "Antigravity",
   copilot: "GitHub Copilot",
@@ -104,6 +107,7 @@ const ID_ALIASES: Record<string, AgentIconId> = {
   "claude-acp": "claude",
   "codex-acp": "codex",
   "opencode-acp": "opencode",
+  "codev-code": "codev",
   "oh-my-pi": "omp",
   "oh-my-pi-acp": "omp",
   antigravity: "agy",

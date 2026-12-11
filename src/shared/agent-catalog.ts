@@ -3,7 +3,7 @@ import type { AgentConfig } from "./protocol";
 
 /**
  * Agents PolycarbonChat knows how to start, so it can offer the ones found on the user's computer. The commands follow
- * the ACP agent registry (https://github.com/agentclientprotocol/registry), checked on 2026-12-08.
+ * the ACP agent registry (https://github.com/agentclientprotocol/registry) or the agent's own documentation.
  *
  * An agent can speak ACP itself, use a bundled adapter, or need an adapter from a package runner.
  */
@@ -18,6 +18,7 @@ export type KnownAgent = (
 
 export const KNOWN_AGENTS: readonly KnownAgent[] = [
   { id: "opencode", command: "opencode", args: ["acp"] },
+  { id: "codev", name: "CoDev Code", command: "codev", args: ["acp"] },
   { id: "claude", installed: "claude" },
   { id: "codex", installed: "codex" },
   { id: "gemini", name: "Gemini CLI", command: "gemini", args: ["--acp"] },

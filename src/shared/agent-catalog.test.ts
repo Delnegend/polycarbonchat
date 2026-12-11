@@ -59,6 +59,18 @@ describe("suggestAgents", () => {
     ]);
   });
 
+  it("finds CoDev Code separately from OpenCode and saves its stdio launch command", () => {
+    const found = suggestAgents({ ...none, locate: on("codev", "opencode") });
+    expect(ids(found)).toEqual(["opencode", "codev"]);
+    expect(found[1]).toMatchObject({ name: "CoDev Code", icon: "codev" });
+    expect(savedConfig(found[1]!)).toEqual({
+      id: "codev",
+      name: "CoDev Code",
+      command: "codev",
+      args: ["acp"],
+    });
+  });
+
   it("gives each a name and the icon that goes with it", () => {
     const [goose] = suggestAgents({ ...none, locate: on("goose") });
     expect(goose).toMatchObject({ name: "Goose", icon: "goose" });

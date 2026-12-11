@@ -9,6 +9,7 @@ describe("inferAgentName", () => {
   it("uses a known agent's own name", () => {
     expect(inferAgentName("claude")).toBe("Claude Code");
     expect(inferAgentName("opencode")).toBe("OpenCode");
+    expect(inferAgentName("codev-code")).toBe("CoDev Code");
     expect(inferAgentName("agy")).toBe("Antigravity");
     expect(inferAgentName("antigravity")).toBe("Antigravity");
     expect(inferAgentName("github-copilot")).toBe("GitHub Copilot");
@@ -38,6 +39,7 @@ describe("inferAgentIcon", () => {
   it("falls back to the program the agent runs", () => {
     expect(inferAgentIcon({ id: "work", command: "claude" })).toBe("claude");
     expect(inferAgentIcon({ id: "work", command: "omp", args: ["acp"] })).toBe("omp");
+    expect(inferAgentIcon({ id: "work", command: "/usr/local/bin/codev" })).toBe("codev");
     expect(inferAgentIcon({ id: "work", command: "/usr/local/bin/goose", args: ["acp"] })).toBe(
       "goose",
     );
