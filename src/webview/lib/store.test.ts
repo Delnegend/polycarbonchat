@@ -70,6 +70,55 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("the settings sheet", () => {
+  it("opens to Chat the first time and keeps the last tab when closed and reopened", () => {
+    handleHostMessage({ type: "settings/show" });
+    expect(useStore.getState()).toMatchObject({ settingsOpen: true, settingsPage: "chat" });
+    actions.closeSettings();
+    actions.openSettings("agents");
+    expect(useStore.getState()).toMatchObject({ settingsOpen: true, settingsPage: "agents" });
+    actions.closeSettings();
+    expect(useStore.getState()).toMatchObject({ settingsOpen: false, settingsPage: "agents" });
+    handleHostMessage({ type: "settings/show" });
+    expect(useStore.getState()).toMatchObject({ settingsOpen: true, settingsPage: "agents" });
+  });
+
+  it("keeps the list including dismissed agents separate from the start page's suggestions", () => {
+    const agent = {
+      id: "codev",
+      name: "CoDev Code",
+      icon: null,
+      command: "codev",
+      args: ["acp"],
+      added: false,
+    };
+    actions.scanAgents(true);
+    expect(sent.posted).toEqual([{ type: "agents/scan", includeDismissed: true }]);
+    handleHostMessage({ type: "agents/found", suggestions: [agent], includeDismissed: true });
+    handleHostMessage({ type: "agents/found", suggestions: [] });
+    expect(useStore.getState()).toMatchObject({ suggestions: [], detectedAgents: [agent] });
+  });
+
+  it("shows a newly chosen default without switching away from an open chat", () => {
+    openWorkingChat();
+    handleHostMessage({ type: "session/focus", sessionId: "s1" });
+    const agents = [
+      { id: "agent", name: "Agent", status: "ready" },
+      { id: "codev", name: "CoDev Code", status: "idle" },
+    ] as const;
+    handleHostMessage({
+      type: "agents",
+      agents: [...agents],
+      defaultAgentId: "codev",
+      selectDefault: true,
+    });
+    expect(useStore.getState()).toMatchObject({
+      active: { sessionId: "s1", agentId: "agent" },
+      selectedAgentId: "codev",
+    });
+  });
+});
+
 describe("messages waiting for the agent", () => {
   it("keeps a message while the agent works, and clears the attachments it took", () => {
     openWorkingChat();

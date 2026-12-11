@@ -6,7 +6,6 @@ import { titleFromEvents } from "../../shared/session";
 import { forkChat } from "../agent-connection";
 import { harnessFor } from "../harnesses";
 import { getContext } from "../workspace";
-import type { AgentRegistry } from "./agents";
 import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
@@ -31,7 +30,6 @@ export class Sessions {
     private readonly blanks: BlankChats,
     private readonly questions: Questions,
     private readonly config: SessionConfig,
-    private readonly agents: AgentRegistry,
     private readonly recaps: Recaps,
   ) {}
 
@@ -134,7 +132,6 @@ export class Sessions {
         modes: response.modes,
         configOptions: response.configOptions,
       });
-      this.agents.setDefault(agentId);
       await this.config.applyDefaults(response.sessionId, agentId, response.configOptions);
       runtime.removed.signal.throwIfAborted();
       return response.sessionId;

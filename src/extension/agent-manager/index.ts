@@ -95,7 +95,6 @@ export class AgentManager implements vscode.Disposable {
       this.blanks,
       this.questions,
       this.config,
-      this.agents,
       recaps,
     );
     this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.questions, recaps);
@@ -108,14 +107,17 @@ export class AgentManager implements vscode.Disposable {
       this.hub.browser,
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (!e.affectsConfiguration("polycarbonchat.agents")) return;
+        const previousDefault = this.agents.defaultAgentId();
         for (const runtime of this.agents.sync()) {
           this.connections.stop(runtime);
           this.sessions.forgetAgent(runtime.config.id);
         }
+        const defaultAgentId = this.agents.defaultAgentId();
         this.hub.fire({
           type: "agents",
           agents: this.agents.states(),
-          defaultAgentId: this.agents.defaultAgentId(),
+          defaultAgentId,
+          ...(defaultAgentId && previousDefault !== defaultAgentId ? { selectDefault: true } : {}),
         });
       }),
     );
@@ -153,10 +155,6 @@ export class AgentManager implements vscode.Disposable {
 
   defaultAgentId(): string | null {
     return this.agents.defaultAgentId();
-  }
-
-  setDefaultAgent(agentId: string): void {
-    this.agents.setDefault(agentId);
   }
 
   /** What a chat view needs to know when it opens. */

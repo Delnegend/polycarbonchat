@@ -1,32 +1,26 @@
-import * as vscode from "vscode";
-
 import { resolveAgentIcon } from "../../shared/agent-icons";
-import { configuredAgents, resolveAgent, type ResolvedAgent } from "../../shared/agents";
-import type { AgentConfig, AgentState } from "../../shared/protocol";
+import { configuredAgents } from "../../shared/agent-settings";
+import { resolveAgent } from "../../shared/agents";
+import type { AgentState } from "../../shared/protocol";
+import { readAgentConfigs } from "../agent-settings";
 import { harnessFor } from "../harnesses";
 import type { Hub } from "./hub";
 import type { Runtime } from "./types";
 
 /** The agents the user has set up: which exist, what the chat shows for each, and which one is the default. */
 export class AgentRegistry {
-  constructor(private readonly hub: Hub) {}
+  private order = new Set<string>();
 
-  /** The agents from the settings (or the defaults), with the name and icon filled in where left out. */
-  private configured(): ResolvedAgent[] {
-    const configured = vscode.workspace
-      .getConfiguration("polycarbonchat")
-      .get<AgentConfig[]>("agents");
-    return configuredAgents(configured).map(resolveAgent);
-  }
+  constructor(private readonly hub: Hub) {}
 
   /** Brings the registry in line with the settings and hands back runtimes to shut down. */
   sync(): Runtime[] {
     const { runtimes, log } = this.hub;
-    const configs = this.configured();
-    const ids = new Set(configs.map((c) => c.id));
+    const configs = configuredAgents(readAgentConfigs()).map(resolveAgent);
+    this.order = new Set(configs.map((c) => c.id));
     const removed: Runtime[] = [];
     for (const [id, runtime] of runtimes) {
-      if (!ids.has(id)) {
+      if (!this.order.has(id)) {
         runtimes.delete(id);
         removed.push(runtime);
       }
@@ -72,18 +66,10 @@ export class AgentRegistry {
   }
 
   states(): AgentState[] {
-    return [...this.hub.runtimes.values()].map((r) => r.state);
+    return [...this.order].map((id) => this.hub.runtimes.get(id)!.state);
   }
 
   defaultAgentId(): string | null {
-    const wanted =
-      vscode.workspace.getConfiguration("polycarbonchat").get<string>("defaultAgent") ||
-      this.hub.context.globalState.get<string>("lastAgent");
-    if (wanted && this.hub.runtimes.has(wanted)) return wanted;
-    return this.hub.runtimes.keys().next().value ?? null;
-  }
-
-  setDefault(agentId: string): void {
-    void this.hub.context.globalState.update("lastAgent", agentId);
+    return this.order.values().next().value ?? null;
   }
 }

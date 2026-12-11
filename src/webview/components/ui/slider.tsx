@@ -11,6 +11,8 @@ import { notchPositions } from "@/lib/notches"
 function Slider({
   className,
   notches = false,
+  "aria-label": label,
+  "aria-valuetext": valueText,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & { notches?: boolean }) {
   const marks = notches ? notchPositions(props.min ?? 0, props.max ?? 100, props.step ?? 1) : []
@@ -48,6 +50,8 @@ function Slider({
         />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
+        aria-label={label}
+        aria-valuetext={valueText}
         data-slot="slider-thumb"
         className="block size-3.5 shrink-0 rounded-full border border-foreground/30 bg-background shadow-raised transition-[box-shadow] outline-none hover:border-foreground/50 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
       />

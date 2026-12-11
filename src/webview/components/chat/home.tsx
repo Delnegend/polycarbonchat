@@ -93,11 +93,10 @@ export function Home({ draft = false }: { draft?: boolean }) {
         {noAgents && store.suggestions?.length === 0 && (
           <div className="flex w-full flex-col items-center gap-3 text-center text-ui text-muted-foreground">
             <p>
-              No agents were found on this computer. Add one in the{" "}
-              <code>polycarbonchat.agents</code> setting, or install one and open this page again.
+              No agents were found on this computer. Install one or add a custom agent in settings.
             </p>
-            <Button variant="outline" size="sm" onClick={() => actions.openSettings()}>
-              <SettingsIcon /> Open settings
+            <Button variant="outline" size="sm" onClick={() => actions.openSettings("agents")}>
+              <SettingsIcon /> Agent settings
             </Button>
           </div>
         )}

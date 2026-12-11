@@ -18,21 +18,13 @@ highlights:
 sections:
   - title: Agents
     content: |
-      Tick the agents you want, press **Add all** (or **Add selected**), then pick one from the **+** menu.
+      Open the gear in the chat header and choose **Agents**. Add an installed agent or use **Add custom** to enter an ACP command and its arguments. Drag the handles to reorder agents. The first agent with a valid configuration is the default. You can still pick another agent for a chat from the **+** menu.
 
-      PolycarbonChat searches `PATH` and common install folders on the machine running the extension, including in dev containers and over Remote SSH. **PolycarbonChat: Find Agents on This Computer** in the Command Palette shows the list again, including dismissed suggestions.
+      **Scan again** searches `PATH` and common install folders on the machine running the extension, including in dev containers and over Remote SSH. It includes agents dismissed from start-page suggestions. For [CoDev Code](https://netmind.viettel.vn/codev/en/docs/code/acp), install `codev` on that machine; PolycarbonChat starts it with `codev acp`.
 
       For Claude Code and Codex, install the native `claude` or `codex` executable on that machine. Use `{"id":"claude"}` or `{"id":"codex"}` without `command`. Their bundled adapters use VS Code's Node.js 22+ runtime, so no separate Node.js or Bun installation is needed. For a custom executable path, set `CLAUDE_CODE_EXECUTABLE` or `CODEX_PATH` in the entry's `env`.
 
-      To add another ACP agent, set `polycarbonchat.agents`:
-
-      ```json
-      [
-        { "id": "my-agent", "name": "My agent", "command": "my-agent", "args": ["--acp"] }
-      ]
-      ```
-
-      `id` files your models and chats under the agent (keep it stable), `name` is what the chat shows, and `icon` is a logo: leave it out and one is picked from a known agent, or set it to an image address. The command must be on the `PATH` VS Code sees.
+      Edits and list order are saved to `polycarbonchat.agents`, in your VS Code user settings or an existing workspace override. Keep an agent's ID stable so your chats and model choices stay linked to it. To apply a launch change to a running agent, choose **… → Restart agent** in a chat with that agent.
   - title: Questions from agents
     content: |
       When an agent needs an answer it asks in a card above the chat box. Two kinds:
@@ -46,7 +38,7 @@ sections:
     content: |
       When the agent finishes, needs your answer or hits an error, PolycarbonChat plays a sound and can show a desktop notification that names the chat and says what happened (for example **Needs your answer: Fix the login**, with the command underneath). Set `polycarbonchat.sounds` (default `always`) and `polycarbonchat.notifications` (default `unfocused`) to `always`, `unfocused` (only while another window is in front) or `off`. Turns you stop yourself are silent.
 
-      The **Sound** and **Desktop notification** checkboxes in the `...` menu of the chat header switch each on and off without opening settings (on again picks `always` for sounds and `unfocused` for notifications).
+      Open **Settings → Chat** from the header gear to switch **Sound** or **Desktop notifications** on and off. Switching back on picks `always` for sounds or `unfocused` for notifications.
 
       Both come from programs your system already has (`afplay`/`osascript` on macOS, PowerShell on Windows, `paplay` and friends, `notify-send` or `kdialog` on Linux), so nothing to install on your own machine. Your system's Do Not Disturb silences notifications, and clicking one does not switch to VS Code.
 
@@ -85,7 +77,7 @@ sections:
       Limits: only Claude Code writes them, and in practice only in the terminal, so a chat started here does not get one; the file must be on the same machine as the agent (as it is over Remote SSH, where both are on the remote one); and it reads Claude Code's file layout, which is not a public format. If Claude Code changes it, recaps stop showing and the PolycarbonChat log says why.
   - title: Verbosity
     content: |
-      How much of the agent's work you see. Drag the Verbosity slider in the `...` menu of the chat header, from less to more, or set `polycarbonchat.verbosity`:
+      Set how much of the agent's work you see with the **Verbosity** slider in **Settings → Chat**, or set `polycarbonchat.verbosity`:
 
       | Level        | What shows                                                                           |
       | ------------ | ------------------------------------------------------------------------------------ |
@@ -98,7 +90,7 @@ sections:
       Errors, warnings, interruptions and permission prompts always show, whatever the level.
   - title: Bionic reading
     content: |
-      Bold the first part of every word in the agent's answers, so the eye has something to hold on to. The **Bionic reading** sliders are in the `...` menu of the chat header. The first one is how much of each word is bold: the left end is off, and each step to the right makes more of every word bold (`10%` to `90%`). The other two set the font weight of the text (light, so the bold part stands out) and of the bold part. A sample line under the first slider shows the effect, and the chat changes as you drag.
+      Bold the first part of every word in the agent's answers. In **Settings → Chat**, the first **Bionic reading** slider sets how much of each word is bold: the far left is off, then `10%` to `90%`. The other two set the font weights of the regular and bold text. The sample and the chat update as you drag.
 
       It is saved in settings, which you can also edit by hand:
 

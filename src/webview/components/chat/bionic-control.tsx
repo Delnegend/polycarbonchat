@@ -32,6 +32,7 @@ export function BionicControl() {
       <Slider
         notches
         aria-label="Bionic reading"
+        aria-valuetext={bionicLabel(BIONIC_SCALE[index] ?? 0)}
         min={0}
         max={LAST}
         step={1}
@@ -63,7 +64,7 @@ const WEIGHT_LABEL: Record<keyof BionicWeights, string> = {
   bold: "Bold weight",
 };
 
-/** One of the two font weights of bionic reading, as a slider from 100 (thinnest) to 900. The menu hides it while bionic reading is off, because it does nothing then. */
+/** One of the two font weights of bionic reading, as a slider from 100 (thinnest) to 900. */
 export function BionicWeightControl({ kind }: { kind: keyof BionicWeights }) {
   const weights = useStore((s) => s.bionicWeights);
   const index = weightIndex(weights[kind]);
@@ -81,6 +82,7 @@ export function BionicWeightControl({ kind }: { kind: keyof BionicWeights }) {
       <Slider
         notches
         aria-label={WEIGHT_LABEL[kind]}
+        aria-valuetext={weightName(weights[kind])}
         min={0}
         max={WEIGHT_SCALE.length - 1}
         step={1}

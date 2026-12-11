@@ -2,9 +2,9 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
-import { configuredAgents } from "../shared/agents";
-import type { AgentConfig, Attachment } from "../shared/protocol";
+import type { Attachment } from "../shared/protocol";
 import { AgentManager } from "./agent-manager";
+import { readAgentConfigs, writeAgentConfigs } from "./agent-settings";
 import { AgentSetup } from "./agent-setup";
 import { ChatHost } from "./chat-host";
 import { findAgents } from "./find-agents";
@@ -49,14 +49,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // is read once, when the view is made, so changing the setting takes a reload to take effect.
   // Which agents the user has, and which installed ones are not set up yet (offered on the start page).
   const agentSetup = new AgentSetup({
-    read: () =>
-      configuredAgents(
-        vscode.workspace.getConfiguration("polycarbonchat").get<AgentConfig[]>("agents"),
-      ),
-    write: (agents) =>
-      vscode.workspace
-        .getConfiguration("polycarbonchat")
-        .update("agents", agents, vscode.ConfigurationTarget.Global),
+    read: readAgentConfigs,
+    write: writeAgentConfigs,
     dismissed: {
       read: () => context.globalState.get<string[]>("dismissedAgentSuggestions") ?? [],
       write: (ids) => context.globalState.update("dismissedAgentSuggestions", ids),
@@ -150,9 +144,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }
       },
     ),
-    vscode.commands.registerCommand("polycarbonchat.openSettings", () =>
-      vscode.commands.executeCommand("workbench.action.openSettings", "polycarbonchat"),
-    ),
+    vscode.commands.registerCommand("polycarbonchat.openSettings", () => host.showSettings()),
   );
 }
 

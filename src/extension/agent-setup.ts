@@ -1,6 +1,11 @@
 import { KNOWN_AGENTS, programsToFind, savedConfig, suggestAgents } from "../shared/agent-catalog";
 import type { AgentSuggestion } from "../shared/agent-catalog";
-import type { AgentConfig } from "../shared/protocol";
+import {
+  agentConfigEntry,
+  configuredAgents,
+  editAgentConfigs,
+  type AgentEdit,
+} from "../shared/agent-settings";
 import { findPrograms, type Found } from "./agent-scan";
 
 /**
@@ -8,11 +13,13 @@ import { findPrograms, type Found } from "./agent-scan";
  * the settings and the "no thanks" list are kept is handed in, so this knows nothing of VS Code.
  */
 export class AgentSetup {
+  private writes: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly options: {
       /** The agents in the `polycarbonchat.agents` setting. */
-      read: () => AgentConfig[];
-      write: (agents: AgentConfig[]) => PromiseLike<void>;
+      read: () => unknown[];
+      write: (agents: unknown[]) => PromiseLike<void>;
       /** The ids the user said no thanks to. */
       dismissed: { read: () => string[]; write: (ids: string[]) => PromiseLike<void> | void };
       find?: (names: readonly string[]) => Promise<Map<string, Found>>;
@@ -29,7 +36,7 @@ export class AgentSetup {
         const at = found.get(program);
         return at ? (at.onPath ? program : at.path) : null;
       },
-      configured: read(),
+      configured: configuredAgents(read()),
       dismissed: everything ? [] : dismissed.read(),
     });
   }
@@ -39,13 +46,38 @@ export class AgentSetup {
    * chat sends can put a command of its own into the settings. Returns the ids that were added.
    */
   async add(ids: readonly string[], everything = false): Promise<string[]> {
-    const wanted = (await this.suggestions(everything)).filter(
-      (s) => ids.includes(s.id) && !s.added,
-    );
-    if (wanted.length === 0) return [];
-    const toSave = wanted.map(savedConfig);
-    await this.options.write([...this.options.read(), ...toSave]);
-    return wanted.map((s) => s.id);
+    return this.writeInOrder(async () => {
+      const suggestions = await this.suggestions(everything);
+      const current = this.options.read();
+      const idsInSettings = new Set(current.map((entry) => agentConfigEntry(entry)?.id));
+      const wanted = suggestions.filter(
+        (s) => ids.includes(s.id) && !s.added && !idsInSettings.has(s.id),
+      );
+      if (wanted.length === 0) return [];
+      await this.options.write([...current, ...wanted.map(savedConfig)]);
+      return wanted.map((s) => s.id);
+    });
+  }
+
+  /** Custom commands are different from detected ones: the host confirms any new way of starting an agent. */
+  edit(edit: AgentEdit, approve: (action: string) => PromiseLike<boolean>): Promise<boolean> {
+    return this.writeInOrder(async () => {
+      const current = this.options.read();
+      const { agents, confirm } = editAgentConfigs(current, edit);
+      if (confirm && !(await approve(confirm))) return false;
+      if (JSON.stringify(current) !== JSON.stringify(this.options.read())) {
+        throw new Error("The agent settings changed. Reopen the editor and try again.");
+      }
+      await this.options.write(agents);
+      return true;
+    });
+  }
+
+  /** Discovery and edits both write the same settings array, including from different views. */
+  private writeInOrder<T>(write: () => Promise<T>): Promise<T> {
+    const next = this.writes.then(write);
+    this.writes = next.catch(() => undefined);
+    return next;
   }
 
   /** Stops offering these agents. Only ids of agents that exist are kept. */

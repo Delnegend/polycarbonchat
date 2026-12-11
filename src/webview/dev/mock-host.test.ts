@@ -111,7 +111,7 @@ it("rejects unoffered legacy modes without remembering them as config defaults",
   expect(messages.some((m) => m.type === "prefs")).toBe(false);
 });
 
-it("scans and saves fixture agents, keeping the selected default through setup changes", async () => {
+it("scans and saves fixture agents, keeping the first agent as the default after adding more", async () => {
   const { send, messages } = await setup("?agents=0");
   send({ type: "ready" });
   send({ type: "agents/scan" });
@@ -120,17 +120,54 @@ it("scans and saves fixture agents, keeping the selected default through setup c
   );
   send({ type: "agents/dismiss", ids: ["agy"] });
   send({ type: "agents/add", ids: ["cline", "agy", "goose"] });
-  send({ type: "agent/default", agentId: "cline" });
   send({ type: "agents/add", ids: ["opencode", "cline"] });
   const state = messages.findLast((m) => m.type === "agents");
-  expect(state?.defaultAgentId).toBe("cline");
+  expect(state?.defaultAgentId).toBe("goose");
   expect(state?.agents.map((agent) => agent.id)).toEqual(["goose", "cline", "opencode"]);
   expect(
-    messages.findLast((m) => m.type === "agents/found")?.suggestions.every((s) => s.added),
-  ).toBe(true);
+    messages
+      .findLast((m) => m.type === "agents/found")
+      ?.suggestions.filter((s) => !s.added)
+      .map((s) => s.id),
+  ).toEqual(["codev"]);
   send({ type: "ready" });
-  expect(messages.findLast((m) => m.type === "init")?.defaultAgentId).toBe("cline");
+  expect(messages.findLast((m) => m.type === "init")?.defaultAgentId).toBe("goose");
   expect(messages.some((m) => m.type === "session/focus")).toBe(false);
+});
+
+it("handles agent settings and closes a removed agent's open chat", async () => {
+  const { send, messages } = await setup("?agents=0");
+  send({ type: "ready" });
+  send({ type: "agent-settings/read" });
+  const settings = () =>
+    messages.findLast((message) => message.type === "agent-settings")?.settings;
+  expect(settings()?.agents).toEqual([]);
+  send({ type: "agents/dismiss", ids: ["codev"] });
+  send({ type: "agents/scan", includeDismissed: true });
+  expect(messages.findLast((message) => message.type === "agents/found")).toMatchObject({
+    includeDismissed: true,
+    suggestions: expect.arrayContaining([expect.objectContaining({ id: "codev", added: false })]),
+  });
+  send({ type: "agent-settings/change", requestId: "add", change: { kind: "add", id: "codev" } });
+  expect(settings()?.agents).toEqual([
+    expect.objectContaining({ id: "codev", command: "codev", args: ["acp"] }),
+  ]);
+  expect(messages.findLast((m) => m.type === "agents")?.defaultAgentId).toBe("codev");
+  send({ type: "session/new", agentId: "codev" });
+  const focus = messages.findLast((m) => m.type === "session/focus");
+  expect(focus?.sessionId).toBeTruthy();
+  send({
+    type: "agent-settings/change",
+    requestId: "remove",
+    change: { kind: "remove", id: "codev" },
+  });
+  expect(messages).toContainEqual({ type: "session/removed", sessionId: focus?.sessionId });
+  expect(settings()?.agents).toEqual([]);
+  expect(messages.at(-1)).toEqual({
+    type: "agent-settings/result",
+    requestId: "remove",
+    saved: true,
+  });
 });
 
 it("lets the sign-in fixture become ready only with its offered method", async () => {
@@ -161,10 +198,10 @@ it("uses fuzzy fixture search and gives feedback for actions that need VS Code",
     expect.objectContaining({ name: "index.ts", open: true }),
   ]);
   send({ type: "file/open", path: "/fake/greet.ts" });
-  send({ type: "settings/open" });
+  send({ type: "editor/open" });
   expect(messages.filter((m) => m.type === "toast").map((m) => m.message)).toEqual([
     expect.stringContaining("/fake/greet.ts"),
-    expect.stringContaining("extension settings"),
+    expect.stringContaining("the VS Code editor"),
   ]);
 });
 

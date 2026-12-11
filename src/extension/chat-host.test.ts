@@ -3,12 +3,25 @@ import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { HostToWebview, SessionEvent, SessionMeta, WebviewToHost } from "../shared/protocol";
+import { AgentSetup } from "./agent-setup";
 
 /** The user's settings, and who wants to hear when one changes. */
 const config = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
+  workspace: {} as Record<string, unknown>,
   writes: [] as [string, unknown][],
+  targets: [] as (number | undefined)[],
   changed: [] as ((e: { affectsConfiguration: (key: string) => boolean }) => void)[],
+  trusted: true,
+  confirm:
+    vi.fn<
+      (
+        title: string,
+        options: { modal: boolean; detail: string },
+        action: string,
+      ) => Promise<string | undefined>
+    >(),
+  reveal: vi.fn<(command: string) => Promise<void>>(),
 }));
 
 vi.mock("vscode", () => {
@@ -44,25 +57,40 @@ vi.mock("vscode", () => {
         return { dispose() {} };
       },
       getConfiguration: () => ({
-        get: (key: string) => config.values[key],
-        update: (key: string, value: unknown) => {
+        get: (key: string) => config.workspace[key] ?? config.values[key],
+        inspect: (key: string) => ({ workspaceValue: config.workspace[key] }),
+        update: (key: string, value: unknown, target?: number) => {
           config.writes.push([key, value]);
-          config.values[key] = value;
+          config.targets.push(target);
+          const layer = target === 2 ? config.workspace : config.values;
+          layer[key] = value;
+          for (const listener of config.changed) {
+            listener({ affectsConfiguration: (setting) => setting === `polycarbonchat.${key}` });
+          }
           return Promise.resolve();
         },
       }),
+      get isTrusted() {
+        return config.trusted;
+      },
       workspaceFolders: [{ uri: { fsPath: "/w" } }],
       name: "w",
     },
-    ConfigurationTarget: { Global: 1 },
-    window: { activeTextEditor: undefined, tabGroups: { all: [] } },
+    ConfigurationTarget: { Global: 1, Workspace: 2 },
+    window: {
+      activeTextEditor: undefined,
+      tabGroups: { all: [] },
+      showWarningMessage: config.confirm,
+    },
+    commands: { executeCommand: config.reveal },
   };
 });
 
 const { ChatHost } = await import("./chat-host");
 const { EventEmitter } = await import("vscode");
+const { readAgentConfigs, writeAgentConfigs } = await import("./agent-settings");
 
-type Listener = (message: WebviewToHost) => void;
+type Listener = (message: unknown) => void;
 
 /** What the fake manager says each agent is doing, and which it was asked to restart. */
 let agentStates: { id: string; name: string; status: string }[] = [];
@@ -90,7 +118,7 @@ function connect(host: InstanceType<typeof ChatHost>) {
   host.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) } as never);
   const open = () => listener!({ type: "ready" });
   const receive = (message: WebviewToHost) => listener!(message);
-  return { posted, webview, open, receive };
+  return { posted, webview, open, receive, receiveRaw: (message: unknown) => listener!(message) };
 }
 
 function setup(keepAlive = false, agentSetup?: unknown) {
@@ -385,7 +413,7 @@ describe("ChatHost and the sound and notification switches", () => {
 });
 
 describe("ChatHost and the Browser MCP switch", () => {
-  it("uses the saved setting, writes changes from the menu, and updates other open views", async () => {
+  it("uses the saved setting, writes changes from the sheet, and updates other open views", async () => {
     config.values = { browser: true };
     config.writes = [];
     config.changed = [];
@@ -401,6 +429,292 @@ describe("ChatHost and the Browser MCP switch", () => {
       listener({ affectsConfiguration: (key) => key === "polycarbonchat.browser" });
     }
     expect(second.posted).toContainEqual({ type: "browser-mcp", enabled: false });
+  });
+});
+
+describe("ChatHost and agent settings", () => {
+  const codev = { id: "codev", name: "CoDev Code", command: "codev", args: ["acp"] };
+  const agent = { id: "custom", command: "custom", env: { TOKEN: "stored-secret" } };
+  const settings = (posted: HostToWebview[]) =>
+    posted.findLast((m) => m.type === "agent-settings")?.settings;
+  const result = (posted: HostToWebview[]) =>
+    posted.findLast((m) => m.type === "agent-settings/result");
+
+  beforeEach(() => {
+    config.values = {};
+    config.workspace = {};
+    config.writes = [];
+    config.targets = [];
+    config.changed = [];
+    config.trusted = true;
+    config.confirm.mockReset();
+    config.reveal.mockReset().mockResolvedValue(undefined);
+    agentStates = [];
+  });
+  afterEach(() => {
+    config.workspace = {};
+  });
+
+  function configuredHost() {
+    return setup(
+      false,
+      new AgentSetup({
+        read: readAgentConfigs,
+        write: writeAgentConfigs,
+        dismissed: { read: () => ["codev"], write: () => {} },
+        find: async () => new Map([["codev", { path: "/usr/local/bin/codev", onPath: true }]]),
+      }),
+    );
+  }
+
+  it("opens settings when a view is ready, including when the command was used before it loaded", async () => {
+    const { host, posted, open } = setup();
+    await host.showSettings();
+    expect(config.reveal).toHaveBeenCalledWith("polycarbonchat.chat.focus");
+    expect(posted).toEqual([]);
+    open();
+    expect(kinds(posted)).toEqual(["init", "settings/show"]);
+    await host.showSettings();
+    expect(kinds(posted)).toEqual(["init", "settings/show", "settings/show"]);
+  });
+
+  it("rejects malformed settings requests before making any changes", () => {
+    const { open, receive, receiveRaw, posted } = configuredHost();
+    open();
+    receive({ type: "agent-settings/read" });
+    for (const change of [undefined, null, { kind: "reorder", ids: [7] }, { kind: "add" }]) {
+      receiveRaw({ type: "agent-settings/change", requestId: "bad", change });
+      expect(result(posted)).toMatchObject({
+        requestId: "bad",
+        saved: false,
+        error: expect.any(String),
+      });
+    }
+    receiveRaw({
+      type: "agent-settings/change",
+      requestId: 7,
+      change: { kind: "add", id: "codev" },
+    });
+    expect(posted.at(-1)).toEqual({
+      type: "toast",
+      level: "error",
+      message: "Invalid agent settings request ID.",
+    });
+    expect(config.writes).toEqual([]);
+    expect(config.confirm).not.toHaveBeenCalled();
+  });
+
+  it("shows settings problems and preserves unrelated malformed entries when adding an agent", async () => {
+    const malformed = { id: "broken", command: 7, env: { TOKEN: "keep-secret" } };
+    config.workspace.agents = [malformed, null, agent];
+    const { open, receive, posted } = configuredHost();
+    open();
+    receive({ type: "agent-settings/read" });
+    const before = settings(posted);
+    expect(before).toMatchObject({
+      agents: [{ id: "broken", envNames: ["TOKEN"] }, { id: "custom" }],
+      problems: ["Agent entry 1: Enter a valid command.", "Agent entry 2: Enter an agent ID."],
+    });
+    expect(JSON.stringify(before)).not.toContain("keep-secret");
+    receive({ type: "agent-settings/open-json" });
+    expect(config.reveal).toHaveBeenCalledWith("workbench.action.openWorkspaceSettingsFile");
+
+    receive({
+      type: "agent-settings/change",
+      requestId: "add",
+      change: { kind: "add", id: "codev" },
+    });
+    await vi.waitFor(() => expect(result(posted)).toMatchObject({ requestId: "add", saved: true }));
+    expect(config.workspace.agents).toEqual([malformed, null, agent, codev]);
+
+    config.confirm.mockImplementation(async (_title, _options, action) => action);
+    receive({
+      type: "agent-settings/change",
+      requestId: "repair",
+      change: {
+        kind: "save",
+        original: before?.agents[0],
+        config: { id: "broken", command: "fixed" },
+        removeEnv: [],
+      },
+    });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({ requestId: "repair", saved: true }),
+    );
+    expect(config.workspace.agents).toEqual([
+      { ...malformed, command: "fixed" },
+      null,
+      agent,
+      codev,
+    ]);
+    expect(settings(posted)?.problems).toEqual(["Agent entry 2: Enter an agent ID."]);
+  });
+
+  it("reports a non-list setting and leaves it intact when a save is attempted", async () => {
+    config.values.agents = { id: "custom", command: "custom" };
+    const { open, receive, posted } = configuredHost();
+    open();
+    receive({ type: "agent-settings/read" });
+    expect(settings(posted)).toMatchObject({
+      agents: [],
+      problems: ["The agents setting must be a list."],
+    });
+    receive({ type: "agent-settings/open-json" });
+    expect(config.reveal).toHaveBeenCalledWith("workbench.action.openSettingsJson");
+
+    receive({
+      type: "agent-settings/change",
+      requestId: "add",
+      change: { kind: "add", id: "codev" },
+    });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({
+        requestId: "add",
+        saved: false,
+        error: "Fix the agents list in settings JSON before saving.",
+      }),
+    );
+    expect(config.writes).toEqual([]);
+  });
+
+  it("updates the workspace list in place and tells both editors without sending existing environment values", async () => {
+    config.values.agents = [{ id: "global", command: "global" }];
+    config.workspace.agents = [agent];
+    const first = configuredHost();
+    const peer = connect(first.host);
+    first.open();
+    peer.open();
+    first.receive({ type: "agent-settings/read" });
+    const before = settings(first.posted);
+    expect(before).toMatchObject({
+      agents: [{ id: "custom", envNames: ["TOKEN"] }],
+      workspaceAgents: true,
+    });
+    expect(JSON.stringify(before)).not.toContain("stored-secret");
+    expect(settings(peer.posted)).toBeUndefined();
+    peer.receive({ type: "agent-settings/read" });
+
+    first.receive({ type: "agents/scan", includeDismissed: true });
+    await vi.waitFor(() =>
+      expect(first.posted.findLast((m) => m.type === "agents/found")).toMatchObject({
+        includeDismissed: true,
+        suggestions: [expect.objectContaining({ id: "codev", added: false })],
+      }),
+    );
+    first.receive({
+      type: "agent-settings/change",
+      requestId: "add",
+      change: { kind: "add", id: "codev" },
+    });
+    await vi.waitFor(() =>
+      expect(result(first.posted)).toEqual({
+        type: "agent-settings/result",
+        requestId: "add",
+        saved: true,
+      }),
+    );
+    expect(config.workspace.agents).toEqual([agent, codev]);
+    expect(config.values.agents).toEqual([{ id: "global", command: "global" }]);
+    expect(config.targets).toEqual([2]);
+    expect(settings(peer.posted)).toEqual(settings(first.posted));
+    expect(settings(peer.posted)?.agents.map(({ id, command }) => [id, command])).toEqual([
+      ["custom", "custom"],
+      ["codev", "codev"],
+    ]);
+    expect(result(peer.posted)).toBeUndefined();
+  });
+
+  it("confirms launch edits and removal natively before writing", async () => {
+    config.values.agents = [agent];
+    const { open, receive, posted } = configuredHost();
+    open();
+    receive({ type: "agent-settings/read" });
+    const change = {
+      kind: "save" as const,
+      original: settings(posted)?.agents[0],
+      config: {
+        id: "custom",
+        command: "/path with spaces/new-agent",
+        args: ["--acp", "two words"],
+        env: { NEW: "new-secret" },
+      },
+      removeEnv: [],
+    };
+    config.confirm.mockResolvedValueOnce(undefined);
+    receive({ type: "agent-settings/change", requestId: "cancel", change });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({ requestId: "cancel", saved: false }),
+    );
+    expect(config.writes).toEqual([]);
+    expect(config.confirm).toHaveBeenCalledWith(
+      "Save launch settings for custom?",
+      {
+        modal: true,
+        detail:
+          'Command: "/path with spaces/new-agent"\nArguments: ["--acp","two words"]\nThis also changes environment variables.',
+      },
+      "Save agent",
+    );
+
+    config.confirm.mockImplementation(async (_title, _options, action) => action);
+    receive({ type: "agent-settings/change", requestId: "save", change });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({ requestId: "save", saved: true }),
+    );
+    expect(config.values.agents).toEqual([
+      { ...change.config, env: { TOKEN: "stored-secret", NEW: "new-secret" } },
+    ]);
+    expect(JSON.stringify(settings(posted))).not.toContain("new-secret");
+
+    receive({
+      type: "agent-settings/change",
+      requestId: "remove",
+      change: { kind: "remove", id: "custom" },
+    });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({ requestId: "remove", saved: true }),
+    );
+    expect(config.confirm).toHaveBeenLastCalledWith(
+      "Remove custom?",
+      expect.objectContaining({ modal: true }),
+      "Remove agent",
+    );
+    expect(config.values.agents).toEqual([]);
+    expect(config.targets).toEqual([1, 1]);
+  });
+
+  it("reorders the workspace list and broadcasts it without confirming or exposing secrets", async () => {
+    config.values.agents = [agent];
+    config.workspace.agents = [agent, null, codev];
+    const { open, receive, posted } = configuredHost();
+    open();
+    receive({ type: "agent-settings/read" });
+    receive({
+      type: "agent-settings/change",
+      requestId: "reorder",
+      change: { kind: "reorder", originalIds: [agent.id, codev.id], ids: [codev.id, agent.id] },
+    });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({ requestId: "reorder", saved: true }),
+    );
+    expect(settings(posted)?.agents.map(({ id }) => id)).toEqual([codev.id, agent.id]);
+    expect(JSON.stringify(settings(posted))).not.toContain("stored-secret");
+    expect(config.writes).toEqual([["agents", [codev, null, agent]]]);
+    expect(config.targets).toEqual([2]);
+    expect(config.confirm).not.toHaveBeenCalled();
+    receive({
+      type: "agent-settings/change",
+      requestId: "stale",
+      change: { kind: "reorder", originalIds: [agent.id, codev.id], ids: [codev.id, agent.id] },
+    });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({
+        requestId: "stale",
+        saved: false,
+        error: "The agent order changed. Try reordering the updated list.",
+      }),
+    );
+    expect(config.writes).toHaveLength(1);
   });
 });
 

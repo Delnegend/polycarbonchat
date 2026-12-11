@@ -5,7 +5,7 @@ export const CWD = "/home/dev/projects/acme-app";
 
 // What a user would write in `polycarbonchat.agents`. The names and icons are worked out by the same function the
 // real extension uses, so this harness shows exactly what the real chat would.
-const AGENT_SETTINGS: AgentConfig[] = [
+export const AGENT_SETTINGS: AgentConfig[] = [
   { id: "opencode", command: "opencode", args: ["acp"] },
   { id: "claude" },
   { id: "codex" },

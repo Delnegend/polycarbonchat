@@ -2,6 +2,13 @@ import { randomBytes } from "node:crypto";
 
 import * as vscode from "vscode";
 
+import {
+  agentConfigEntry,
+  agentConfigProblem,
+  agentSettingsRequestSchema,
+  editableAgent,
+  type AgentSettings,
+} from "../shared/agent-settings";
 import type { SoundKind } from "../shared/attention";
 import {
   bionicFromSettings,
@@ -13,6 +20,7 @@ import {
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
 import type { Alerts, Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
 import { AgentManager, errorMessage } from "./agent-manager";
+import { agentSettingsTarget } from "./agent-settings";
 import type { AgentSetup } from "./agent-setup";
 import { MessageBatcher } from "./message-batcher";
 import { noticeMode } from "./notifications";
@@ -23,6 +31,7 @@ type Client = {
   webview: vscode.Webview;
   surface: "sidebar" | "editor";
   ready: boolean;
+  readsAgentSettings?: boolean;
   /** Everything sent to this webview goes through here, so streamed events travel in batches and in order. */
   out: MessageBatcher;
 };
@@ -38,6 +47,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly queued: Attachment[] = [];
   private view: vscode.WebviewView | undefined;
   private panel: vscode.WebviewPanel | undefined;
+  private pendingSettings: Client["surface"] | undefined;
   private readonly subscription: vscode.Disposable;
 
   constructor(
@@ -66,6 +76,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       }
       if (e.affectsConfiguration("polycarbonchat.browser")) {
         broadcast({ type: "browser-mcp", enabled: this.browserMcp() });
+      }
+      if (e.affectsConfiguration("polycarbonchat.agents")) {
+        this.sendAgentSettings();
       }
       if (
         e.affectsConfiguration("polycarbonchat.sounds") ||
@@ -109,8 +122,8 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   }
 
   /** The agents on this computer that are not set up yet. A scan that fails offers nothing. */
-  private async suggestions() {
-    return (await this.agentSetup?.suggestions().catch(() => undefined)) ?? [];
+  private async suggestions(includeDismissed?: true) {
+    return (await this.agentSetup?.suggestions(includeDismissed).catch(() => undefined)) ?? [];
   }
 
   /** Tells every open chat which agents are on offer now, after the scan or the settings changed. */
@@ -119,6 +132,32 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
     for (const client of this.clients) {
       if (client.ready) this.post(client, { type: "agents/found", suggestions });
     }
+  }
+
+  private sendAgentSettings(to?: Client): void {
+    const clients = (to ? [to] : [...this.clients]).filter(
+      (client) => client.ready && client.readsAgentSettings,
+    );
+    if (!clients.length) return;
+    const config = vscode.workspace.getConfiguration("polycarbonchat");
+    const byId = new Map<string, AgentSettings["agents"][number]>();
+    const problems: string[] = [];
+    const raw = config.get<unknown>("agents");
+    if (raw !== undefined && !Array.isArray(raw))
+      problems.push("The agents setting must be a list.");
+    const values: unknown[] = Array.isArray(raw) ? raw : [];
+    for (const [index, value] of values.entries()) {
+      const entry = agentConfigEntry(value);
+      if (entry) byId.set(entry.id, editableAgent(entry));
+      const problem = agentConfigProblem(value);
+      if (problem) problems.push(`Agent entry ${index + 1}: ${problem}`);
+    }
+    const settings: AgentSettings = {
+      agents: [...byId.values()],
+      workspaceAgents: agentSettingsTarget(config) === vscode.ConfigurationTarget.Workspace,
+      ...(problems.length ? { problems } : {}),
+    };
+    for (const client of clients) this.post(client, { type: "agent-settings", settings });
   }
 
   /** Whether the sound and the desktop notification are on (the `sounds` and `notifications` settings). */
@@ -173,6 +212,22 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
   async reveal(): Promise<void> {
     if (this.panel) this.panel.reveal(undefined, true);
     else await vscode.commands.executeCommand("polycarbonchat.chat.focus");
+  }
+
+  /** The Command Palette opens the same settings as the gear, even if VS Code has not loaded the view yet. */
+  async showSettings(): Promise<void> {
+    const surface = this.panel ? "editor" : "sidebar";
+    this.pendingSettings = surface;
+    if (this.panel) this.panel.reveal();
+    else await this.reveal();
+    const client = [...this.clients].find((view) => view.ready && view.surface === surface);
+    if (client) this.showPendingSettings(client);
+  }
+
+  private showPendingSettings(client: Client): void {
+    if (this.pendingSettings !== client.surface) return;
+    this.pendingSettings = undefined;
+    this.post(client, { type: "settings/show" });
   }
 
   /** Hands an attachment to the composer, waiting for the chat to load if it is not open yet. */
@@ -231,7 +286,8 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       out: new MessageBatcher((message) => void webview.postMessage(message)),
     };
     this.clients.add(client);
-    const listener = webview.onDidReceiveMessage((message: WebviewToHost) => {
+    const listener = webview.onDidReceiveMessage((message: WebviewToHost | null | undefined) => {
+      if (!message || typeof message !== "object" || typeof message.type !== "string") return;
       void this.handle(client, message).catch((error) => {
         this.post(client, {
           type: "toast",
@@ -269,6 +325,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         for (const attachment of this.queued.splice(0)) {
           this.post(client, { type: "composer/attach", attachment });
         }
+        this.showPendingSettings(client);
         return;
       }
       case "agent/start":
@@ -287,9 +344,6 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       }
       case "agent/authenticate":
         await this.manager.authenticate(message.agentId, message.methodId);
-        return;
-      case "agent/default":
-        this.manager.setDefaultAgent(message.agentId);
         return;
       case "sessions/list":
         await this.manager.listSessions(message.agentId);
@@ -368,7 +422,11 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           .update("verbosity", message.detail, vscode.ConfigurationTarget.Global);
         return;
       case "agents/scan":
-        this.post(client, { type: "agents/found", suggestions: await this.suggestions() });
+        this.post(client, {
+          type: "agents/found",
+          suggestions: await this.suggestions(message.includeDismissed),
+          ...(message.includeDismissed ? { includeDismissed: true } : {}),
+        });
         return;
       case "agents/add":
         await this.agentSetup?.add(message.ids);
@@ -378,6 +436,86 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         await this.agentSetup?.dismiss(message.ids);
         await this.offerAgents();
         return;
+      case "agent-settings/read":
+        client.readsAgentSettings = true;
+        this.sendAgentSettings(client);
+        return;
+      case "agent-settings/open-json": {
+        const config = vscode.workspace.getConfiguration("polycarbonchat");
+        const command =
+          agentSettingsTarget(config) === vscode.ConfigurationTarget.Workspace
+            ? "workbench.action.openWorkspaceSettingsFile"
+            : "workbench.action.openSettingsJson";
+        await vscode.commands.executeCommand(command);
+        return;
+      }
+      case "agent-settings/change": {
+        const parsed = agentSettingsRequestSchema.safeParse(message);
+        if (!parsed.success) {
+          const error = parsed.error.issues[0]?.message ?? "Invalid agent settings change.";
+          const { requestId } = message;
+          if (typeof requestId === "string" && requestId && !requestId.includes("\0")) {
+            this.post(client, { type: "agent-settings/result", requestId, saved: false, error });
+          } else {
+            this.post(client, {
+              type: "toast",
+              level: "error",
+              message: "Invalid agent settings request ID.",
+            });
+          }
+          return;
+        }
+        const { requestId, change } = parsed.data;
+        try {
+          if (!client.ready || !client.readsAgentSettings)
+            throw new Error("Open agent settings first.");
+          let saved: boolean;
+          if (change.kind === "add") {
+            const added = await this.agentSetup?.add([change.id], true);
+            if (!added?.length)
+              throw new Error("This agent is no longer available to add. Scan again.");
+            saved = true;
+          } else {
+            if (!this.agentSetup) throw new Error("Agent settings are unavailable.");
+            saved = await this.agentSetup.edit(change, async (action) => {
+              if (change.kind === "reorder") return false;
+              if (change.kind === "save" && !vscode.workspace.isTrusted) {
+                throw new Error("Trust this workspace before changing how an agent starts.");
+              }
+              const id = change.kind === "save" ? change.config.id : change.id;
+              const title =
+                change.kind === "save" ? `Save launch settings for ${id}?` : `Remove ${id}?`;
+              let detail =
+                "This will stop the agent and close its open chats here. Conversations stored by the agent are kept.";
+              if (change.kind === "save") {
+                const { command, args, env } = change.config;
+                const launch = [
+                  `Command: ${JSON.stringify(command?.trim() || "Bundled adapter")}`,
+                  `Arguments: ${JSON.stringify(args ?? [])}`,
+                ];
+                if (Object.keys(env ?? {}).length || change.removeEnv.length) {
+                  launch.push("This also changes environment variables.");
+                }
+                detail = launch.join("\n");
+              }
+              return (
+                (await vscode.window.showWarningMessage(title, { modal: true, detail }, action)) ===
+                action
+              );
+            });
+          }
+          if (saved && change.kind !== "reorder") void this.offerAgents();
+          this.post(client, { type: "agent-settings/result", requestId, saved });
+        } catch (error) {
+          this.post(client, {
+            type: "agent-settings/result",
+            requestId,
+            saved: false,
+            error: errorMessage(error),
+          });
+        }
+        return;
+      }
       case "browser-mcp/set":
         await vscode.workspace
           .getConfiguration("polycarbonchat")
@@ -471,12 +609,6 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         return;
       case "marks/rename":
         this.manager.renameChat(message.agentId, message.sessionId, message.name);
-        return;
-      case "settings/open":
-        await vscode.commands.executeCommand(
-          "workbench.action.openSettings",
-          "polycarbonchat.agents",
-        );
         return;
       case "editor/open":
         this.openPanel();

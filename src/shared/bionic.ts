@@ -1,7 +1,7 @@
 /**
  * Bionic reading: the first part of every word in the agent's answers is set in bold, as a handhold for the eyes.
  * It is one number, the share of each word that is bold (`0.5` bolds the first half). `0` means it is off. The
- * chat's `...` menu has a slider for it and the settings `polycarbonchat.bionicReading` (on or off) and
+ * chat's settings sheet has a slider for it and the settings `polycarbonchat.bionicReading` (on or off) and
  * `polycarbonchat.bionicReadingStem` (the share) hold it.
  */
 

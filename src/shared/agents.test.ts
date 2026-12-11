@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
 import { AGENT_ICON_IDS, AGENT_NAMES, inferAgentIcon, inferAgentName } from "./agent-icons";
-import { configuredAgents, resolveAgent } from "./agents";
+import { configuredAgents } from "./agent-settings";
+import { resolveAgent } from "./agents";
 
 describe("inferAgentName", () => {
   it("uses a known agent's own name", () => {

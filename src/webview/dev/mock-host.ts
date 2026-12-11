@@ -32,10 +32,18 @@ export function createMockHost(
   emit: (message: HostToWebview) => void,
 ): (message: WebviewToHost) => void {
   const chats = createChats(emit);
-  const agents = createAgents(emit);
   const settings = createSettings(emit);
   const questions = createQuestions({ push: chats.push });
   const runs = createLiveRuns({ push: chats.push, exists: chats.has, questions });
+  const agents = createAgents(emit, (agentId) => {
+    for (const { meta } of chats.all()) {
+      if (meta.agentId !== agentId) continue;
+      chats.close(meta.sessionId);
+      runs.drop(meta.sessionId);
+      emit({ type: "session/removed", sessionId: meta.sessionId });
+    }
+    emit({ type: "sessions", agentId, sessions: [] });
+  });
   const handlers = [
     agents.handle,
     createSessionMessages({ emit, chats, runs, questions, settings }),

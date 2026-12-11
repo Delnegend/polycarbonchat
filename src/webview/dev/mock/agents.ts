@@ -1,7 +1,8 @@
 import { savedConfig, suggestAgents } from "@shared/agent-catalog";
-import type { AgentConfig, AgentState } from "@shared/protocol";
+import { editAgentConfigs, editableAgent } from "@shared/agent-settings";
+import type { AgentState } from "@shared/protocol";
 
-import { AGENTS, pickNameAndIcon } from "./fixtures";
+import { AGENTS, AGENT_SETTINGS, pickNameAndIcon } from "./fixtures";
 import type { Emit, Handler } from "./handler";
 import { param } from "./params";
 
@@ -17,7 +18,7 @@ const SIGN_IN_AGENT = "aider";
  * `?agents=1` shows a single agent, to check the + button without a menu. `?agents=0` shows none, as on first use.
  * `?found=0` finds none, to see the start page without the card.
  */
-export function createAgents(emit: Emit) {
+export function createAgents(emit: Emit, closeChats: (agentId: string) => void) {
   const agentsParam = param("agents");
   const agents = (agentsParam === "0" ? [] : agentsParam === "1" ? AGENTS.slice(0, 1) : AGENTS).map(
     (a) => ({ ...a }),
@@ -25,23 +26,51 @@ export function createAgents(emit: Emit) {
 
   const programs: Record<string, string> = {
     opencode: "opencode",
+    codev: "codev",
     agy: "agy",
     goose: "goose",
     cline: "/home/me/.local/bin/cline",
   };
   const scanEnabled = param("found") !== "0";
-  const configured: AgentConfig[] = agents.map(({ id }) => ({ id, command: id }));
+  let configured = AGENT_SETTINGS.filter(({ id }) => agents.some((agent) => agent.id === id));
   const dismissed = new Set<string>();
-  const scan = () =>
+  const scan = (includeDismissed?: true) =>
     suggestAgents({
       configured,
-      dismissed: [...dismissed],
+      dismissed: includeDismissed ? [] : [...dismissed],
       locate: (program) => (scanEnabled ? (programs[program] ?? null) : null),
     });
-  let defaultId = agents[0]?.id ?? null;
+  const defaultId = () => agents[0]?.id ?? null;
   const list = (): AgentState[] => agents.map((a) => ({ ...a }));
-  const broadcast = () => emit({ type: "agents", agents: list(), defaultAgentId: defaultId });
-  const announceFound = () => emit({ type: "agents/found", suggestions: scan() });
+  const broadcast = (selectDefault?: true) =>
+    emit({
+      type: "agents",
+      agents: list(),
+      defaultAgentId: defaultId(),
+      ...(selectDefault ? { selectDefault } : {}),
+    });
+  const announceFound = (includeDismissed?: true) =>
+    emit({
+      type: "agents/found",
+      suggestions: scan(includeDismissed),
+      ...(includeDismissed ? { includeDismissed } : {}),
+    });
+  const announceSettings = () =>
+    emit({
+      type: "agent-settings",
+      settings: { agents: configured.map(editableAgent), workspaceAgents: false },
+    });
+  const add = (ids: string[], includeDismissed?: true) => {
+    const wanted = scan(includeDismissed).filter(
+      (suggestion) => !suggestion.added && ids.includes(suggestion.id),
+    );
+    for (const suggestion of wanted) {
+      const config = savedConfig(suggestion);
+      configured.push(config);
+      agents.push({ id: config.id, ...pickNameAndIcon(config), status: "idle" });
+    }
+    return wanted.length > 0;
+  };
   let signedIn = false;
   const starting = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -110,25 +139,14 @@ export function createAgents(emit: Emit) {
         }
         return true;
       }
-      case "agent/default":
-        if (agents.some((a) => a.id === message.agentId)) {
-          defaultId = message.agentId;
-          broadcast();
-        }
-        return true;
       case "agents/scan":
-        announceFound();
+        announceFound(message.includeDismissed);
         return true;
       case "agents/add": {
-        for (const suggestion of scan()) {
-          if (suggestion.added || !message.ids.includes(suggestion.id)) continue;
-          const config = savedConfig(suggestion);
-          configured.push(config);
-          agents.push({ id: config.id, ...pickNameAndIcon(config), status: "idle" });
-          defaultId ??= config.id;
-        }
+        add(message.ids);
         broadcast();
         announceFound();
+        announceSettings();
         return true;
       }
       case "agents/dismiss":
@@ -138,6 +156,50 @@ export function createAgents(emit: Emit) {
         }
         announceFound();
         return true;
+      case "agent-settings/read":
+        announceSettings();
+        return true;
+      case "agent-settings/change": {
+        const { change, requestId } = message;
+        const previousDefault = defaultId();
+        try {
+          if (change.kind === "add") {
+            if (!add([change.id], true))
+              throw new Error("This agent is no longer available to add. Scan again.");
+          } else {
+            configured = editAgentConfigs(configured, change).agents;
+            if (change.kind === "remove") {
+              clearTimeout(starting.get(change.id));
+              starting.delete(change.id);
+              agents.splice(
+                agents.findIndex((agent) => agent.id === change.id),
+                1,
+              );
+              closeChats(change.id);
+            } else if (change.kind === "save") {
+              const config = configured.find((agent) => agent.id === change.config.id)!;
+              const existing = agents.find((agent) => agent.id === config.id);
+              if (existing) Object.assign(existing, pickNameAndIcon(config));
+              else agents.push({ id: config.id, ...pickNameAndIcon(config), status: "idle" });
+            } else {
+              const byId = new Map(agents.map((agent) => [agent.id, agent]));
+              agents.splice(0, agents.length, ...configured.map(({ id }) => byId.get(id)!));
+            }
+          }
+          broadcast(defaultId() && defaultId() !== previousDefault ? true : undefined);
+          announceSettings();
+          announceFound();
+          emit({ type: "agent-settings/result", requestId, saved: true });
+        } catch (error) {
+          emit({
+            type: "agent-settings/result",
+            requestId,
+            saved: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return true;
+      }
       default:
         return false;
     }
@@ -147,7 +209,7 @@ export function createAgents(emit: Emit) {
     handle,
     setAgent,
     list,
-    defaultId: () => defaultId,
+    defaultId,
     isEmpty: () => agents.length === 0,
   };
 }

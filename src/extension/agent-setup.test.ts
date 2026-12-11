@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { AgentConfig } from "../shared/protocol";
+import { agentConfigEntry, editableAgent } from "../shared/agent-settings";
 import { AgentSetup } from "./agent-setup";
 
 function setup(
   options: {
     installed?: string[];
     offPath?: string[];
-    configured?: AgentConfig[];
+    configured?: unknown[];
     dismissed?: string[];
   } = {},
 ) {
-  const state = {
+  const state: { configured: unknown[]; dismissed: string[]; writes: number } = {
     configured: options.configured ?? [{ id: "opencode", command: "opencode", args: ["acp"] }],
     dismissed: options.dismissed ?? [],
     writes: 0,
@@ -94,7 +94,7 @@ describe("AgentSetup", () => {
     expect((await agents.suggestions(true)).map((s) => s.id)).toEqual(["gemini", "goose"]);
     expect(await agents.add(["goose"])).toEqual([]);
     expect(await agents.add(["goose"], true)).toEqual(["goose"]);
-    expect(state.configured.map((a) => a.id)).toContain("goose");
+    expect(state.configured.map((entry) => agentConfigEntry(entry)?.id)).toContain("goose");
   });
 
   it("saves the full path for an agent found only in an install folder", async () => {
@@ -119,5 +119,49 @@ describe("AgentSetup", () => {
       command: "vtcode",
       args: ["acp"],
     });
+  });
+
+  it("keeps both an in-flight edit and a concurrent discovery add", async () => {
+    const work = { id: "work", command: "work", env: { TOKEN: "existing" } };
+    const { agents, state } = setup({ configured: [work], installed: ["codev"] });
+    let approve!: (approved: boolean) => void;
+    const approval = new Promise<boolean>((resolve) => (approve = resolve));
+    let ask!: () => void;
+    const asked = new Promise<void>((resolve) => (ask = resolve));
+    const edit = agents.edit(
+      {
+        kind: "save",
+        original: editableAgent(work),
+        config: { id: "work", name: "Work", command: "work", args: ["--acp"] },
+        removeEnv: [],
+      },
+      () => {
+        ask();
+        return approval;
+      },
+    );
+    await asked;
+    const add = agents.add(["codev"]);
+    approve(true);
+    expect(await edit).toBe(true);
+    expect(await add).toEqual(["codev"]);
+    expect(state.configured).toEqual([
+      { ...work, name: "Work", args: ["--acp"] },
+      { id: "codev", name: "CoDev Code", command: "codev", args: ["acp"] },
+    ]);
+  });
+
+  it("does not overwrite a settings file change made during approval", async () => {
+    const { agents, state } = setup();
+    const changed = [...state.configured, { id: "work", command: "work" }];
+    await expect(
+      agents.edit({ kind: "remove", id: "opencode" }, async () => {
+        state.configured = changed;
+        return true;
+      }),
+    ).rejects.toThrow("settings changed");
+    expect(state.configured).toEqual(changed);
+    expect(state.writes).toBe(0);
+    expect(await agents.add(["goose"])).toEqual(["goose"]);
   });
 });

@@ -43,6 +43,17 @@ it("stops a removed agent, closes its waiting chat, and leaves the agent's histo
       expect.objectContaining({ sessionId: chat, live: true }),
     ]);
 
+    testAgents.current = [other, entry];
+    changeSettings("polycarbonchat.agents");
+    expect(manager.agentStates().map((agent) => agent.id)).toEqual(["other", "agent"]);
+    expect(manager.defaultAgentId()).toBe("other");
+    expect(posted.at(-1)).toMatchObject({
+      type: "agents",
+      defaultAgentId: "other",
+      selectDefault: true,
+    });
+    expect(manager.snapshot(chat)?.meta.agentId).toBe("agent");
+
     testAgents.current = [other];
     changeSettings("polycarbonchat.agents");
     await turn;

@@ -1,4 +1,5 @@
 import type { AgentSuggestion } from "@shared/agent-catalog";
+import type { AgentSettings } from "@shared/agent-settings";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import type { ElicitationAnswer } from "@shared/elicitation";
@@ -14,6 +15,7 @@ import type {
   Prefs,
   SessionEvent,
   SessionMeta,
+  SettingsPage,
 } from "@shared/protocol";
 import { createSessionState, reduceAll, reduceSession, type SessionState } from "@shared/session";
 import { namedSessionTitle, titleFromPrompt } from "@shared/session-title";
@@ -38,6 +40,10 @@ export type Store = {
   agents: AgentState[];
   /** Agents found on this computer that are not set up yet. `null` until the first scan has answered. */
   suggestions: AgentSuggestion[] | null;
+  detectedAgents: AgentSuggestion[] | null;
+  agentSettings: AgentSettings | null;
+  settingsOpen: boolean;
+  settingsPage: SettingsPage;
   defaultAgentId: string | null;
   /** Sessions this window knows about (open in the extension host). */
   metas: Record<string, SessionMeta>;
@@ -99,6 +105,10 @@ export const useStore = create<Store>(() => ({
   context: null,
   agents: [],
   suggestions: null,
+  detectedAgents: null,
+  agentSettings: null,
+  settingsOpen: false,
+  settingsPage: "chat",
   defaultAgentId: null,
   metas: {},
   listed: {},
@@ -303,13 +313,35 @@ export function handleHostMessage(message: HostToWebview): void {
         defaultAgentId: message.defaultAgentId,
         // The first agent ever added (there were none) becomes the one in use, and so does the default when the one
         // that was in use has been removed.
-        selectedAgentId: message.agents.some((a) => a.id === s.selectedAgentId)
-          ? s.selectedAgentId
-          : message.defaultAgentId,
+        selectedAgentId:
+          !message.selectDefault && message.agents.some((a) => a.id === s.selectedAgentId)
+            ? s.selectedAgentId
+            : message.defaultAgentId,
       }));
       return;
     case "agents/found":
-      set({ suggestions: message.suggestions });
+      set(
+        message.includeDismissed
+          ? { detectedAgents: message.suggestions }
+          : { suggestions: message.suggestions },
+      );
+      return;
+    case "settings/show":
+      actions.openSettings();
+      return;
+    case "agent-settings": {
+      const previous = get().agentSettings?.agents;
+      const settings = message.settings;
+      // A fresh read of the same list need not trigger another scan.
+      const agents =
+        previous && JSON.stringify(previous) === JSON.stringify(settings.agents)
+          ? previous
+          : settings.agents;
+      set({ agentSettings: { ...settings, agents } });
+      return;
+    }
+    case "agent-settings/result":
+      // The form that sent the request handles its result.
       return;
     case "context":
       set({ context: message.context });
@@ -462,8 +494,11 @@ function addAttachment(list: Attachment[], next: Attachment): Attachment[] {
 
 export const actions = {
   /** Asks which installed agents are not set up yet; the answer arrives as `suggestions`. */
-  scanAgents(): void {
-    bridge.post({ type: "agents/scan" });
+  scanAgents(includeDismissed?: true): void {
+    if (includeDismissed) set({ detectedAgents: null });
+    bridge.post(
+      includeDismissed ? { type: "agents/scan", includeDismissed } : { type: "agents/scan" },
+    );
   },
   addAgents(ids: string[]): void {
     bridge.post({ type: "agents/add", ids });
@@ -490,7 +525,6 @@ export const actions = {
   },
   selectAgent(agentId: string): void {
     set({ selectedAgentId: agentId });
-    bridge.post({ type: "agent/default", agentId });
     actions.newChat();
   },
   listSessions(agentId: string): void {
@@ -738,8 +772,12 @@ export const actions = {
   notify(level: ToastLevel, message: string): void {
     toast(level, message);
   },
-  openSettings(): void {
-    bridge.post({ type: "settings/open" });
+  openSettings(page: SettingsPage = get().settingsPage): void {
+    set({ settingsOpen: true, settingsPage: page });
+  },
+  closeSettings(): void {
+    // Keep the selected tab and its contents in place while the sheet slides out.
+    set({ settingsOpen: false });
   },
   openInEditor(): void {
     bridge.post({ type: "editor/open" });

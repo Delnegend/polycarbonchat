@@ -34,6 +34,10 @@
   "main": "./dist/extension.cjs",
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.12.1",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/modifiers": "^9.0.0",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@shadcn/react": "^0.3.1",
     "@shikijs/core": "^4.6.0",
     "@shikijs/engine-javascript": "^4.6.0",
@@ -57,6 +61,7 @@
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
     "sonner": "^2.0.8",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -204,7 +209,7 @@
       "properties": {
         "polycarbonchat.agents": {
           "type": "array",
-          "markdownDescription": "The ACP agents PolycarbonChat can talk to. Each agent is a program that speaks the Agent Client Protocol over stdin/stdout. It starts empty: the start page offers the agents it finds installed on your computer, and adds the ones you tick here.",
+          "markdownDescription": "The programs PolycarbonChat starts to talk to agents over ACP. The first valid entry is the default agent. Add or reorder agents in the chat's **Settings → Agents** tab, or edit this list directly.",
           "default": [],
           "items": {
             "type": "object",
@@ -328,7 +333,7 @@
         "polycarbonchat.defaultAgent": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The `id` of the agent used for new chats. Leave empty to use the agent you used last."
+          "markdownDeprecationMessage": "This setting is no longer used. Move your preferred agent to the top of **Settings → Agents** to make it the default."
         },
         "polycarbonchat.sounds": {
           "type": "string",
@@ -399,12 +404,12 @@
             "Only edits show, folded into a group. Everything else is hidden.",
             "Your prompt and the agent's final answer. While it works, one status line says what it is doing."
           ],
-          "markdownDescription": "How much of the agent's work the chat shows, from `messages` (least) to `everything` (most). Also a slider in the chat's `...` menu. Errors, warnings and permission prompts always show."
+          "markdownDescription": "How much of the agent's work the chat shows, from `messages` (least) to `everything` (most). Also a slider in the chat's **Settings → Chat** tab. Errors, warnings and permission prompts always show."
         },
         "polycarbonchat.bionicReading": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Bionic reading: set the first part of every word in the agent's answers in bold, as a handhold for the eyes. Code is left alone. Also a slider in the chat's `...` menu, which sets this and `#polycarbonchat.bionicReadingStem#` together."
+          "markdownDescription": "Bionic reading: set the first part of each word in the agent's answers in bold. Code is left alone. The slider in **Settings → Chat** sets this and `#polycarbonchat.bionicReadingStem#` together."
         },
         "polycarbonchat.bionicReadingStem": {
           "type": "number",
@@ -418,14 +423,14 @@
           "default": 200,
           "minimum": 100,
           "maximum": 900,
-          "markdownDescription": "The font weight of the text when `#polycarbonchat.bionicReading#` is on, from `100` (thinnest) to `900`. Light text makes the bold word starts stand out. Also a slider in the chat's `...` menu."
+          "markdownDescription": "The font weight of the text when `#polycarbonchat.bionicReading#` is on, from `100` (thinnest) to `900`. Light text makes the bold word starts stand out. Also a slider in **Settings → Chat**."
         },
         "polycarbonchat.bionicReadingBoldWeight": {
           "type": "number",
           "default": 500,
           "minimum": 100,
           "maximum": 900,
-          "markdownDescription": "The font weight of the bold start of each word when `#polycarbonchat.bionicReading#` is on, from `100` to `900` (`700` is regular bold). Also a slider in the chat's `...` menu."
+          "markdownDescription": "The font weight of the bold start of each word when `#polycarbonchat.bionicReading#` is on, from `100` to `900` (`700` is regular bold). Also a slider in **Settings → Chat**."
         },
         "polycarbonchat.browser": {
           "type": "boolean",

@@ -117,18 +117,15 @@ export function createSettings(emit: Emit): Settings {
         });
         return true;
       }
-      case "settings/open":
       case "editor/open":
       case "file/open":
       case "diff/open": {
         const target =
-          message.type === "settings/open"
-            ? "extension settings"
-            : message.type === "editor/open"
-              ? "the VS Code editor"
-              : message.type === "diff/open"
-                ? `the diff for ${message.path}`
-                : message.path;
+          message.type === "editor/open"
+            ? "the VS Code editor"
+            : message.type === "diff/open"
+              ? `the diff for ${message.path}`
+              : message.path;
         emit({
           type: "toast",
           level: "info",

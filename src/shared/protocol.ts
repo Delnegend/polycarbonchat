@@ -5,6 +5,7 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { AgentSuggestion } from "./agent-catalog";
+import type { AgentSettings, AgentSettingsRequest } from "./agent-settings";
 import type { SoundKind } from "./attention";
 import type { BionicWeights } from "./bionic";
 import type { DetailPreset } from "./detail";
@@ -159,6 +160,8 @@ export type EditorContext = {
 /** Whether the sound and the desktop notification are on: neither is "off" in its setting. */
 export type Alerts = { sound: boolean; notification: boolean };
 
+export type SettingsPage = "chat" | "agents";
+
 export type HostToWebview =
   | {
       type: "init";
@@ -180,7 +183,7 @@ export type HostToWebview =
       marks: Marks;
     }
   | { type: "agent"; agent: AgentState }
-  | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null }
+  | { type: "agents"; agents: AgentState[]; defaultAgentId: string | null; selectDefault?: true }
   | { type: "sessions"; agentId: string; sessions: SessionMeta[] }
   | { type: "session/meta"; meta: SessionMeta }
   | { type: "session/snapshot"; meta: SessionMeta; events: SessionEvent[] }
@@ -200,7 +203,10 @@ export type HostToWebview =
   | { type: "browser-mcp"; enabled: boolean }
   | { type: "marks"; marks: Marks }
   /** The agents found on this computer that are not set up yet. Sent when asked for, and after each change. */
-  | { type: "agents/found"; suggestions: AgentSuggestion[] }
+  | { type: "agents/found"; suggestions: AgentSuggestion[]; includeDismissed?: true }
+  | { type: "settings/show" }
+  | { type: "agent-settings"; settings: AgentSettings }
+  | { type: "agent-settings/result"; requestId: string; saved: boolean; error?: string }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
   /**
    * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
@@ -214,7 +220,6 @@ export type WebviewToHost =
   | { type: "agent/start"; agentId: string }
   | { type: "agent/restart"; agentId: string }
   | { type: "agent/authenticate"; agentId: string; methodId: string }
-  | { type: "agent/default"; agentId: string }
   | { type: "sessions/list"; agentId: string }
   | { type: "session/new"; agentId: string; focusId?: string }
   | { type: "session/open"; agentId: string; sessionId: string; focusId?: string }
@@ -268,7 +273,7 @@ export type WebviewToHost =
   | { type: "bionic/set"; bionic: number }
   | { type: "bionic/weights/set"; weights: BionicWeights }
   /** Look for agents installed on this computer that are not set up yet. */
-  | { type: "agents/scan" }
+  | { type: "agents/scan"; includeDismissed?: true }
   /** Set up some of the agents that were found. Only ids: what is saved is worked out again by the host. */
   | { type: "agents/add"; ids: string[] }
   /** Stop offering some of the agents that were found. */
@@ -289,5 +294,7 @@ export type WebviewToHost =
       /** Set right after the model changes, if the new model still offers it. */
       effort?: { configId: string; value: string };
     }
-  | { type: "settings/open" }
+  | { type: "agent-settings/read" }
+  | AgentSettingsRequest
+  | { type: "agent-settings/open-json" }
   | { type: "editor/open" };

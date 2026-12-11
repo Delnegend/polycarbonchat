@@ -36,10 +36,3 @@ export function usesBundledAdapter({ id, command, args = [] }: AgentConfig) {
   }
   return undefined;
 }
-
-/** The agents in the `polycarbonchat.agents` setting: its valid entries. There are none until the user adds some. */
-export function configuredAgents(
-  setting: readonly AgentConfig[] | null | undefined,
-): AgentConfig[] {
-  return (setting ?? []).filter((a) => a?.id && (a.command || bundledAdapter(a.id)));
-}

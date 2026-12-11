@@ -28,6 +28,7 @@ export function VerbosityControl() {
       <Slider
         notches
         aria-label="Verbosity"
+        aria-valuetext={current.label}
         min={0}
         max={LAST}
         step={1}
@@ -43,7 +44,7 @@ export function VerbosityControl() {
         <span>More</span>
       </div>
       {/* All the descriptions share one cell and only the current one shows, so the control is as tall as the
-          longest and the menu does not change size as the slider moves. */}
+          longest and the settings do not change size as the slider moves. */}
       <div className="grid text-xs text-muted-foreground">
         {VERBOSITY_SCALE.map((id) => (
           <p

@@ -5,7 +5,7 @@ PolycarbonChat can give an agent tools to use VS Code's integrated browser: open
 ## Turning them on
 
 1. Install the **PolycarbonChat Companion** extension in VS Code **on your own computer**. It is the part that drives the browser, and it always runs on your own computer, even when the window is connected to Remote SSH, a dev container or WSL.
-2. In the chat header’s **…** menu, turn on **Browser MCP**. This changes the `polycarbonchat.browser` setting.
+2. Open **Settings → Chat** from the chat header's gear and turn on **Browser MCP**. This changes the `polycarbonchat.browser` setting.
 3. Open a new chat. Turning on the tools does not add them to chats that are already open. Turning them off blocks new tool calls, even from open chats.
 
 They only work with an agent that accepts a web MCP server. OpenCode and Oh My Pi do (checked); for another agent, look for `mcpCapabilities` with `http: true` in what it says when it starts.
