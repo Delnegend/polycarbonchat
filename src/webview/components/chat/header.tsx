@@ -4,6 +4,7 @@ import {
   ExternalLinkIcon,
   PencilIcon,
   PinIcon,
+  PinOffIcon,
   RotateCcwIcon,
   XIcon,
 } from "lucide-react";
@@ -11,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -98,12 +98,10 @@ export function Header() {
                 <DropdownMenuItem onSelect={() => setRenaming(true)}>
                   <PencilIcon /> Rename chat
                 </DropdownMenuItem>
-                <DropdownMenuCheckboxItem
-                  checked={pinned}
-                  onCheckedChange={(pin) => actions.pinChat(meta, pin)}
-                >
-                  <PinIcon /> Pin chat
-                </DropdownMenuCheckboxItem>
+                <DropdownMenuItem onSelect={() => actions.pinChat(meta, !pinned)}>
+                  {pinned ? <PinOffIcon /> : <PinIcon />}
+                  {pinned ? "Unpin chat" : "Pin chat"}
+                </DropdownMenuItem>
                 <DropdownMenuItem disabled={!state?.items.length} onSelect={copyChat}>
                   <ClipboardCopyIcon /> Copy chat as Markdown
                 </DropdownMenuItem>
