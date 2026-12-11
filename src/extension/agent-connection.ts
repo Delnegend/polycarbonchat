@@ -82,13 +82,17 @@ export class AgentConnection {
       promptSuggestions?: boolean;
       /** What the agent asks to be told about the client, to switch on its extras (see `Harness.clientMeta`). */
       clientMeta?: Record<string, unknown>;
+      /** Stop the process and abandon initialization if the agent is removed or restarted. */
+      signal?: AbortSignal;
     } = {},
   ): Promise<AgentConnection> {
+    options.signal?.throwIfAborted();
     const child = spawn(config.command, config.args ?? [], {
       cwd,
       env: { ...process.env, ...config.env },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      signal: options.signal,
     });
 
     let stderrTail = "";
@@ -118,15 +122,18 @@ export class AgentConnection {
       exited = true;
       // A process that was stopped on purpose (a restart, a removed agent, closing VS Code) ends a moment later,
       // by which time a new one may be running: reporting it would blame the new one for the old one's end.
-      if (!started || closing.disposed) return;
+      if (!started || closing.disposed || options.signal?.aborted) return;
       const detail = stderrTail.trim().split("\n").slice(-3).join("\n");
       handlers.onExit(
         `The agent process ended (${signal ?? `exit code ${code ?? "unknown"}`}).${detail ? `\n${detail}` : ""}`,
       );
     });
 
+    let client: acp.ClientConnection | undefined;
+    const abort = () => client?.close();
     try {
       await spawned;
+      options.signal?.throwIfAborted();
 
       const stream = acp.ndJsonStream(
         Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
@@ -168,7 +175,8 @@ export class AgentConnection {
         )
         .onRequest(acp.methods.client.terminal.kill, ({ params }) => handlers.killTerminal(params));
 
-      const connection = app.connect(stream);
+      const connection = (client = app.connect(stream));
+      options.signal?.addEventListener("abort", abort, { once: true });
 
       const init = await Promise.race([
         connection.agent.request(acp.methods.agent.initialize, {
@@ -203,12 +211,16 @@ export class AgentConnection {
         }),
       ]);
 
+      options.signal?.throwIfAborted();
       started = true;
       if (exited) throw new AgentStartError("The agent process ended during startup.");
       return new AgentConnection(config, child, connection, init, closing);
     } catch (error) {
+      client?.close();
       child.kill();
       throw error;
+    } finally {
+      options.signal?.removeEventListener("abort", abort);
     }
   }
 

@@ -107,14 +107,16 @@ export class AgentManager implements vscode.Disposable {
       this.hub,
       this.hub.browser,
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("polycarbonchat")) {
-          this.agents.sync();
-          this.hub.fire({
-            type: "agents",
-            agents: this.agents.states(),
-            defaultAgentId: this.agents.defaultAgentId(),
-          });
+        if (!e.affectsConfiguration("polycarbonchat.agents")) return;
+        for (const runtime of this.agents.sync()) {
+          this.connections.stop(runtime);
+          this.sessions.forgetAgent(runtime.config.id);
         }
+        this.hub.fire({
+          type: "agents",
+          agents: this.agents.states(),
+          defaultAgentId: this.agents.defaultAgentId(),
+        });
       }),
     );
   }
@@ -183,6 +185,7 @@ export class AgentManager implements vscode.Disposable {
   }
 
   restart(agentId: string): Promise<void> {
+    this.sessions.forgetFreshChats(agentId);
     return this.connections.restart(agentId);
   }
 

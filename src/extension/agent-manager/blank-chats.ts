@@ -208,7 +208,13 @@ export class BlankChats {
     const run = (this.opening.get(agentId) ?? Promise.resolve())
       .catch(() => undefined)
       .then(async () => {
+        const checkConnection = () => {
+          if (this.hub.runtimes.get(agentId)?.conn !== conn) {
+            throw new Error("The agent stopped before it opened the chat. Try again.");
+          }
+        };
         const mcpServers = await this.hub.mcpServers(conn);
+        checkConnection();
         const browserMcp = mcpServers.length > 0;
         const held = this.warm.get(agentId);
         if (held?.cwd === cwd && held.browserMcp === browserMcp) return held;
@@ -226,11 +232,14 @@ export class BlankChats {
           }
         }
         const response = await this.openBlank(conn, agentId, cwd, "chat", mcpServers);
+        checkConnection();
         const entry = { cwd, browserMcp, response };
         this.warm.set(agentId, entry);
         return entry;
       });
     this.opening.set(agentId, run);
-    return run;
+    return run.finally(() => {
+      if (this.opening.get(agentId) === run) this.opening.delete(agentId);
+    });
   }
 }

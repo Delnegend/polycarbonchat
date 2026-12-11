@@ -39,6 +39,7 @@ class ManagedTerminal {
     fallbackCwd: string,
     private readonly limit: number,
     private readonly onChange: (snapshot: TerminalSnapshot, append: boolean) => void,
+    readonly owner?: object,
   ) {
     const env = { ...process.env };
     for (const { name, value } of params.env ?? []) env[name] = value;
@@ -146,7 +147,7 @@ export class TerminalManager {
     ) => void,
   ) {}
 
-  create(params: acp.CreateTerminalRequest): acp.CreateTerminalResponse {
+  create(params: acp.CreateTerminalRequest, owner?: object): acp.CreateTerminalResponse {
     const id = `term-${++this.counter}`;
     const display = [params.command, ...(params.args ?? [])].join(" ");
     const terminal = new ManagedTerminal(
@@ -157,6 +158,7 @@ export class TerminalManager {
       this.fallbackCwd(),
       params.outputByteLimit ?? DEFAULT_LIMIT,
       (snapshot, append) => this.onChange(params.sessionId, snapshot, append),
+      owner,
     );
     this.terminals.set(id, terminal);
     this.onChange(params.sessionId, terminal.initial(), false);
@@ -186,6 +188,11 @@ export class TerminalManager {
   release(id: string): void {
     this.terminals.get(id)?.kill();
     this.terminals.delete(id);
+  }
+
+  /** Releases the terminals of one agent when it is removed. */
+  releaseOwner(owner: object): void {
+    for (const [id, terminal] of this.terminals) if (terminal.owner === owner) this.release(id);
   }
 
   dispose(): void {

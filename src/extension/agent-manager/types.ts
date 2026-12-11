@@ -7,10 +7,14 @@ import type { AgentConnection } from "../agent-connection";
 
 /** One configured agent: its settings, what the chat is told about it, and its process while it runs. */
 export type Runtime = {
+  /** The config in use, with the current display name and icon. */
   config: ResolvedAgent;
+  /** The saved config to use the next time the process starts. */
+  configured: ResolvedAgent;
   state: AgentState;
   conn: AgentConnection | null;
-  starting: Promise<AgentConnection> | null;
+  starting: { promise: Promise<AgentConnection>; cancel: AbortController } | null;
+  removed: AbortController;
 };
 
 /** A question in the shape of a form that an agent is waiting on. */

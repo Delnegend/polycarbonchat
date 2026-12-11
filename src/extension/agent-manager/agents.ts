@@ -5,6 +5,7 @@ import { configuredAgents, resolveAgent, type ResolvedAgent } from "../../shared
 import type { AgentConfig, AgentState } from "../../shared/protocol";
 import { harnessFor } from "../harnesses";
 import type { Hub } from "./hub";
+import type { Runtime } from "./types";
 
 /** The agents the user has set up: which exist, what the chat shows for each, and which one is the default. */
 export class AgentRegistry {
@@ -18,15 +19,16 @@ export class AgentRegistry {
     return configuredAgents(configured).map(resolveAgent);
   }
 
-  /** Brings the running set in line with the settings: removed agents are stopped, new ones are added. */
-  sync(): void {
+  /** Brings the registry in line with the settings and hands back runtimes to shut down. */
+  sync(): Runtime[] {
     const { runtimes, log } = this.hub;
     const configs = this.configured();
     const ids = new Set(configs.map((c) => c.id));
+    const removed: Runtime[] = [];
     for (const [id, runtime] of runtimes) {
       if (!ids.has(id)) {
-        runtime.conn?.dispose();
         runtimes.delete(id);
+        removed.push(runtime);
       }
     }
     for (const config of configs) {
@@ -37,20 +39,36 @@ export class AgentRegistry {
         );
       }
       const existing = runtimes.get(config.id);
-      // How a message of the user can be edited, if it can, is known from how the agent is set up.
-      const editing = harnessFor({ config })?.editing;
       if (existing) {
-        existing.config = config;
-        existing.state = { ...existing.state, name: config.name, icon: config.icon, editing };
+        existing.configured = config;
+        // Changes to the executable, arguments and environment take effect together on restart.
+        const { name, icon } = config;
+        existing.config =
+          existing.conn || existing.starting ? { ...existing.config, name, icon } : config;
+        existing.state = {
+          ...existing.state,
+          name,
+          icon,
+          editing: harnessFor({ config: existing.config })?.editing,
+        };
       } else {
         runtimes.set(config.id, {
           config,
-          state: { id: config.id, name: config.name, icon: config.icon, editing, status: "idle" },
+          configured: config,
+          state: {
+            id: config.id,
+            name: config.name,
+            icon: config.icon,
+            editing: harnessFor({ config })?.editing,
+            status: "idle",
+          },
           conn: null,
           starting: null,
+          removed: new AbortController(),
         });
       }
     }
+    return removed;
   }
 
   states(): AgentState[] {

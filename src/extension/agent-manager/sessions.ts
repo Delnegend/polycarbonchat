@@ -89,6 +89,7 @@ export class Sessions {
         cwd: source.meta.cwd,
         mcpServers: await hub.mcpServers(conn),
       });
+      runtime.removed.signal.throwIfAborted();
       const taken = [...hub.sessions.values()].flatMap((r) => this.titleOf(r) ?? []);
       const title = forkTitle(this.titleOf(source), taken);
       const meta = { ...source.meta, sessionId: response.sessionId, title, live: true };
@@ -118,11 +119,13 @@ export class Sessions {
     const conn = await this.connections.start(agentId);
     const cwd = getContext().cwd;
     try {
+      runtime.removed.signal.throwIfAborted();
       // A new chat that is already open and still empty is the new chat. There is no point in a second one.
       for (const [id, open] of hub.sessions) {
         if (open.fresh && open.meta.agentId === agentId && open.meta.cwd === cwd) return id;
       }
       const { response } = await this.blanks.ensureBlank(conn, agentId, cwd);
+      runtime.removed.signal.throwIfAborted();
       this.blanks.dropWarm(agentId);
       const record = this.register({ sessionId: response.sessionId, agentId, cwd, live: true });
       record.fresh = true;
@@ -133,6 +136,7 @@ export class Sessions {
       });
       this.agents.setDefault(agentId);
       await this.config.applyDefaults(response.sessionId, agentId, response.configOptions);
+      runtime.removed.signal.throwIfAborted();
       return response.sessionId;
     } catch (error) {
       this.connections.noteAuth(runtime, error);
@@ -156,6 +160,7 @@ export class Sessions {
     const { hub } = this;
     const runtime = hub.runtime(agentId);
     const conn = await this.connections.start(agentId);
+    runtime.removed.signal.throwIfAborted();
     const known = this.remote.get(agentId)?.find((s) => s.sessionId === sessionId);
     const cwd = known?.cwd ?? folder ?? getContext().cwd;
     const record = this.register({ ...known, sessionId, agentId, cwd, live: true });
@@ -195,10 +200,10 @@ export class Sessions {
    */
   async listSessions(agentId: string): Promise<void> {
     const { hub } = this;
-    const runtime = hub.runtime(agentId);
-    const conn = runtime.conn;
+    const runtime = hub.runtimes.get(agentId);
+    const conn = runtime?.conn;
     const none = () => hub.fire({ type: "sessions", agentId, sessions: [] });
-    if (!conn?.capabilities.sessionCapabilities?.list) return none();
+    if (!runtime || !conn?.capabilities.sessionCapabilities?.list) return none();
     let all: SessionMeta[] = [];
     try {
       let cursor: string | null | undefined;
@@ -223,6 +228,7 @@ export class Sessions {
         if (!cursor) break;
       }
     } catch (error) {
+      if (runtime.removed.signal.aborted) return;
       this.connections.noteAuth(runtime, error);
       hub.log.warn(`Could not list sessions for ${agentId}: ${errorMessage(error)}`);
       return none();
@@ -230,9 +236,35 @@ export class Sessions {
     // Some agents omit titles or list chats nobody wrote in; see `harnesses`.
     const identity = { config: runtime.config, info: conn.init.agentInfo };
     all = (await harnessFor(identity)?.filterHistory?.(all, identity)) ?? all;
+    if (runtime.removed.signal.aborted) return;
     all.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
     this.remote.set(agentId, all);
     hub.fire({ type: "sessions", agentId, sessions: all });
+  }
+
+  /** Removing an agent closes its local chats without asking it to delete any history. */
+  forgetAgent(agentId: string): void {
+    this.blanks.dropWarm(agentId);
+    this.remote.delete(agentId);
+    for (const [sessionId, record] of this.hub.sessions) {
+      if (record.meta.agentId === agentId) this.removeLocal(sessionId);
+    }
+    this.hub.fire({ type: "sessions", agentId, sessions: [] });
+  }
+
+  /** Unused chats need to be opened by the new process before they can accept a prompt. */
+  forgetFreshChats(agentId: string): void {
+    for (const [sessionId, record] of this.hub.sessions) {
+      if (record.meta.agentId === agentId && record.fresh) this.removeLocal(sessionId);
+    }
+  }
+
+  private removeLocal(sessionId: string): void {
+    const { hub } = this;
+    this.questions.resolveAll(sessionId);
+    hub.sessions.delete(sessionId);
+    hub.dropChildren(sessionId);
+    hub.fire({ type: "session/removed", sessionId });
   }
 
   async closeSession(sessionId: string): Promise<void> {
@@ -246,9 +278,8 @@ export class Sessions {
         .request(acp.methods.agent.session.close, { sessionId })
         .catch(() => undefined);
     }
-    hub.sessions.delete(sessionId);
-    hub.dropChildren(sessionId);
-    hub.fire({ type: "session/removed", sessionId });
+    if (hub.sessions.get(sessionId) !== record) return;
+    this.removeLocal(sessionId);
   }
 
   /** Drops a chat that was opened for the start screen and never used, so empty chats do not pile up. */
@@ -257,9 +288,7 @@ export class Sessions {
     const record = hub.sessions.get(sessionId);
     if (!record?.fresh || Questions.isWaiting(record)) return;
     const conn = hub.runtimes.get(record.meta.agentId)?.conn;
-    hub.sessions.delete(sessionId);
-    hub.dropChildren(sessionId);
-    hub.fire({ type: "session/removed", sessionId });
+    this.removeLocal(sessionId);
     if (conn) await this.blanks.discardRemote(conn, sessionId);
   }
 

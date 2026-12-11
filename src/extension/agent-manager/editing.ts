@@ -48,6 +48,7 @@ export class Editing {
       { config: runtime.config, info: runtime.conn?.init.agentInfo },
       { sessionId, fromEnd, text },
     );
+    runtime.removed.signal.throwIfAborted();
     await this.sessions.openSession(source.meta.agentId, id, source.meta.cwd);
     return id;
   }

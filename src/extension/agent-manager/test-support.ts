@@ -6,6 +6,15 @@ export const testAgents: { current: AgentConfig[] } = { current: [] };
 /** Settings a test wants, besides the agents. */
 export const testSettings: Record<string, unknown> = {};
 
+type ConfigChange = { affectsConfiguration: (key: string) => boolean };
+const settingsListeners = new Set<(event: ConfigChange) => void>();
+
+export function changeSettings(...keys: string[]): void {
+  for (const listener of settingsListeners) {
+    listener({ affectsConfiguration: (key) => keys.includes(key) });
+  }
+}
+
 /** The addresses the extension opened in the user's browser, for a test to look at. */
 export const testOpened: string[] = [];
 
@@ -40,7 +49,10 @@ export function createVscodeMock() {
       getConfiguration: () => ({
         get: (key: string) => (key === "agents" ? testAgents.current : testSettings[key]),
       }),
-      onDidChangeConfiguration: () => ({ dispose() {} }),
+      onDidChangeConfiguration: (listener: (event: ConfigChange) => void) => {
+        settingsListeners.add(listener);
+        return { dispose: () => settingsListeners.delete(listener) };
+      },
     },
     window: { activeTextEditor: undefined },
     Uri: { parse: (value: string) => ({ toString: () => value }) },

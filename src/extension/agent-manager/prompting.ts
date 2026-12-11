@@ -72,8 +72,9 @@ export class Prompting {
     const { hub } = this;
     const record = hub.sessions.get(sessionId);
     if (!record) throw new Error("This session is no longer open.");
-    const conn = hub.runtimes.get(record.meta.agentId)?.conn;
-    if (!conn) {
+    const runtime = hub.runtimes.get(record.meta.agentId);
+    const conn = runtime?.conn;
+    if (!conn || !runtime) {
       hub.push(sessionId, {
         type: "error",
         message: "The agent is not running. Restart it and try again.",
@@ -89,12 +90,14 @@ export class Prompting {
         sessionId,
         prompt: buildPrompt(conn.capabilities.promptCapabilities, text, attachments),
         // Extras some agents offer to a client that asks (see `Harness.promptMeta`).
-        ...promptMeta(hub.runtime(record.meta.agentId).config),
+        ...promptMeta(runtime.config),
       });
+      if (runtime.removed.signal.aborted) return;
       hub.push(sessionId, { type: "turn_end", stopReason: response.stopReason });
       void this.recaps.check(sessionId);
     } catch (error) {
-      this.connections.noteAuth(hub.runtime(record.meta.agentId), error);
+      if (runtime.removed.signal.aborted) return;
+      this.connections.noteAuth(runtime, error);
       hub.push(sessionId, { type: "error", message: errorMessage(error) });
     }
   }

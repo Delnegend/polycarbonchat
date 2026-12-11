@@ -75,6 +75,7 @@ export class Hub {
   }
 
   setState(runtime: Runtime, patch: Partial<AgentState>): void {
+    if (runtime.removed.signal.aborted) return;
     runtime.state = { ...runtime.state, ...patch };
     this.fire({ type: "agent", agent: runtime.state });
   }

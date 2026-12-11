@@ -33,10 +33,11 @@ export class Connections {
   }
 
   /** What an agent may ask of the editor (files, terminals, permission), and how it tells us what it is doing. */
-  private handlersFor(runtime: Runtime): ClientHandlers {
+  private handlersFor(runtime: Runtime, signal: AbortSignal): ClientHandlers {
     const { hub } = this;
     return {
       onUpdate: (sessionId, update) => {
+        if (signal.aborted) return;
         this.blanks.noteUpdate(sessionId, update.sessionUpdate);
         // A subagent is announced on its parent, which may itself be a subagent.
         if (update.sessionUpdate === "subagent_update") {
@@ -61,12 +62,16 @@ export class Connections {
       completeElicitation: (id) => this.elicitations.noteComplete(id),
       readTextFile,
       writeTextFile,
-      createTerminal: async (request) => this.terminals.create(request),
+      createTerminal: async (request) => {
+        signal.throwIfAborted();
+        return this.terminals.create(request, runtime);
+      },
       terminalOutput: async (request) => this.terminals.output(request.terminalId),
       releaseTerminal: async (request) => this.terminals.release(request.terminalId),
       waitForTerminalExit: (request) => this.terminals.waitForExit(request.terminalId),
       killTerminal: async (request) => this.terminals.kill(request.terminalId),
       onExit: (reason) => {
+        if (signal.aborted) return;
         runtime.conn = null;
         this.blanks.dropWarm(runtime.config.id);
         hub.setState(runtime, { status: "error", error: reason });
@@ -82,28 +87,35 @@ export class Connections {
 
   async start(agentId: string): Promise<AgentConnection> {
     const runtime = this.hub.runtime(agentId);
+    if (runtime.starting) return runtime.starting.promise;
     if (runtime.conn) return runtime.conn;
-    runtime.starting ??= this.startRuntime(runtime).finally(() => {
-      runtime.starting = null;
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([runtime.removed.signal, cancel.signal]);
+    const promise = this.startRuntime(runtime, signal).finally(() => {
+      if (runtime.starting?.cancel === cancel) runtime.starting = null;
     });
-    return runtime.starting;
+    runtime.starting = { promise, cancel };
+    return promise;
   }
 
-  private async startRuntime(runtime: Runtime): Promise<AgentConnection> {
+  private async startRuntime(runtime: Runtime, signal: AbortSignal): Promise<AgentConnection> {
     const { hub } = this;
-    hub.setState(runtime, { status: "starting", error: undefined });
+    const config = (runtime.config = runtime.configured);
+    const harness = harnessFor({ config });
+    hub.setState(runtime, { status: "starting", error: undefined, editing: harness?.editing });
     try {
       const version = String(hub.context.extension.packageJSON.version ?? "0.0.0");
       const conn = await AgentConnection.start(
-        await agentLaunch(runtime.config, hub.context.extensionPath),
+        await agentLaunch(config, hub.context.extensionPath),
         getContext().cwd,
-        this.handlersFor(runtime),
+        this.handlersFor(runtime, signal),
         version,
         {
           // Read as the agent starts: it is told once, so changing the setting applies when the agent restarts.
           promptSuggestions:
             vscode.workspace.getConfiguration("polycarbonchat").get("promptSuggestions") !== false,
-          clientMeta: harnessFor({ config: runtime.config })?.clientMeta,
+          clientMeta: harness?.clientMeta,
+          signal,
         },
       );
       runtime.conn = conn;
@@ -114,9 +126,12 @@ export class Connections {
       });
       // "Ready" should mean usable, so find out now whether the agent is signed in.
       const signedIn = await this.checkSignedIn(runtime, conn);
+      signal.throwIfAborted();
       hub.setState(runtime, { status: signedIn ? "ready" : "auth_required", error: undefined });
       return conn;
     } catch (error) {
+      if (runtime.removed.signal.aborted) throw new Error("This agent is no longer configured.");
+      if (signal.aborted) throw new Error("The agent was restarted during startup.");
       const message = errorMessage(error);
       hub.log.error(`Could not start ${runtime.config.id}: ${message}`);
       hub.setState(runtime, { status: "error", error: message });
@@ -144,16 +159,37 @@ export class Connections {
 
   async restart(agentId: string): Promise<void> {
     const runtime = this.hub.runtime(agentId);
+    const starting = runtime.starting;
     this.blanks.dropWarm(agentId);
     runtime.conn?.dispose();
     runtime.conn = null;
+    if (starting) {
+      starting.cancel.abort();
+      await starting.promise.catch(() => undefined);
+      runtime.removed.signal.throwIfAborted();
+      // Another restart may have already started the new process.
+      if (runtime.starting || runtime.conn) {
+        await this.start(agentId);
+        return;
+      }
+    }
     this.hub.setState(runtime, { status: "idle", error: undefined });
     await this.start(agentId);
   }
 
+  stop(runtime: Runtime): void {
+    runtime.conn?.dispose();
+    runtime.removed.abort();
+    this.terminals.releaseOwner(runtime);
+  }
+
   /** Notes that the agent wants the user to sign in, when that is what an error says. */
   noteAuth(runtime: Runtime, error: unknown): void {
-    if (error instanceof acp.RequestError && error.code === AUTH_REQUIRED) {
+    if (
+      !runtime.removed.signal.aborted &&
+      error instanceof acp.RequestError &&
+      error.code === AUTH_REQUIRED
+    ) {
       this.hub.setState(runtime, { status: "auth_required", error: undefined });
     }
   }
@@ -181,7 +217,7 @@ export class Connections {
 
   /** Stops every agent process and the terminals they opened. */
   dispose(): void {
-    for (const runtime of this.hub.runtimes.values()) runtime.conn?.dispose();
+    for (const runtime of this.hub.runtimes.values()) this.stop(runtime);
     this.terminals.dispose();
   }
 }
