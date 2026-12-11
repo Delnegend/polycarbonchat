@@ -1,7 +1,7 @@
 {
   "name": "polycarbonchat-companion",
   "displayName": "PolycarbonChat Companion",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Plays PolycarbonChat's notification sounds, shows its desktop notifications, and drives VS Code's integrated browser for its agents, on your own computer when you use PolycarbonChat over Remote SSH, in a dev container or in WSL.",
   "categories": [
     "Other"
