@@ -10,6 +10,14 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from "@/components/ui/attachment";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { bytesOfBase64, formatBytes, relativePath } from "@/lib/format";
 import type { Attachment as AttachmentData } from "@shared/protocol";
 
@@ -44,9 +52,8 @@ function description(a: AttachmentData, cwd: string | undefined): string {
 }
 
 /**
- * Something the user attached to a prompt, drawn with the shadcn Attachment: in the chat box while it waits to be
- * sent (give `onRemove`), and in the conversation once it was (give `onOpen`, which opens the file). A picture is a
- * preview above its details when it is in the conversation, and a small thumbnail beside them in the chat box.
+ * Pending attachments show details and a remove button. Sent attachments are single-line chips:
+ * files and selections open in the editor, and image thumbnails open a preview.
  */
 export function AttachmentCard({
   attachment,
@@ -60,17 +67,16 @@ export function AttachmentCard({
   onOpen?: () => void;
 }) {
   const sent = !onRemove;
-  const picture = attachment.type === "image";
+  const imageSrc =
+    attachment.type === "image" ? `data:${attachment.mimeType};base64,${attachment.data}` : null;
   return (
     <Attachment
-      // The small sizes keep the picture a thumbnail, so a picture that is shown large keeps the default size.
-      size={sent ? (picture ? "default" : "xs") : "sm"}
-      orientation={sent && picture ? "vertical" : "horizontal"}
-      className="min-w-0 bg-background"
+      size={sent ? "xs" : "sm"}
+      className={sent ? "min-w-0 flex-nowrap bg-background" : "min-w-0 bg-background"}
     >
-      <AttachmentMedia variant={picture ? "image" : "icon"}>
-        {attachment.type === "image" ? (
-          <img alt="" src={`data:${attachment.mimeType};base64,${attachment.data}`} />
+      <AttachmentMedia variant={imageSrc ? "image" : "icon"}>
+        {imageSrc ? (
+          <img alt="" src={imageSrc} />
         ) : attachment.type === "selection" ? (
           <TextSelectIcon />
         ) : (
@@ -78,10 +84,10 @@ export function AttachmentCard({
         )}
       </AttachmentMedia>
       <AttachmentContent className="self-center">
-        <AttachmentTitle className="font-normal">{title(attachment)}</AttachmentTitle>
-        {(!sent || picture) && (
-          <AttachmentDescription>{description(attachment, cwd)}</AttachmentDescription>
-        )}
+        <AttachmentTitle className="font-normal" title={attachment.name}>
+          {title(attachment)}
+        </AttachmentTitle>
+        {!sent && <AttachmentDescription>{description(attachment, cwd)}</AttachmentDescription>}
       </AttachmentContent>
       {onRemove && (
         <AttachmentActions>
@@ -90,8 +96,26 @@ export function AttachmentCard({
           </AttachmentAction>
         </AttachmentActions>
       )}
-      {onOpen && !picture && (
-        <AttachmentTrigger aria-label={`Open ${attachment.name}`} onClick={onOpen} />
+      {onOpen && <AttachmentTrigger aria-label={`Open ${attachment.name}`} onClick={onOpen} />}
+      {sent && imageSrc && (
+        <Dialog>
+          <DialogTrigger asChild>
+            <AttachmentTrigger aria-label={`Preview ${attachment.name}`} />
+          </DialogTrigger>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] w-fit min-w-[min(12rem,calc(100%-2rem))] grid-cols-[minmax(0,1fr)] gap-3 overflow-auto p-4 sm:max-w-[min(64rem,calc(100%-2rem))]">
+            <DialogHeader className="min-w-0 gap-1 pr-7 text-left">
+              <DialogTitle className="truncate text-sm" title={attachment.name}>
+                {attachment.name}
+              </DialogTitle>
+              <DialogDescription>{description(attachment, cwd)}</DialogDescription>
+            </DialogHeader>
+            <img
+              alt={attachment.name}
+              src={imageSrc}
+              className="max-h-[calc(100dvh-7rem)] max-w-full justify-self-center rounded-md object-contain"
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </Attachment>
   );
