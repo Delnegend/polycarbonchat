@@ -42,7 +42,7 @@ it("sends variable names to the editor and keeps other agents and variables when
     },
     removeEnv: ["REMOVE"],
   });
-  expect(confirm).toBe("Save agent");
+  expect(confirm).toBe("Save settings");
   expect(agents).toEqual([
     { ...original, name: "Work agent", env: { KEEP: "keep-value", TOKEN: "replaced", EMPTY: "" } },
     other,

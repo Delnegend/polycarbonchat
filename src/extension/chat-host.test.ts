@@ -634,6 +634,7 @@ describe("ChatHost and agent settings", () => {
       original: settings(posted)?.agents[0],
       config: {
         id: "custom",
+        name: "My ACP Agent",
         command: "/path with spaces/new-agent",
         args: ["--acp", "two words"],
         env: { NEW: "new-secret" },
@@ -647,13 +648,14 @@ describe("ChatHost and agent settings", () => {
     );
     expect(config.writes).toEqual([]);
     expect(config.confirm).toHaveBeenCalledWith(
-      "Save launch settings for custom?",
+      "Save launch settings for My ACP Agent?",
       {
         modal: true,
         detail:
-          'Command: "/path with spaces/new-agent"\nArguments: ["--acp","two words"]\nThis also changes environment variables.',
+          'Command: "/path with spaces/new-agent"\nArguments: "--acp", "two words"\nThis also changes environment variables.\n\n' +
+          "If My ACP Agent is already running, the changes take effect when you restart it.",
       },
-      "Save agent",
+      "Save settings",
     );
 
     config.confirm.mockImplementation(async (_title, _options, action) => action);
@@ -681,6 +683,37 @@ describe("ChatHost and agent settings", () => {
     );
     expect(config.values.agents).toEqual([]);
     expect(config.targets).toEqual([1, 1]);
+  });
+
+  it("describes the bundled Claude adapter without a command or an empty argument list", async () => {
+    config.values.agents = [{ id: "claude", command: "old-claude" }];
+    const { open, receive, posted } = configuredHost();
+    open();
+    receive({ type: "agent-settings/read" });
+    config.confirm.mockImplementation(async (_title, _options, action) => action);
+    receive({
+      type: "agent-settings/change",
+      requestId: "bundled",
+      change: {
+        kind: "save",
+        original: settings(posted)?.agents[0],
+        config: { id: "claude", args: [] },
+        removeEnv: [],
+      },
+    });
+    await vi.waitFor(() =>
+      expect(result(posted)).toMatchObject({ requestId: "bundled", saved: true }),
+    );
+    expect(config.confirm).toHaveBeenCalledWith(
+      "Save launch settings for Claude Code?",
+      {
+        modal: true,
+        detail:
+          "Claude Code will use the adapter included with PolycarbonChat.\n\n" +
+          "If Claude Code is already running, the changes take effect when you restart it.",
+      },
+      "Save settings",
+    );
   });
 
   it("reorders the workspace list and broadcasts it without confirming or exposing secrets", async () => {

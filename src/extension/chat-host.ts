@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import * as vscode from "vscode";
 
+import { inferAgentName } from "../shared/agent-icons";
 import {
   agentConfigEntry,
   agentConfigProblem,
@@ -9,6 +10,7 @@ import {
   editableAgent,
   type AgentSettings,
 } from "../shared/agent-settings";
+import { usesBundledAdapter } from "../shared/agents";
 import type { SoundKind } from "../shared/attention";
 import {
   bionicFromSettings,
@@ -479,24 +481,38 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
             if (!this.agentSetup) throw new Error("Agent settings are unavailable.");
             saved = await this.agentSetup.edit(change, async (action) => {
               if (change.kind === "reorder") return false;
-              if (change.kind === "save" && !vscode.workspace.isTrusted) {
-                throw new Error("Trust this workspace before changing how an agent starts.");
-              }
-              const id = change.kind === "save" ? change.config.id : change.id;
-              const title =
-                change.kind === "save" ? `Save launch settings for ${id}?` : `Remove ${id}?`;
-              let detail =
-                "This will stop the agent and close its open chats here. Conversations stored by the agent are kept.";
+              let title: string;
+              let detail: string;
               if (change.kind === "save") {
-                const { command, args, env } = change.config;
-                const launch = [
-                  `Command: ${JSON.stringify(command?.trim() || "Bundled adapter")}`,
-                  `Arguments: ${JSON.stringify(args ?? [])}`,
-                ];
+                if (!vscode.workspace.isTrusted) {
+                  throw new Error("Trust this workspace before changing how an agent starts.");
+                }
+                const { id, name, args, env } = change.config;
+                const agentName = name?.trim() || inferAgentName(id);
+                title = `Save launch settings for ${agentName}?`;
+                const command = change.config.command?.trim();
+                const launch: string[] = [];
+                if (usesBundledAdapter({ id, command, args })) {
+                  launch.push(`${agentName} will use the adapter included with PolycarbonChat.`);
+                  if (command)
+                    launch.push("Older versions of VS Code use the command below instead.");
+                }
+                if (command) launch.push(`Command: ${JSON.stringify(command)}`);
+                if (args?.length) {
+                  launch.push(`Arguments: ${args.map((arg) => JSON.stringify(arg)).join(", ")}`);
+                }
                 if (Object.keys(env ?? {}).length || change.removeEnv.length) {
                   launch.push("This also changes environment variables.");
                 }
+                launch.push(
+                  "",
+                  `If ${agentName} is already running, the changes take effect when you restart it.`,
+                );
                 detail = launch.join("\n");
+              } else {
+                title = `Remove ${change.id}?`;
+                detail =
+                  "This will stop the agent and close its open chats here. Conversations stored by the agent are kept.";
               }
               return (
                 (await vscode.window.showWarningMessage(title, { modal: true, detail }, action)) ===

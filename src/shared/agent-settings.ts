@@ -230,6 +230,6 @@ export function editAgentConfigs<T>(agents: readonly T[], input: unknown) {
     JSON.stringify(previous.env === undefined ? {} : previous.env) !== JSON.stringify(merged);
   return {
     agents: previous ? agents.map((agent, i) => (i === index ? next : agent)) : [...agents, next],
-    confirm: launchChanged ? "Save agent" : null,
+    confirm: launchChanged ? "Save settings" : null,
   };
 }
