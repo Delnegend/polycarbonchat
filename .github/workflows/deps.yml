@@ -2,7 +2,7 @@ name: Dependency updates
 
 on:
   schedule:
-    - cron: '0 2 * * *' # Daily 02:00 UTC
+    - cron: "0 2 * * *" # Daily 02:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   update:
-    uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main  # nosemgrep
+    uses: Delnegend/actions/.github/workflows/reusable-deps-update.yml@main # nosemgrep
     with:
       bun: true
       bun-dir: ". adapters"

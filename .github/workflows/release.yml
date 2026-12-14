@@ -30,7 +30,7 @@ jobs:
   prepare:
     name: Prepare (bump, tag, push)
     needs: gate
-    uses: Delnegend/actions/.github/workflows/reusable-release-prepare.yml@main  # nosemgrep
+    uses: Delnegend/actions/.github/workflows/reusable-release-prepare.yml@main # nosemgrep
     permissions:
       contents: write
     with:
