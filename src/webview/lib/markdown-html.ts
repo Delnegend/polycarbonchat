@@ -1,4 +1,10 @@
-import { defaultSchema, type Options as Schema } from "rehype-sanitize";
+import type { Options } from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema, type Options as Schema } from "rehype-sanitize";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+
+import { rehypeBionic } from "./bionic";
 
 /**
  * What the chat lets through when an agent writes HTML in its answer. It is GitHub's list (headings, tables,
@@ -14,7 +20,7 @@ const base = defaultSchema;
  */
 const footnoteId = /^user-content-(?:fn|fnref|footnote-label)/;
 
-export const schema: Schema = {
+const schema: Schema = {
   ...base,
   clobberPrefix: "",
   tagNames: [...(base.tagNames ?? []), "mark"],
@@ -35,7 +41,7 @@ export const schema: Schema = {
 };
 
 /** Links the chat can show: web, mail, and files (which open in the editor), and relative ones. Nothing else. */
-export function urlTransform(url: string): string {
+function urlTransform(url: string): string {
   return /^(https?:|mailto:|file:)/i.test(url) || !/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "";
 }
 
@@ -46,7 +52,7 @@ type Node = { type: string; value?: string; children?: Node[] };
  * silently delete the tag and leave "Array". Tags that are not on the allowed list are put back as the literal
  * text the agent wrote, so only real HTML is treated as HTML.
  */
-export function rehypeLiteralUnknownHtml() {
+function rehypeLiteralUnknownHtml() {
   const known = new Set(schema.tagNames);
   const walk = (node: Node) => {
     if (!node.children) return;
@@ -61,4 +67,19 @@ export function rehypeLiteralUnknownHtml() {
     });
   };
   return (tree: Node) => walk(tree);
+}
+
+const baseOptions: Pick<Options, "remarkPlugins" | "rehypePlugins" | "urlTransform"> = {
+  remarkPlugins: [remarkGfm, remarkMath],
+  rehypePlugins: [rehypeLiteralUnknownHtml, rehypeRaw, [rehypeSanitize, schema]],
+  urlTransform,
+};
+
+export function markdownOptions(stem = 0): typeof baseOptions {
+  if (stem <= 0) return baseOptions;
+  return {
+    ...baseOptions,
+    // Apply reading emphasis after sanitizing the input HTML.
+    rehypePlugins: [...baseOptions.rehypePlugins!, [rehypeBionic, { stem }]],
+  };
 }

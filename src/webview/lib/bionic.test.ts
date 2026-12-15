@@ -1,14 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
-import rehypeRaw from "rehype-raw";
-import rehypeSanitize from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import { describe, expect, it } from "vite-plus/test";
 
-import { bionize, rehypeBionic, stemLength } from "./bionic";
-import { rehypeLiteralUnknownHtml, schema, urlTransform } from "./markdown-html";
+import { bionize, stemLength } from "./bionic";
+import { markdownOptions } from "./markdown-html";
 
 /** The text with only the bold parts marked, so a result is easy to read: `**Bion**ic`. */
 const marked = (text: string, stem = 0.5) =>
@@ -19,17 +15,7 @@ const marked = (text: string, stem = 0.5) =>
 /** Markdown rendered with the chat's plugins and the bionic one last, as `Markdown` does. */
 function html(markdown: string, stem = 0.5): string {
   return renderToStaticMarkup(
-    createElement(ReactMarkdown, {
-      remarkPlugins: [remarkGfm, remarkMath],
-      rehypePlugins: [
-        rehypeLiteralUnknownHtml,
-        rehypeRaw,
-        [rehypeSanitize, schema],
-        [rehypeBionic, { stem }],
-      ] as never,
-      urlTransform,
-      children: markdown,
-    }),
+    createElement(ReactMarkdown, { ...markdownOptions(stem), children: markdown }),
   );
 }
 
@@ -169,9 +155,7 @@ describe("bionic reading in markdown", () => {
   it("changes nothing at all when it is off", () => {
     const plain = renderToStaticMarkup(
       createElement(ReactMarkdown, {
-        remarkPlugins: [remarkGfm, remarkMath],
-        rehypePlugins: [rehypeLiteralUnknownHtml, rehypeRaw, [rehypeSanitize, schema]] as never,
-        urlTransform,
+        ...markdownOptions(),
         children: "Some **words** here.",
       }),
     );

@@ -1,23 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
-import rehypeRaw from "rehype-raw";
-import rehypeSanitize from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import { describe, expect, it } from "vite-plus/test";
 
-import { rehypeLiteralUnknownHtml, schema, urlTransform } from "./markdown-html";
+import { markdownOptions } from "./markdown-html";
 
 /** Renders markdown with the same plugins the chat uses (the chat's own components are not needed here). */
 function html(markdown: string): string {
   return renderToStaticMarkup(
-    createElement(ReactMarkdown, {
-      remarkPlugins: [remarkGfm, remarkMath],
-      rehypePlugins: [rehypeLiteralUnknownHtml, rehypeRaw, [rehypeSanitize, schema]] as never,
-      urlTransform,
-      children: markdown,
-    }),
+    createElement(ReactMarkdown, { ...markdownOptions(), children: markdown }),
   );
 }
 
