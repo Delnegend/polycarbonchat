@@ -73,8 +73,7 @@ export class Sessions {
 
   private async makeFork(sessionId: string): Promise<string> {
     const { hub } = this;
-    const source = hub.sessions.get(sessionId);
-    if (!source) throw new Error("This session is no longer open.");
+    const source = hub.requireSession(sessionId);
     const runtime = hub.runtime(source.meta.agentId);
     const conn = runtime.conn;
     if (!conn) throw new Error("The agent is not running. Restart it and try again.");

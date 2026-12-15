@@ -75,6 +75,12 @@ export class Hub {
     return runtime;
   }
 
+  requireSession(sessionId: string): SessionRecord {
+    const record = this.sessions.get(sessionId);
+    if (!record) throw new Error("This session is no longer open.");
+    return record;
+  }
+
   setState(runtime: Runtime, patch: Partial<AgentState>): void {
     if (runtime.removed.signal.aborted) return;
     runtime.state = { ...runtime.state, ...patch };

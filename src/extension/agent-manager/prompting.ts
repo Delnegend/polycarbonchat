@@ -4,11 +4,11 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { ResolvedAgent } from "../../shared/agents";
 import type { Attachment } from "../../shared/protocol";
+import { harnessFor } from "../harnesses";
 import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
 import type { Hub } from "./hub";
-import { harnessFor } from "../harnesses";
 import type { Questions } from "./questions";
 import type { Recaps } from "./recaps";
 
@@ -70,8 +70,7 @@ export class Prompting {
     attachments: Attachment[],
   ): Promise<void> {
     const { hub } = this;
-    const record = hub.sessions.get(sessionId);
-    if (!record) throw new Error("This session is no longer open.");
+    const record = hub.requireSession(sessionId);
     const runtime = hub.runtimes.get(record.meta.agentId);
     const conn = runtime?.conn;
     if (!conn || !runtime) {

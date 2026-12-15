@@ -16,8 +16,7 @@ export class Editing {
 
   /** Takes the message at this position, and everything after it, out of the chat. The chats are told it happened. */
   async rewind(sessionId: string, cursorId: string, userIndex: number): Promise<void> {
-    const record = this.hub.sessions.get(sessionId);
-    if (!record) throw new Error("This session is no longer open.");
+    const record = this.hub.requireSession(sessionId);
     const runtime = this.hub.runtime(record.meta.agentId);
     const harness = harnessFor({ config: runtime.config });
     const conn = runtime.conn;
@@ -37,8 +36,7 @@ export class Editing {
   /** Opens a new chat as it was before a message of the user and returns its id. */
   async forkBefore(sessionId: string, fromEnd: number, text: string): Promise<string> {
     const { hub } = this;
-    const source = hub.sessions.get(sessionId);
-    if (!source) throw new Error("This session is no longer open.");
+    const source = hub.requireSession(sessionId);
     const runtime = hub.runtime(source.meta.agentId);
     const harness = harnessFor({ config: runtime.config });
     if (harness?.editing !== "fork" || !harness.forkBefore) {
