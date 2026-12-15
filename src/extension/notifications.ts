@@ -1,15 +1,17 @@
 import type { spawn as nodeSpawn } from "node:child_process";
 
 import type { Notice } from "../shared/attention";
+import {
+  createAlertSender,
+  type AlertMode,
+  type AlertOptions,
+  type AlertOutput,
+} from "./alert-delivery";
 import { companionCall } from "./companion";
 import { CommandRunner, type Command } from "./os-command";
-import type { SoundMode } from "./sounds";
-
-/** When to show desktop notifications: always, only while VS Code is not the window being used, or never. */
-export type NoticeMode = SoundMode;
 
 /** Notifications while you are looking at the chat are noise, so by default they wait until you are elsewhere. */
-export function noticeMode(value: unknown): NoticeMode {
+export function noticeMode(value: unknown): AlertMode {
   return value === "always" || value === "off" ? value : "unfocused";
 }
 
@@ -93,51 +95,12 @@ export class OsNotifier {
   }
 }
 
-/** One way of showing a notification. True if it did, so the next way is not needed. */
-export type NoticeOutput = (notice: Notice) => Promise<boolean> | boolean;
-
-/** The same notification is not shown again within this long, so a burst of events is one notification. */
-const REPEAT_AFTER_MS = 1500;
-
-/**
- * Decides whether a notification is wanted (the setting, whether VS Code is in the foreground, whether the same one
- * just showed) and then tries the ways of showing it in order until one works. It never throws and never waits.
- */
+/** Suppress repeats of the same kind and title, not alerts from different chats. */
 export class NoticeSender {
-  private readonly last = new Map<string, number>();
+  readonly send: (notice: Notice) => void;
 
-  constructor(
-    private readonly options: {
-      mode: () => NoticeMode;
-      focused: () => boolean;
-      outputs: NoticeOutput[];
-      now?: () => number;
-    },
-  ) {}
-
-  send(notice: Notice): void {
-    const { mode, focused, now = Date.now } = this.options;
-    if (mode() === "off") return;
-    if (mode() === "unfocused" && focused()) return;
-    const at = now();
-    const key = `${notice.kind}\n${notice.title}`;
-    const before = this.last.get(key);
-    if (before !== undefined && at - before < REPEAT_AFTER_MS) return;
-    // Only recent entries matter, so the map does not grow with every chat that ever finished.
-    for (const [other, when] of this.last)
-      if (at - when >= REPEAT_AFTER_MS) this.last.delete(other);
-    this.last.set(key, at);
-    void this.deliver(notice);
-  }
-
-  private async deliver(notice: Notice): Promise<void> {
-    for (const output of this.options.outputs) {
-      try {
-        if (await output(notice)) return;
-      } catch {
-        // Try the next way.
-      }
-    }
+  constructor(options: AlertOptions<Notice>) {
+    this.send = createAlertSender(options, ({ kind, title }) => `${kind}\n${title}`);
   }
 }
 
@@ -152,7 +115,7 @@ export const COMPANION_NOTIFY_COMMAND = "polycarbonchatCompanion.notify";
 export function companionNoticeOutput(
   execute: (command: string, ...args: unknown[]) => PromiseLike<unknown>,
   options: { now?: () => number; log?: (line: string) => void } = {},
-): NoticeOutput {
+): AlertOutput<Notice> {
   return companionCall<Notice>(execute, COMPANION_NOTIFY_COMMAND, {
     ...options,
     missing:

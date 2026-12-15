@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { Notice } from "../shared/attention";
+import type { AlertMode } from "./alert-delivery";
 import {
   COMPANION_NOTIFY_COMMAND,
   NoticeSender,
@@ -10,7 +11,6 @@ import {
   companionNoticeOutput,
   noticeMode,
   notifiersFor,
-  type NoticeMode,
 } from "./notifications";
 
 const notice: Notice = { kind: "done", title: "Done: Fix the login", body: "All tests pass." };
@@ -124,7 +124,7 @@ describe("OsNotifier", () => {
   });
 });
 
-function sender(options: { mode: NoticeMode; focused?: boolean; works?: boolean }) {
+function sender(options: { mode: AlertMode; focused?: boolean; works?: boolean }) {
   let time = 1_000_000;
   const shown: Notice[] = [];
   const state = { mode: options.mode, focused: options.focused ?? false };

@@ -1,13 +1,16 @@
 import type { spawn as nodeSpawn } from "node:child_process";
 
 import type { SoundKind } from "../shared/attention";
+import {
+  createAlertSender,
+  type AlertMode,
+  type AlertOptions,
+  type AlertOutput,
+} from "./alert-delivery";
 import { companionCall } from "./companion";
 import { CommandRunner, type Command } from "./os-command";
 
-/** When to play sounds: always, only while VS Code is not the window being used, or never. */
-export type SoundMode = "always" | "unfocused" | "off";
-
-export function soundMode(value: unknown): SoundMode {
+export function soundMode(value: unknown): AlertMode {
   return value === "unfocused" || value === "off" ? value : "always";
 }
 
@@ -67,47 +70,12 @@ export class OsSoundPlayer {
   }
 }
 
-/** One way of making a sound. True if it did, so the next way is not needed. */
-export type SoundOutput = (kind: SoundKind) => Promise<boolean> | boolean;
-
-/** The same sound is not played again within this long, so a burst of events is one sound, not a rattle. */
-const REPEAT_AFTER_MS = 1500;
-
-/**
- * Decides whether a sound is wanted (the setting, whether VS Code is in the foreground, whether it just played) and
- * then tries the ways of making it in order until one works. It never throws and never waits for the sound.
- */
+/** Suppress repeats of the same sound, regardless of which chat caused it. */
 export class SoundPlayer {
-  private readonly last = new Map<SoundKind, number>();
+  readonly play: (kind: SoundKind) => void;
 
-  constructor(
-    private readonly options: {
-      mode: () => SoundMode;
-      focused: () => boolean;
-      outputs: SoundOutput[];
-      now?: () => number;
-    },
-  ) {}
-
-  play(kind: SoundKind): void {
-    const { mode, focused, now = Date.now } = this.options;
-    if (mode() === "off") return;
-    if (mode() === "unfocused" && focused()) return;
-    const at = now();
-    const before = this.last.get(kind);
-    if (before !== undefined && at - before < REPEAT_AFTER_MS) return;
-    this.last.set(kind, at);
-    void this.deliver(kind);
-  }
-
-  private async deliver(kind: SoundKind): Promise<void> {
-    for (const output of this.options.outputs) {
-      try {
-        if (await output(kind)) return;
-      } catch {
-        // Try the next way.
-      }
-    }
+  constructor(options: AlertOptions<SoundKind>) {
+    this.play = createAlertSender(options, (kind) => kind);
   }
 }
 
@@ -122,7 +90,7 @@ export const COMPANION_PLAY_COMMAND = "polycarbonchatCompanion.play";
 export function companionOutput(
   execute: (command: string, ...args: unknown[]) => PromiseLike<unknown>,
   options: { now?: () => number; log?: (line: string) => void } = {},
-): SoundOutput {
+): AlertOutput<SoundKind> {
   return companionCall<SoundKind>(execute, COMPANION_PLAY_COMMAND, {
     ...options,
     missing:
@@ -131,6 +99,6 @@ export function companionOutput(
 }
 
 /** Asks the chat view to play the sound. It runs on the user's own machine, so it can. True if one was open. */
-export function chatViewOutput(send: (kind: SoundKind) => boolean): SoundOutput {
+export function chatViewOutput(send: (kind: SoundKind) => boolean): AlertOutput<SoundKind> {
   return (kind) => send(kind);
 }

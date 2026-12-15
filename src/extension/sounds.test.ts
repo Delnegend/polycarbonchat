@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { SAMPLE_RATE, SOUNDS, synthesise, toWav } from "../../scripts/make-sounds";
+import type { AlertMode } from "./alert-delivery";
 import {
   COMPANION_PLAY_COMMAND,
   OsSoundPlayer,
@@ -12,7 +13,6 @@ import {
   companionOutput,
   playersFor,
   soundMode,
-  type SoundMode,
 } from "./sounds";
 
 describe("soundMode", () => {
@@ -155,7 +155,7 @@ function output(answer: boolean | "throws" = true) {
 
 function gate(
   outputs: ReturnType<typeof output>[],
-  options: { mode?: SoundMode; focused?: boolean; now?: () => number } = {},
+  options: { mode?: AlertMode; focused?: boolean; now?: () => number } = {},
 ) {
   return new SoundPlayer({
     mode: () => options.mode ?? "always",
