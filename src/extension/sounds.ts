@@ -58,8 +58,7 @@ export class OsSoundPlayer {
       spawn?: typeof nodeSpawn;
     } = {},
   ) {
-    // The sounds are about half a second long, so a player still going after ten seconds is stuck.
-    this.runner = new CommandRunner({ spawn: options.spawn, giveUpAfterMs: 10_000 });
+    this.runner = new CommandRunner({ spawn: options.spawn });
   }
 
   /** True if a program played the file. */

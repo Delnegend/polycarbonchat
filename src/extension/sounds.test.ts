@@ -1,10 +1,10 @@
-import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { SAMPLE_RATE, SOUNDS, synthesise, toWav } from "../../scripts/make-sounds";
 import type { AlertMode } from "./alert-delivery";
+import { fakeSpawn, type SpawnBehaviour } from "./fake-spawn.test-support";
 import {
   COMPANION_PLAY_COMMAND,
   OsSoundPlayer,
@@ -54,32 +54,7 @@ describe("playersFor", () => {
   });
 });
 
-type Behaviour = "ok" | "missing" | "fails" | "hangs";
-
-/** A stand-in for starting a program: each command behaves as the test says, and every start is recorded. */
-function fakeSpawn(behaviour: Record<string, Behaviour>) {
-  const started: string[] = [];
-  const killed: string[] = [];
-  const spawn = ((command: string) => {
-    started.push(command);
-    const child = new EventEmitter() as EventEmitter & { kill: () => void };
-    child.kill = () => {
-      killed.push(command);
-      child.emit("close", null);
-    };
-    const how = behaviour[command] ?? "missing";
-    queueMicrotask(() => {
-      if (how === "ok") child.emit("close", 0);
-      else if (how === "fails") child.emit("close", 1);
-      else if (how === "missing")
-        child.emit("error", Object.assign(new Error("not found"), { code: "ENOENT" }));
-    });
-    return child;
-  }) as never;
-  return { spawn, started, killed };
-}
-
-function osPlayer(behaviour: Record<string, Behaviour>, platform: NodeJS.Platform = "linux") {
+function osPlayer(behaviour: Record<string, SpawnBehaviour>, platform: NodeJS.Platform = "linux") {
   const fake = fakeSpawn(behaviour);
   const logs: string[] = [];
   const player = new OsSoundPlayer({ platform, spawn: fake.spawn, log: (line) => logs.push(line) });
@@ -90,18 +65,18 @@ describe("OsSoundPlayer", () => {
   it("plays the file with the first program that works", async () => {
     const { player, started } = osPlayer({ paplay: "ok" });
     expect(await player.play("/sounds/done.wav")).toBe(true);
-    expect(started).toEqual(["paplay"]);
+    expect(started.map(({ command }) => command)).toEqual(["paplay"]);
   });
 
   it("moves on to the next player when one is missing or fails, and remembers the one that worked", async () => {
     const { player, started } = osPlayer({ paplay: "missing", "pw-play": "fails", aplay: "ok" });
     expect(await player.play("/a.wav")).toBe(true);
-    expect(started).toEqual(["paplay", "pw-play", "aplay"]);
+    expect(started.map(({ command }) => command)).toEqual(["paplay", "pw-play", "aplay"]);
 
     // The next sound goes straight to the one that worked.
     started.length = 0;
     expect(await player.play("/b.wav")).toBe(true);
-    expect(started).toEqual(["aplay"]);
+    expect(started.map(({ command }) => command)).toEqual(["aplay"]);
   });
 
   it("gives up for good, saying so once, when nothing on the system can play a sound", async () => {
@@ -132,7 +107,7 @@ describe("OsSoundPlayer", () => {
       const { player, started, killed } = osPlayer({ paplay: "hangs" });
       void player.play("/a.wav");
       await vi.advanceTimersByTimeAsync(1);
-      expect(started).toEqual(["paplay"]);
+      expect(started.map(({ command }) => command)).toEqual(["paplay"]);
       expect(killed).toEqual([]);
       await vi.advanceTimersByTimeAsync(11_000);
       expect(killed).toEqual(["paplay"]);

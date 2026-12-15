@@ -1,9 +1,8 @@
-import { EventEmitter } from "node:events";
-
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { Notice } from "../shared/attention";
 import type { AlertMode } from "./alert-delivery";
+import { fakeSpawn } from "./fake-spawn.test-support";
 import {
   COMPANION_NOTIFY_COMMAND,
   NoticeSender,
@@ -63,33 +62,15 @@ describe("notifiersFor", () => {
   });
 });
 
-type Behaviour = "ok" | "fails" | "missing";
-
-function fakeSpawn(behaviour: Record<string, Behaviour>) {
-  const started: string[] = [];
-  const spawn = ((command: string) => {
-    started.push(command);
-    const child = new EventEmitter() as EventEmitter & { kill: () => void };
-    child.kill = () => {};
-    const how = behaviour[command] ?? "missing";
-    queueMicrotask(() => {
-      if (how === "missing") child.emit("error", new Error("not found"));
-      else child.emit("close", how === "ok" ? 0 : 1);
-    });
-    return child;
-  }) as never;
-  return { spawn, started };
-}
-
 describe("OsNotifier", () => {
   it("shows it with the first program that works, and remembers which", async () => {
     const fake = fakeSpawn({ "notify-send": "missing", kdialog: "ok" });
     const notifier = new OsNotifier({ platform: "linux", spawn: fake.spawn });
     expect(await notifier.show(notice)).toBe(true);
-    expect(fake.started).toEqual(["notify-send", "kdialog"]);
+    expect(fake.started.map(({ command }) => command)).toEqual(["notify-send", "kdialog"]);
     fake.started.length = 0;
     expect(await notifier.show(notice)).toBe(true);
-    expect(fake.started).toEqual(["kdialog"]);
+    expect(fake.started.map(({ command }) => command)).toEqual(["kdialog"]);
   });
 
   it("says once that there is no way to show one, and looks again after a minute", async () => {

@@ -75,12 +75,10 @@ export class OsNotifier {
       now?: () => number;
     } = {},
   ) {
-    // Showing one takes a moment at most, so a program still going after ten seconds is stuck. A system that could
-    // not show one is looked at again after a minute, in case the user has since installed a program that can.
+    // Retry after a minute in case the user has installed a program that can show notifications.
     this.runner = new CommandRunner({
       spawn: options.spawn,
       now: options.now,
-      giveUpAfterMs: 10_000,
       retryAfterMs: 60_000,
     });
   }
