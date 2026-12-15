@@ -3,7 +3,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import { canFork, eventsToFork, forkTitle } from "../../shared/fork";
 import type { SessionEvent, SessionMeta } from "../../shared/protocol";
 import { titleFromEvents } from "../../shared/session";
-import { forkChat } from "../agent-connection";
+import { forkChat, sessionPages } from "../agent-connection";
 import { harnessFor } from "../harnesses";
 import { getContext } from "../workspace";
 import type { BlankChats } from "./blank-chats";
@@ -202,13 +202,8 @@ export class Sessions {
     if (!runtime || !conn?.capabilities.sessionCapabilities?.list) return none();
     let all: SessionMeta[] = [];
     try {
-      let cursor: string | null | undefined;
-      for (let page = 0; page < 5; page++) {
-        const response = await conn.agent.request(acp.methods.agent.session.list, {
-          cwd: getContext().cwd,
-          cursor,
-        });
-        for (const s of response.sessions) {
+      for await (const sessions of sessionPages(conn, getContext().cwd)) {
+        for (const s of sessions) {
           // The empty chat PolycarbonChat keeps ready is not history: nothing was ever said in it.
           if (this.blanks.isBlank(s.sessionId)) continue;
           all.push({
@@ -220,8 +215,6 @@ export class Sessions {
             live: hub.sessions.has(s.sessionId),
           });
         }
-        cursor = response.nextCursor;
-        if (!cursor) break;
       }
     } catch (error) {
       if (runtime.removed.signal.aborted) return;

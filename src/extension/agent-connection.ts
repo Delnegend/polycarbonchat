@@ -54,6 +54,16 @@ export function forkChat(
   return conn.agent.request<ForkResponse, typeof params>("session/fork", params);
 }
 
+export async function* sessionPages(conn: AgentConnection, cwd: string) {
+  let cursor: string | null | undefined;
+  for (let page = 0; page < 5; page++) {
+    const response = await conn.agent.request(acp.methods.agent.session.list, { cwd, cursor });
+    yield response.sessions;
+    cursor = response.nextCursor;
+    if (!cursor) break;
+  }
+}
+
 export class AgentConnection {
   private constructor(
     readonly config: AgentConfig & { command: string },

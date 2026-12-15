@@ -1,6 +1,6 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 
-import type { AgentConnection } from "../agent-connection";
+import { type AgentConnection, sessionPages } from "../agent-connection";
 import { AUTH_REQUIRED, errorMessage } from "./errors";
 import type { Hub } from "./hub";
 
@@ -113,13 +113,9 @@ export class BlankChats {
   ): Promise<boolean | null> {
     if (!conn.capabilities.sessionCapabilities?.list) return null;
     try {
-      let cursor: string | null | undefined;
-      for (let page = 0; page < 5; page++) {
-        const response = await conn.agent.request(acp.methods.agent.session.list, { cwd, cursor });
-        const found = response.sessions.find((s) => s.sessionId === sessionId);
+      for await (const sessions of sessionPages(conn, cwd)) {
+        const found = sessions.find((s) => s.sessionId === sessionId);
         if (found) return Boolean(found.title?.trim());
-        cursor = response.nextCursor;
-        if (!cursor) break;
       }
     } catch {
       // Not knowing is not a reason to fail.
