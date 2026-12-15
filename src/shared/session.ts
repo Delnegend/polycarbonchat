@@ -821,7 +821,12 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         if (flat(last.text).includes(flat(event.message))) items = items.slice(0, -1);
       }
       const [id, seq] = nextId(state, "error");
-      const next = push(state, { kind: "error", id, message: event.message }, at, seq);
+      const next = push(
+        { ...state, items },
+        { kind: "error", id, message: event.message },
+        at,
+        seq,
+      );
       return {
         ...next,
         running: false,
