@@ -13,20 +13,24 @@ const events = (sessionId: string, ...numbers: number[]): HostToWebview => ({
 const numbersIn = (sent: HostToWebview[]) =>
   sent.flatMap((m) => (m.type === "session/events" ? m.events.map((e) => e.at) : []));
 
+function recordingBatcher() {
+  const sent: HostToWebview[] = [];
+  const batcher = new MessageBatcher((m) => sent.push(m), 30);
+  return { batcher, sent };
+}
+
 describe("MessageBatcher", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it("sends the first event at once, so the start of an answer is not delayed", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     batcher.push(events("a", 1));
     expect(sent).toHaveLength(1);
   });
 
   it("sends a burst in two messages: the first event, then the rest together", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     for (let i = 1; i <= 500; i++) batcher.push(events("a", i));
     expect(sent).toHaveLength(1);
     vi.advanceTimersByTime(30);
@@ -35,8 +39,7 @@ describe("MessageBatcher", () => {
   });
 
   it("keeps batching while the stream goes on, then goes quiet", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     // 10 seconds of 200 events a second: one every 5 ms.
     for (let t = 0; t < 10_000; t += 5) {
       batcher.push(events("a", t));
@@ -52,8 +55,7 @@ describe("MessageBatcher", () => {
   });
 
   it("never reorders: another kind of message first sends what is waiting", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     batcher.push(events("a", 1));
     batcher.push(events("a", 2));
     batcher.push(events("a", 3));
@@ -67,8 +69,7 @@ describe("MessageBatcher", () => {
   });
 
   it("keeps events of different chats apart, in order", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     batcher.push(events("a", 1));
     batcher.push(events("a", 2));
     batcher.push(events("b", 3));
@@ -81,8 +82,7 @@ describe("MessageBatcher", () => {
   });
 
   it("does not change the events it was given", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher } = recordingBatcher();
     const original = events("a", 2);
     batcher.push(events("a", 1));
     batcher.push(original);
@@ -92,8 +92,7 @@ describe("MessageBatcher", () => {
   });
 
   it("sends nothing after it is disposed", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     batcher.push(events("a", 1));
     batcher.push(events("a", 2));
     batcher.dispose();
@@ -129,8 +128,7 @@ describe("MessageBatcher joining", () => {
     );
 
   it("joins neighbouring words of one answer into one piece of text", () => {
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     for (let i = 0; i < 100; i++) batcher.push(word(` w${i}`, i));
     vi.advanceTimersByTime(30);
     // The first word went at once; the other 99 are one event.
@@ -140,8 +138,7 @@ describe("MessageBatcher joining", () => {
 
   it("gives the chat exactly what it would have had without joining", () => {
     const words = Array.from({ length: 200 }, (_, i) => word(` w${i}`, i + 1));
-    const sent: HostToWebview[] = [];
-    const batcher = new MessageBatcher((m) => sent.push(m), 30);
+    const { batcher, sent } = recordingBatcher();
     for (const w of words) batcher.push(w);
     vi.advanceTimersByTime(100);
     const direct = reduceAll(
