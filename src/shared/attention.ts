@@ -58,7 +58,8 @@ function shortText(text: string | undefined, max: number): string {
 
 /** What the agent last said in a chat, from its events. Those are folded, so the last piece is the whole message. */
 function lastReply(events: readonly SessionEvent[]): string | undefined {
-  for (const event of events.toReversed()) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
     if (
       event.type === "update" &&
       !event.subagentId &&

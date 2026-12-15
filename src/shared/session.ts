@@ -872,7 +872,8 @@ export const STOP_REASON_TEXT: Record<string, string> = {
 
 /** The title the agent last gave a chat, as its events say it. */
 export function titleFromEvents(events: readonly SessionEvent[]): string | undefined {
-  for (const event of events.toReversed()) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
     if (
       event.type === "update" &&
       !event.subagentId &&
