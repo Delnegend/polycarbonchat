@@ -4,13 +4,11 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../../shared/protocol";
-import { createContext, createLog, testAgents } from "./test-support";
+import { AgentManager } from "./index";
+import { captureMessages, createTestManager, fakeAgent, fakeAgentPath } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./index");
 
 /**
  * A stand-in for the `opencode` program, found under that name so the extension takes it for OpenCode. Run as
@@ -37,7 +35,7 @@ if [ "$1" = "api" ]; then
   if [ "$2" = "GET" ]; then echo '${messages}'; else echo '{"data":{"id":"${forkId}"}}'; fi
   exit 0
 fi
-exec "${process.execPath}" "${fixture}" "$@"
+exec "${process.execPath}" "${fakeAgentPath}" "$@"
 `,
   );
   chmodSync(script, 0o755);
@@ -47,7 +45,7 @@ exec "${process.execPath}" "${fixture}" "$@"
 async function chat(env: Record<string, string> = {}) {
   const store = join(mkdtempSync(join(tmpdir(), "polycarbonchat-store-")), "sessions.json");
   const oc = fakeOpencode("fake-2");
-  testAgents.current = [
+  const { manager, lines } = createTestManager(AgentManager, [
     {
       id: "opencode",
       name: "OpenCode",
@@ -55,11 +53,8 @@ async function chat(env: Record<string, string> = {}) {
       args: ["acp"],
       env: { FAKE_MODE: "persist", FAKE_STORE: store, ...env },
     },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
-  const messages: HostToWebview[] = [];
-  manager.onMessage((m) => messages.push(m));
+  ]);
+  const messages = captureMessages(manager);
   await manager.start("opencode");
   const source = await manager.newSession("opencode");
   // The stand-in returns an agent-side fork that the extension has never opened.
@@ -148,10 +143,9 @@ describe("editing a message by opening a new chat as it was before it (OpenCode)
   });
 
   it("is refused for an agent that edits another way", async () => {
-    testAgents.current = [
-      { id: "plain", name: "Plain", command: "bun", args: [fixture], env: { FAKE_MODE: "ok" } },
-    ];
-    const manager = new AgentManager(createContext(), createLog().log);
+    const { manager } = createTestManager(AgentManager, [
+      { ...fakeAgent(), id: "plain", name: "Plain" },
+    ]);
     try {
       const id = await manager.newSession("plain");
       await expect(manager.editFork(id, 0, "x")).rejects.toThrow(

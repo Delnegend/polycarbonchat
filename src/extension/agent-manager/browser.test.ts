@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { BROWSER_COMMAND, type BrowserCall } from "../../shared/browser";
-import { createContext, createLog, testAgents, testCommands, testSettings } from "./test-support";
+import { AgentManager } from "./index";
+import { createTestManager, fakeAgent, testCommands, testSettings } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./index");
 
 afterEach(() => {
   for (const key of Object.keys(testSettings)) delete testSettings[key];
@@ -23,17 +22,7 @@ async function chat(env: Record<string, string> = {}) {
 }
 
 async function startAgent(env: Record<string, string> = {}) {
-  testAgents.current = [
-    {
-      id: "agent",
-      name: "Agent",
-      command: "bun",
-      args: [fixture],
-      env: { FAKE_MODE: "ok", ...env },
-    },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
+  const { manager, lines } = createTestManager(AgentManager, [fakeAgent(env)]);
   await manager.start("agent");
   const reported = () =>
     // Several of the agent's lines can arrive in one piece, so every line of every piece is looked at.

@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { ElicitationAnswer, ElicitationRequest } from "../../shared/elicitation";
-import type { HostToWebview, SessionEvent } from "../../shared/protocol";
+import type { SessionEvent } from "../../shared/protocol";
 import { reduceAll } from "../../shared/session";
-import { createContext, createLog, testAgents, testOpened } from "./test-support";
+import { AgentManager } from "./index";
+import { captureMessages, createTestManager, fakeAgent, testOpened } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./index");
 
 /** The line in which the fake agent reports what it heard back (and not the one that says what the chat offered). */
 const answerPrefix = "elicitation=";
@@ -22,19 +21,10 @@ const reportedAnswers = (chunks: string[]) =>
 
 /** A chat with an agent that, when prompted, asks the user a question (see the fake agent). */
 async function chat(prompt: string, env: Record<string, string> = {}) {
-  testAgents.current = [
-    {
-      id: "agent",
-      name: "Agent",
-      command: "bun",
-      args: [fixture],
-      env: { FAKE_MODE: "ok", FAKE_PROMPT: prompt, ...env },
-    },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
-  const messages: HostToWebview[] = [];
-  manager.onMessage((m) => messages.push(m));
+  const { manager, lines } = createTestManager(AgentManager, [
+    fakeAgent({ FAKE_PROMPT: prompt, ...env }),
+  ]);
+  const messages = captureMessages(manager);
   const sounds: string[] = [];
   manager.onSound = (kind) => sounds.push(kind);
   const notices: { title: string; body: string }[] = [];

@@ -1,30 +1,23 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview, SessionEvent } from "../../shared/protocol";
+import type { SessionEvent } from "../../shared/protocol";
 import { reduceAll } from "../../shared/session";
 import { REWIND_REFUSALS } from "../harnesses/claude";
-import { createContext, createLog, testAgents } from "./test-support";
+import { AgentManager } from "./index";
+import { captureMessages, createTestManager, fakeAgent, fakeAgentPath } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./index");
 
 /** An agent that the extension takes for the Claude adapter (by how it is launched) or not. */
 async function chat(options: { claude: boolean; env?: Record<string, string> }) {
-  testAgents.current = [
-    {
-      id: "agent",
-      name: "Agent",
-      command: "bun",
-      args: options.claude ? [fixture, "claude-agent-acp"] : [fixture],
-      env: { FAKE_MODE: "ok", FAKE_REWIND: "on", ...options.env },
-    },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
-  const messages: HostToWebview[] = [];
-  manager.onMessage((m) => messages.push(m));
+  const { manager, lines } = createTestManager(AgentManager, [
+    fakeAgent(
+      { FAKE_REWIND: "on", ...options.env },
+      options.claude ? [fakeAgentPath, "claude-agent-acp"] : undefined,
+    ),
+  ]);
+  const messages = captureMessages(manager);
   await manager.start("agent");
   const id = await manager.newSession("agent");
   const events = (): SessionEvent[] => manager.snapshot(id)?.events ?? [];

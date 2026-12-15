@@ -1,28 +1,15 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../../shared/protocol";
 import { reduceAll } from "../../shared/session";
-import { createContext, createLog, testAgents } from "./test-support";
+import { AgentManager } from "./index";
+import { captureMessages, createTestManager, fakeAgent } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./index");
-
 async function chat(env: Record<string, string> = {}) {
-  testAgents.current = [
-    {
-      id: "agent",
-      name: "Agent",
-      command: "bun",
-      args: [fixture],
-      env: { FAKE_MODE: "ok", ...env },
-    },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
-  const messages: HostToWebview[] = [];
-  manager.onMessage((m) => messages.push(m));
+  const { manager, lines } = createTestManager(AgentManager, [fakeAgent(env)]);
+  const messages = captureMessages(manager);
   await manager.start("agent");
   const id = await manager.newSession("agent");
   await manager.prompt(id, "m1", "first question", []);

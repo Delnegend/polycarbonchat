@@ -1,25 +1,17 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { Notice } from "../../shared/attention";
-import { createContext, createLog, testAgents } from "./test-support";
+import { AgentManager } from "./index";
+import { createTestManager, fakeAgent } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-const { AgentManager } = await import("./index");
 
 /** An agent that, when prompted, does what `prompt` says (see the fake agent), and a record of the notices asked for. */
 async function chat(prompt?: string) {
-  testAgents.current = [
-    {
-      id: "agent",
-      name: "Agent",
-      command: "bun",
-      args: [fixture],
-      env: { FAKE_MODE: "ok", ...(prompt ? { FAKE_PROMPT: prompt } : {}) },
-    },
-  ];
-  const manager = new AgentManager(createContext(), createLog().log);
+  const { manager } = createTestManager(AgentManager, [
+    fakeAgent(prompt ? { FAKE_PROMPT: prompt } : {}),
+  ]);
   const notices: Notice[] = [];
   manager.onNotice = (notice) => notices.push(notice);
   await manager.start("agent");

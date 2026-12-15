@@ -1,4 +1,6 @@
-import type { AgentConfig } from "../../shared/protocol";
+import type { AgentConfig, HostToWebview } from "../../shared/protocol";
+import { TestEventEmitter } from "../test-event-emitter";
+import type { AgentManager } from "./index";
 
 /** Tests put the agents they want here before the manager reads its settings. */
 export const testAgents: { current: AgentConfig[] } = { current: [] };
@@ -27,21 +29,8 @@ export const testCommands: { run: (command: string, ...args: unknown[]) => unkno
 
 /** Just enough of the `vscode` API for the session manager to run outside VS Code. */
 export function createVscodeMock() {
-  class EventEmitter<T> {
-    private listeners = new Set<(value: T) => void>();
-    event = (listener: (value: T) => void) => {
-      this.listeners.add(listener);
-      return { dispose: () => this.listeners.delete(listener) };
-    };
-    fire(value: T) {
-      for (const l of this.listeners) l(value);
-    }
-    dispose() {
-      this.listeners.clear();
-    }
-  }
   return {
-    EventEmitter,
+    EventEmitter: TestEventEmitter,
     workspace: {
       name: "test",
       workspaceFolders: [{ uri: { fsPath: process.cwd() } }],
@@ -88,4 +77,24 @@ export function createLog() {
     error: (line: string) => lines.push(line),
   } as never;
   return { log, lines };
+}
+
+export const fakeAgentPath = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
+
+export function fakeAgent(env: Record<string, string> = {}, args = [fakeAgentPath]): AgentConfig {
+  return { id: "agent", name: "Agent", command: "bun", args, env: { FAKE_MODE: "ok", ...env } };
+}
+
+/** Take the constructor from the test so the hoisted VS Code mock can load this module independently. */
+export function createTestManager(Manager: typeof AgentManager, agents: AgentConfig[]) {
+  testAgents.current = agents;
+  const { log, lines } = createLog();
+  const manager = new Manager(createContext(), log);
+  return { manager, lines };
+}
+
+export function captureMessages(manager: AgentManager): HostToWebview[] {
+  const messages: HostToWebview[] = [];
+  manager.onMessage((message) => messages.push(message));
+  return messages;
 }

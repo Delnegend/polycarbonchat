@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,7 +46,17 @@ function world(mode: "persist" | "persist-resume" | "ok" = "persist") {
     manager.onMessage((m) => messages.push(m));
     return { manager, lines, messages };
   };
-  return { chats, open };
+  const createBlank = async () => {
+    const { manager } = open();
+    try {
+      await manager.start("omp");
+      return await manager.newSession("omp");
+    } finally {
+      manager.dispose();
+    }
+  };
+  const writeChats = (entries: Saved[]) => writeFileSync(store, JSON.stringify(entries));
+  return { chats, open, createBlank, writeChats };
 }
 
 describe("an agent that cannot delete chats", () => {
@@ -67,11 +77,8 @@ describe("an agent that cannot delete chats", () => {
   });
 
   it("takes up the same empty chat after a restart instead of opening another", async () => {
-    const { chats, open } = world();
-    const first = open();
-    await first.manager.start("omp");
-    const id = await first.manager.newSession("omp");
-    first.manager.dispose();
+    const { chats, open, createBlank } = world();
+    const id = await createBlank();
 
     for (let restart = 0; restart < 3; restart++) {
       const next = open();
@@ -143,15 +150,10 @@ describe("an agent that cannot delete chats", () => {
   });
 
   it("starts a new empty chat if the kept one has disappeared", async () => {
-    const { chats, open } = world();
-    const first = open();
-    await first.manager.start("omp");
-    const id = await first.manager.newSession("omp");
-    first.manager.dispose();
+    const { chats, open, createBlank, writeChats } = world();
+    const id = await createBlank();
     // The agent's history is wiped, as if the user cleared it.
-    const { writeFileSync } = await import("node:fs");
-    const store = (testAgents.current[0]!.env as Record<string, string>).FAKE_STORE!;
-    writeFileSync(store, "[]");
+    writeChats([]);
 
     const next = open();
     await next.manager.start("omp");
@@ -165,11 +167,8 @@ describe("an agent that cannot delete chats", () => {
 
 describe("an agent that can only resume chats", () => {
   it("takes up the empty chat again, and not one that has been titled since", async () => {
-    const { chats, open } = world("persist-resume");
-    const first = open();
-    await first.manager.start("omp");
-    const id = await first.manager.newSession("omp");
-    first.manager.dispose();
+    const { chats, open, createBlank, writeChats } = world("persist-resume");
+    const id = await createBlank();
 
     const second = open();
     await second.manager.start("omp");
@@ -178,9 +177,7 @@ describe("an agent that can only resume chats", () => {
     expect(chats()).toHaveLength(1);
 
     // It is used elsewhere, and the agent now gives it a title: that is the only hint this agent offers.
-    const { writeFileSync } = await import("node:fs");
-    const store = (testAgents.current[0]!.env as Record<string, string>).FAKE_STORE!;
-    writeFileSync(store, JSON.stringify(chats().map((c) => ({ ...c, used: true }))));
+    writeChats(chats().map((c) => ({ ...c, used: true })));
     const third = open();
     await third.manager.start("omp");
     expect(await third.manager.newSession("omp")).not.toBe(id);
@@ -190,11 +187,8 @@ describe("an agent that can only resume chats", () => {
 
 describe("an agent that can delete chats", () => {
   it("takes up the empty chat again by loading it, which shows nothing was said in it", async () => {
-    const { chats, open } = world("persist");
-    const first = open();
-    await first.manager.start("omp");
-    const id = await first.manager.newSession("omp");
-    first.manager.dispose();
+    const { chats, open, createBlank } = world("persist");
+    const id = await createBlank();
 
     const next = open();
     await next.manager.start("omp");
@@ -205,16 +199,11 @@ describe("an agent that can delete chats", () => {
   });
 
   it("never reuses a chat that has been written in since, even when the agent never titles chats", async () => {
-    const { chats, open } = world("persist");
-    const first = open();
-    await first.manager.start("omp");
-    const id = await first.manager.newSession("omp");
-    first.manager.dispose();
+    const { chats, open, createBlank, writeChats } = world("persist");
+    const id = await createBlank();
 
     // Someone used that chat in another tool in the meantime.
-    const { writeFileSync } = await import("node:fs");
-    const store = (testAgents.current[0]!.env as Record<string, string>).FAKE_STORE!;
-    writeFileSync(store, JSON.stringify(chats().map((c) => ({ ...c, used: true }))));
+    writeChats(chats().map((c) => ({ ...c, used: true })));
 
     const next = open();
     await next.manager.start("omp");

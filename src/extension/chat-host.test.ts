@@ -24,19 +24,11 @@ const config = vi.hoisted(() => ({
   reveal: vi.fn<(command: string) => Promise<void>>(),
 }));
 
-vi.mock("vscode", () => {
-  class Emitter<T> {
-    private listeners = new Set<(value: T) => void>();
-    event = (listener: (value: T) => void) => {
-      this.listeners.add(listener);
-      return { dispose: () => this.listeners.delete(listener) };
-    };
-    fire(value: T) {
-      for (const l of this.listeners) l(value);
-    }
-  }
+vi.mock("vscode", async () => {
+  // The mock factory is hoisted before static test imports are available.
+  const { TestEventEmitter } = await import("./test-event-emitter");
   return {
-    EventEmitter: Emitter,
+    EventEmitter: TestEventEmitter,
     Disposable: class {
       constructor(private readonly onDispose: () => void) {}
       dispose() {
@@ -783,20 +775,14 @@ describe("ChatHost and the agents found on this computer", () => {
     );
   });
 
-  it("offers nothing when there is nothing to find them with", async () => {
-    const { posted, open, receive } = setup();
-    open();
-    posted.length = 0;
-    receive({ type: "agents/scan" });
-    await vi.waitFor(() =>
-      expect(found(posted)).toEqual([{ type: "agents/found", suggestions: [] }]),
-    );
-  });
-
-  it("offers nothing when the scan fails", async () => {
-    const { posted, open, receive } = setup(false, {
-      suggestions: () => Promise.reject(new Error("no PATH")),
-    });
+  it.each([
+    { name: "there is nothing to find them with", options: undefined },
+    {
+      name: "the scan fails",
+      options: { suggestions: () => Promise.reject(new Error("no PATH")) },
+    },
+  ])("offers nothing when $name", async ({ options }) => {
+    const { posted, open, receive } = setup(false, options);
     open();
     posted.length = 0;
     receive({ type: "agents/scan" });

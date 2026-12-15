@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { reduceAll } from "../../shared/session";
-import { createContext, createLog, testAgents } from "./test-support";
+import { AgentManager } from "./index";
+import { createTestManager, fakeAgent, fakeAgentPath } from "./test-support";
 
+// Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-
-const { AgentManager } = await import("./index");
 
 const entry = (id: string, content: unknown = `summary ${id}`) =>
   JSON.stringify({
@@ -26,19 +26,12 @@ async function setup(options: { claude?: boolean } = {}) {
   const claude = options.claude ?? true;
   const dir = mkdtempSync(join(tmpdir(), "polycarbonchat-recap-"));
   const store = join(mkdtempSync(join(tmpdir(), "polycarbonchat-store-")), "s.json");
-  testAgents.current = [
-    {
-      id: "agent",
-      name: "Agent",
-      command: "bun",
-      args: claude
-        ? [new URL("../fixtures/fake-agent.ts", import.meta.url).pathname, "claude-agent-acp"]
-        : [new URL("../fixtures/fake-agent.ts", import.meta.url).pathname],
-      env: { FAKE_MODE: "persist", FAKE_STORE: store, FAKE_UUID: "on", CLAUDE_CONFIG_DIR: dir },
-    },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
+  const { manager, lines } = createTestManager(AgentManager, [
+    fakeAgent(
+      { FAKE_MODE: "persist", FAKE_STORE: store, FAKE_UUID: "on", CLAUDE_CONFIG_DIR: dir },
+      claude ? [fakeAgentPath, "claude-agent-acp"] : undefined,
+    ),
+  ]);
   await manager.start("agent");
   const id = await manager.newSession("agent");
   const file = join(dir, "projects", "-some-folder", `${id}.jsonl`);
