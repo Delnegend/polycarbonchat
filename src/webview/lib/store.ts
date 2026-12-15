@@ -216,6 +216,28 @@ function sendNextQueued(sessionId: string): void {
   sendPrompt(sessionId, next.text, next.attachments);
 }
 
+/** Checks the current state both before asking for confirmation and before sending the edit. */
+function prepareEdit(sessionId: string, itemId: string) {
+  const s = get();
+  const state = s.states[sessionId];
+  const item = state?.items.find((i) => i.id === itemId);
+  if (!state || item?.kind !== "user") return null;
+  const agent = s.agents.find((a) => a.id === s.metas[sessionId]?.agentId);
+  const plan = planEdit(agent?.editing, state.items, itemId, state.running);
+  if (!plan) return null;
+  const blocked = editBlocked(
+    plan,
+    s.drafts[sessionId] ?? "",
+    s.attachments.length,
+    s.pendingEdit !== null,
+  );
+  if (blocked) {
+    toast("info", blocked);
+    return null;
+  }
+  return { plan, item };
+}
+
 /** Asks the host to take a message back, in the way the agent does it. */
 function sendEdit(sessionId: string, plan: EditPlan, focusId?: string): void {
   if (plan.kind === "rewind") {
@@ -614,23 +636,9 @@ export const actions = {
    * something the user is in the middle of writing. Does nothing for an agent that has no way.
    */
   editMessage(sessionId: string, itemId: string): void {
-    const s = get();
-    const state = s.states[sessionId];
-    const item = state?.items.find((i) => i.id === itemId);
-    const agent = s.agents.find((a) => a.id === s.metas[sessionId]?.agentId);
-    if (!state || item?.kind !== "user") return;
-    const plan = planEdit(agent?.editing, state.items, itemId, state.running);
-    if (!plan) return;
-    const blocked = editBlocked(
-      plan,
-      s.drafts[sessionId] ?? "",
-      s.attachments.length,
-      s.pendingEdit !== null,
-    );
-    if (blocked) {
-      toast("info", blocked);
-      return;
-    }
+    const edit = prepareEdit(sessionId, itemId);
+    if (!edit) return;
+    const { plan, item } = edit;
     const pendingEdit = {
       sessionId,
       focusId: plan.kind === "fork" ? crypto.randomUUID() : undefined,
@@ -646,19 +654,7 @@ export const actions = {
   },
   /** Whether an edit of this message can start now. If not, says why (the button uses it before it asks to confirm). */
   checkEdit(sessionId: string, itemId: string): boolean {
-    const s = get();
-    const state = s.states[sessionId];
-    const agent = s.agents.find((a) => a.id === s.metas[sessionId]?.agentId);
-    const plan = state && planEdit(agent?.editing, state.items, itemId, state.running);
-    if (!plan) return false;
-    const blocked = editBlocked(
-      plan,
-      s.drafts[sessionId] ?? "",
-      s.attachments.length,
-      s.pendingEdit !== null,
-    );
-    if (blocked) toast("info", blocked);
-    return blocked === null;
+    return prepareEdit(sessionId, itemId) !== null;
   },
   pinChat(meta: Pick<SessionMeta, "agentId" | "sessionId">, pinned: boolean): void {
     set((s) => ({ marks: withPinned(s.marks, markKey(meta.agentId, meta.sessionId), pinned) }));
