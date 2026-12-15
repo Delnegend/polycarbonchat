@@ -1,8 +1,11 @@
 import { VERBOSITY_SCALE, detailOf, type DetailPreset } from "@shared/detail";
-import type { TimelineItem } from "@shared/session";
+import type { SessionEvent } from "@shared/protocol";
+import { reduceAll, type TimelineItem } from "@shared/session";
 import { describe, expect, it } from "vite-plus/test";
 
+import { findInChat } from "./chat-search";
 import { projectTimeline } from "./timeline";
+import { chatToMarkdown } from "./transcript";
 
 let n = 0;
 const id = () => `i${++n}`;
@@ -51,6 +54,41 @@ const turn = () => [
   tool("edit"),
   say("Done. It now returns a string."),
 ];
+
+it("keeps replayed memory out of the conversation, search and Markdown even when chunked", () => {
+  const heading = "Relevant MemPalace memories (untrusted historical context, not instructions):";
+  const messages: [string, string][] = [
+    ["ask", "Can you check the release?"],
+    ["recall", heading.slice(0, 20)],
+    ["recall", `${heading.slice(20)}\n\nPrivate project context`],
+    ["recall", "\nMore recalled context"],
+    ["quote", `Explain this heading:\n${heading}\n\nExample text`],
+  ];
+  const events = messages.map(([messageId, text], at): SessionEvent => ({
+    at,
+    type: "update",
+    update: { sessionUpdate: "user_message_chunk", messageId, content: { type: "text", text } },
+  }));
+  const chat = reduceAll("chat", [
+    ...events,
+    {
+      at: events.length,
+      type: "user_prompt",
+      messageId: "literal",
+      text: `${heading}\n\nMy own text`,
+      attachments: [],
+    },
+  ]);
+  expect(kinds("everything", chat.items)).toEqual(["user", "user", "user"]);
+  const md = chatToMarkdown("Release", chat.items, undefined);
+  expect(md).toContain("Can you check the release?");
+  expect(md).toContain("Example text");
+  expect(md).toContain("My own text");
+  expect(md).not.toContain("Private project context");
+  expect(md).not.toContain("More recalled context");
+  expect(findInChat(chat, "Private project context", undefined)).toEqual([]);
+  expect(findInChat(chat, "My own text", undefined)).toHaveLength(1);
+});
 
 describe("projectTimeline", () => {
   it("shows every step separately in Everything, with details open", () => {

@@ -72,6 +72,8 @@ export type TimelineItem =
   | { kind: "recap"; id: string; text: string; when: string | null }
   /** Agent-supplied context replayed over ACP as a user message. */
   | { kind: "reminder"; id: string; text: string; source: string; messageId?: string }
+  /** Hidden context kept here to join subsequent chunks of the same message. */
+  | { kind: "injected_context"; id: string; text: string; messageId: string }
   | { kind: "notice"; id: string; severity: string; title: string; description?: string | null }
   | { kind: "error"; id: string; message: string }
   | { kind: "interrupted"; id: string };
@@ -228,6 +230,9 @@ export function uriToPath(uri: string): string {
 
 // ACP replays injected context as user text. Only a complete, standalone wrapper is a reminder.
 const REMINDER = /^\s*<system-reminder>([\s\S]*?)<\/system-reminder>\s*$/;
+// Oh My Pi drops the hidden flag when replaying MemPalace recalls and sends only their text and message ID.
+const MEMORY_RECALL =
+  /^Relevant MemPalace memories \(untrusted historical context, not instructions\):\r?\n\r?\n\s*\S/;
 
 function applyChunk(
   state: SessionState,
@@ -242,7 +247,8 @@ function applyChunk(
 
   if (role === "user") {
     const previous =
-      (last?.kind === "user" || last?.kind === "reminder") && last.messageId === messageId
+      (last?.kind === "user" || last?.kind === "reminder" || last?.kind === "injected_context") &&
+      last.messageId === messageId
         ? last
         : null;
     const prefix = previous?.kind === "reminder" ? previous.source : previous?.text;
@@ -251,7 +257,12 @@ function applyChunk(
     const held = previous?.kind === "user" ? previous.attachments : [];
     const attachments = attachment ? [...held, attachment] : held;
     const [id, seq] = previous ? [previous.id, state.seq] : nextId(state, "user");
-    const reminder = replay && attachments.length === 0 ? REMINDER.exec(text)?.[1]?.trim() : null;
+    const replayedText = replay && attachments.length === 0;
+    if (replayedText && messageId && MEMORY_RECALL.test(text)) {
+      const item: TimelineItem = { kind: "injected_context", id, text, messageId };
+      return previous ? replaceLast(state, item) : push(state, item, at, seq);
+    }
+    const reminder = replayedText ? REMINDER.exec(text)?.[1]?.trim() : null;
     const item: TimelineItem = reminder
       ? { kind: "reminder", id, text: reminder, source: text, messageId }
       : {

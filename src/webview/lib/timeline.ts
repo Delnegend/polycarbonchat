@@ -76,6 +76,8 @@ export function projectTimeline(
       case "recap":
       case "reminder":
         return "separate";
+      case "injected_context":
+        return "hidden";
       case "assistant": {
         const commentary = index < (lastTool.get(turnStart[index]!) ?? -1) && !promoted.has(index);
         return commentary ? detail.commentary.placement : "separate";

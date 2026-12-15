@@ -92,6 +92,8 @@ export function ItemView({
       return <RecapRow item={item} />;
     case "reminder":
       return <ReminderRow item={item} />;
+    case "injected_context":
+      return null;
     case "compaction":
       return <CompactionRow item={item} />;
   }
