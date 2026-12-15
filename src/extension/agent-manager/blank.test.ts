@@ -4,12 +4,16 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../../shared/protocol";
-import { createContext, createLog, testAgents } from "./test-support";
+import {
+  captureMessages,
+  createContext,
+  createLog,
+  fakeAgentPath,
+  testAgents,
+} from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const { AgentManager } = await import("./index");
 
 type Saved = { id: string; state: { model: string; effort: string }; used: boolean };
@@ -26,7 +30,7 @@ function world(mode: "persist" | "persist-resume" | "ok" = "persist") {
       id: "omp",
       name: "Oh My Pi",
       command: "bun",
-      args: [fixture],
+      args: [fakeAgentPath],
       env: { FAKE_MODE: mode, FAKE_STORE: store },
     },
   ];
@@ -42,8 +46,7 @@ function world(mode: "persist" | "persist-resume" | "ok" = "persist") {
   const open = () => {
     const { log, lines } = createLog();
     const manager = new AgentManager(context, log);
-    const messages: HostToWebview[] = [];
-    manager.onMessage((m) => messages.push(m));
+    const messages = captureMessages(manager);
     return { manager, lines, messages };
   };
   const createBlank = async () => {

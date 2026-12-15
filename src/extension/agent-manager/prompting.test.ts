@@ -2,15 +2,13 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { Attachment } from "../../shared/protocol";
 import { AgentManager } from "./index";
-import { createContext, createLog, testAgents } from "./test-support";
+import { createTestManager, fakeAgentPath } from "./test-support";
 
 vi.mock("vscode", async () => {
   // Vitest hoists this factory before static imports; the test helper must be loaded inside it.
   const { createVscodeMock } = await import("./test-support");
   return createVscodeMock();
 });
-
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 
 const attachments: Attachment[] = [
   { type: "file", path: "/project/hello world.ts", name: "hello world.ts" },
@@ -62,11 +60,9 @@ describe("prompt attachments at the ACP boundary", () => {
   ] as const)(
     "sends the useful blocks with image and embedded context %s",
     async (capabilities, expected) => {
-      testAgents.current = [
-        { id: "agent", command: "bun", args: [fixture], env: { FAKE_ATTACH: capabilities } },
-      ];
-      const { log, lines } = createLog();
-      const manager = new AgentManager(createContext(), log);
+      const { manager, lines } = createTestManager(AgentManager, [
+        { id: "agent", command: "bun", args: [fakeAgentPath], env: { FAKE_ATTACH: capabilities } },
+      ]);
       try {
         const id = await manager.newSession("agent");
         await manager.prompt(id, "m1", "Explain this", attachments);

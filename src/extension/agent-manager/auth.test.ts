@@ -1,30 +1,33 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { AgentConfig } from "../../shared/protocol";
-import { createContext, createLog, testAgents } from "./test-support";
+import { createTestManager, fakeAgentPath, testAgents } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const agents: AgentConfig[] = [
-  { id: "signed-in", name: "Signed in", command: "bun", args: [fixture], env: { FAKE_MODE: "ok" } },
+  {
+    id: "signed-in",
+    name: "Signed in",
+    command: "bun",
+    args: [fakeAgentPath],
+    env: { FAKE_MODE: "ok" },
+  },
   {
     id: "signed-out",
     name: "Signed out",
     command: "bun",
-    args: [fixture],
+    args: [fakeAgentPath],
     env: { FAKE_MODE: "auth" },
   },
   { id: "missing", name: "Missing", command: "polycarbonchat-test-no-such-program" },
 ];
-testAgents.current = agents;
 
 const { AgentManager } = await import("./index");
 
 describe("agent status after starting", () => {
   it("is ready when the agent will open a session, and the first chat reuses that session", async () => {
-    const { log, lines } = createLog();
-    const manager = new AgentManager(createContext(), log);
+    const { manager, lines } = createTestManager(AgentManager, agents);
     await manager.start("signed-in");
     expect(manager.agentStates().find((a) => a.id === "signed-in")?.status).toBe("ready");
     const created = () => lines.filter((l) => l.includes("session-created")).length;
@@ -46,8 +49,7 @@ describe("agent status after starting", () => {
   });
 
   it("discards an untouched chat, but never one that has been used", async () => {
-    const { log, lines } = createLog();
-    const manager = new AgentManager(createContext(), log);
+    const { manager, lines } = createTestManager(AgentManager, agents);
     const unused = await manager.newSession("signed-in");
     await manager.discardIfEmpty(unused);
     expect(manager.snapshot(unused)).toBeNull();
@@ -62,8 +64,7 @@ describe("agent status after starting", () => {
   });
 
   it("tidies up unused chats on shutdown, but keeps ones that were used", async () => {
-    const { log, lines } = createLog();
-    const manager = new AgentManager(createContext(), log);
+    const { manager, lines } = createTestManager(AgentManager, agents);
     await manager.start("signed-in"); // leaves the sign-in check session waiting for a first chat
     const deleted = () => lines.filter((l) => l.includes("session-deleted")).length;
 
@@ -81,7 +82,7 @@ describe("agent status after starting", () => {
   });
 
   it("asks for sign-in when the agent refuses to open a session", async () => {
-    const manager = new AgentManager(createContext(), createLog().log);
+    const { manager } = createTestManager(AgentManager, agents);
     await manager.start("signed-out");
     const state = manager.agentStates().find((a) => a.id === "signed-out");
     expect(state?.status).toBe("auth_required");
@@ -90,7 +91,7 @@ describe("agent status after starting", () => {
   });
 
   it("says the program is missing when it cannot be found", async () => {
-    const manager = new AgentManager(createContext(), createLog().log);
+    const { manager } = createTestManager(AgentManager, agents);
     await expect(manager.start("missing")).rejects.toThrow(/Could not find/);
     const state = manager.agentStates().find((a) => a.id === "missing");
     expect(state?.status).toBe("error");
@@ -99,7 +100,7 @@ describe("agent status after starting", () => {
   });
 
   it("does not raise an error when history is requested from a signed-out agent", async () => {
-    const manager = new AgentManager(createContext(), createLog().log);
+    const { manager } = createTestManager(AgentManager, agents);
     await manager.start("signed-out");
     await expect(manager.listSessions("signed-out")).resolves.toBeUndefined();
     manager.dispose();
@@ -109,13 +110,13 @@ describe("agent status after starting", () => {
 describe("agents in the settings", () => {
   it("get their name and icon worked out when the settings leave them out", async () => {
     const original = testAgents.current;
-    testAgents.current = [
+    const agents = [
       { id: "claude", command: "polycarbonchat-test-no-such-program" },
       { id: "my-agent", command: "polycarbonchat-test-no-such-program" },
       { id: "work", name: "Work bot", icon: null, command: "polycarbonchat-test-no-such-program" },
     ];
     try {
-      const manager = new AgentManager(createContext(), createLog().log);
+      const { manager } = createTestManager(AgentManager, agents);
       const states = manager.agentStates().map(({ id, name, icon }) => ({ id, name, icon }));
       expect(states).toEqual([
         { id: "claude", name: "Claude Code", icon: "claude" },

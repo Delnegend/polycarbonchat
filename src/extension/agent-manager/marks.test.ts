@@ -5,8 +5,13 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { markKey } from "../../shared/marks";
-import type { HostToWebview } from "../../shared/protocol";
-import { createContext, createLog, testAgents } from "./test-support";
+import {
+  captureMessages,
+  createContext,
+  createLog,
+  fakeAgentPath,
+  testAgents,
+} from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
@@ -15,8 +20,7 @@ const { AgentManager } = await import("./index");
 function manager(context = createContext()) {
   testAgents.current = [];
   const m = new AgentManager(context, createLog().log);
-  const messages: HostToWebview[] = [];
-  m.onMessage((message) => messages.push(message));
+  const messages = captureMessages(m);
   const marksSent = () => messages.filter((x) => x.type === "marks");
   return { m, messages, marksSent, context };
 }
@@ -97,17 +101,16 @@ describe("the names and pins of chats", () => {
       store,
       JSON.stringify([{ id: sessionId, state: { model: "fast", effort: "low" }, used: true }]),
     );
-    const messages: HostToWebview[] = [];
     testAgents.current = [
       {
         id: "opencode",
         command: "bun",
-        args: [new URL("../fixtures/fake-agent.ts", import.meta.url).pathname],
+        args: [fakeAgentPath],
         env: { FAKE_MODE: "persist", FAKE_STORE: store, FAKE_DELETE: "on" },
       },
     ];
     const m = new AgentManager(createContext(), createLog().log);
-    m.onMessage((message) => messages.push(message));
+    const messages = captureMessages(m);
     try {
       await m.start("opencode");
       await m.listSessions("opencode");

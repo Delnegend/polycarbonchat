@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { HostToWebview } from "../../shared/protocol";
-import { changeSettings, createContext, createLog, testAgents } from "./test-support";
+import {
+  captureMessages,
+  changeSettings,
+  createTestManager,
+  fakeAgentPath,
+  testAgents,
+} from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const { AgentManager } = await import("./index");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -20,10 +25,10 @@ function errors(messages: HostToWebview[]): string[] {
 }
 
 function manager(env: Record<string, string> = {}) {
-  testAgents.current = [{ id: "agent", name: "Agent", command: "bun", args: [fixture], env }];
-  const m = new AgentManager(createContext(), createLog().log);
-  const messages: HostToWebview[] = [];
-  m.onMessage((message) => messages.push(message));
+  const { manager: m } = createTestManager(AgentManager, [
+    { id: "agent", name: "Agent", command: "bun", args: [fakeAgentPath], env },
+  ]);
+  const messages = captureMessages(m);
   return { m, messages, status: () => m.agentStates()[0]?.status };
 }
 
@@ -37,7 +42,7 @@ describe("restarting an agent", () => {
           id: "agent",
           name: "New name",
           command: "bun",
-          args: [fixture],
+          args: [fakeAgentPath],
           env: { FAKE_NAME: "after" },
         },
       ];
@@ -56,7 +61,7 @@ describe("restarting an agent", () => {
     try {
       const starting = expect(m.start("agent")).rejects.toThrow("restarted during startup");
       testAgents.current = [
-        { id: "agent", command: "bun", args: [fixture], env: { FAKE_NAME: "after" } },
+        { id: "agent", command: "bun", args: [fakeAgentPath], env: { FAKE_NAME: "after" } },
       ];
       changeSettings("polycarbonchat.agents");
       await m.restart("agent");

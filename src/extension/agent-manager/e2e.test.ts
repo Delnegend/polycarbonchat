@@ -7,10 +7,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { HostToWebview, SessionEvent } from "../../shared/protocol";
 import { reduceAll } from "../../shared/session";
-import { createContext, createLog, testAgents } from "./test-support";
+import { captureMessages, createTestManager } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
-testAgents.current = [
+const agents = [
   {
     id: "agent",
     name: "Agent",
@@ -38,9 +38,8 @@ function waitFor(events: HostToWebview[], predicate: (m: HostToWebview) => boole
 
 describe.runIf(process.env.POLYCARBONCHAT_E2E === "1")("AgentManager against a real agent", () => {
   it("starts, chats, lists, closes and reopens a session", async () => {
-    const manager = new AgentManager(createContext(), createLog().log);
-    const messages: HostToWebview[] = [];
-    manager.onMessage((m) => messages.push(m));
+    const { manager } = createTestManager(AgentManager, agents);
+    const messages = captureMessages(manager);
 
     const sessionId = await manager.newSession("agent");
     expect(manager.agentStates()[0]?.status).toBe("ready");
@@ -89,9 +88,8 @@ describe.runIf(process.env.POLYCARBONCHAT_E2E === "1")("AgentManager against a r
   }, 240_000);
 
   it("remembers the chosen model for new chats and stores favorites", async () => {
-    const manager = new AgentManager(createContext(), createLog().log);
-    const messages: HostToWebview[] = [];
-    manager.onMessage((m) => messages.push(m));
+    const { manager } = createTestManager(AgentManager, agents);
+    const messages = captureMessages(manager);
 
     const first = await manager.newSession("agent");
     const modelOf = (id: string) => {
@@ -124,9 +122,8 @@ describe.runIf(process.env.POLYCARBONCHAT_E2E === "1")("AgentManager against a r
   }, 120_000);
 
   it("learns which models offer reasoning levels, and leaves no chat behind", async () => {
-    const manager = new AgentManager(createContext(), createLog().log);
-    const messages: HostToWebview[] = [];
-    manager.onMessage((m) => messages.push(m));
+    const { manager } = createTestManager(AgentManager, agents);
+    const messages = captureMessages(manager);
     await manager.start("agent");
     await manager.discoverEfforts("agent");
 

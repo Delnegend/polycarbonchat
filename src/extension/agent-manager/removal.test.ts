@@ -4,12 +4,18 @@ import { join } from "node:path";
 
 import { expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../../shared/protocol";
-import { changeSettings, createContext, createLog, testAgents } from "./test-support";
+import {
+  captureMessages,
+  changeSettings,
+  createContext,
+  createLog,
+  createTestManager,
+  fakeAgentPath,
+  testAgents,
+} from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const { AgentManager } = await import("./index");
 
 it("stops a removed agent, closes its waiting chat, and leaves the agent's history intact", async () => {
@@ -17,7 +23,7 @@ it("stops a removed agent, closes its waiting chat, and leaves the agent's histo
   const entry = {
     id: "agent",
     command: "bun",
-    args: [fixture],
+    args: [fakeAgentPath],
     env: {
       FAKE_MODE: "persist",
       FAKE_STORE: join(root, "history.json"),
@@ -25,11 +31,9 @@ it("stops a removed agent, closes its waiting chat, and leaves the agent's histo
       FAKE_DELETE: "on",
     },
   };
-  const other = { id: "other", command: "bun", args: [fixture] };
-  testAgents.current = [entry, other];
-  const manager = new AgentManager(createContext(), createLog().log);
-  const posted: HostToWebview[] = [];
-  manager.onMessage((message) => posted.push(message));
+  const other = { id: "other", command: "bun", args: [fakeAgentPath] };
+  const { manager } = createTestManager(AgentManager, [entry, other]);
+  const posted = captureMessages(manager);
   try {
     const chat = await manager.newSession("agent");
     const turn = manager.prompt(chat, "prompt", "hello", []);
@@ -85,8 +89,7 @@ it("does not publish a late start or a chat after the agent is removed", async (
   ];
   const { log, lines } = createLog();
   const manager = new AgentManager(createContext(), log);
-  const posted: HostToWebview[] = [];
-  manager.onMessage((message) => posted.push(message));
+  const posted = captureMessages(manager);
   try {
     const opening = expect(manager.newSession("agent")).rejects.toThrow("no longer configured");
     await vi.waitFor(() => expect(lines).toContain("[agent] initializing"));

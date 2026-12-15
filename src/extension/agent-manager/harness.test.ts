@@ -4,12 +4,10 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../../shared/protocol";
-import { createContext, createLog, testAgents } from "./test-support";
+import { captureMessages, createTestManager, fakeAgentPath } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const { AgentManager } = await import("./index");
 
 const line = (type: string, extra: object = {}) => JSON.stringify({ type, ...extra });
@@ -41,12 +39,12 @@ function world(name: string) {
       content,
     );
   }
-  testAgents.current = [
+  const { manager } = createTestManager(AgentManager, [
     {
       id: "agent",
       name: "Agent",
       command: "bun",
-      args: [fixture],
+      args: [fakeAgentPath],
       env: {
         FAKE_MODE: "persist",
         FAKE_STORE: store,
@@ -54,10 +52,8 @@ function world(name: string) {
         PI_CODING_AGENT_DIR: join(dir, "agent"),
       },
     },
-  ];
-  const manager = new AgentManager(createContext(), createLog().log);
-  const messages: HostToWebview[] = [];
-  manager.onMessage((m) => messages.push(m));
+  ]);
+  const messages = captureMessages(manager);
   const history = async () => {
     await manager.start("agent");
     await manager.listSessions("agent");

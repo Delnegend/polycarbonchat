@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostToWebview } from "../../shared/protocol";
 import { reduceAll } from "../../shared/session";
-import { createContext, createLog, testAgents } from "./test-support";
+import { captureMessages, createTestManager, fakeAgentPath } from "./test-support";
 
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
-testAgents.current = [
-  { id: "fake", name: "Fake", command: "bun", args: [fixture], env: { FAKE_MODE: "subagent" } },
+const agents = [
+  {
+    id: "fake",
+    name: "Fake",
+    command: "bun",
+    args: [fakeAgentPath],
+    env: { FAKE_MODE: "subagent" },
+  },
 ];
 
 const { AgentManager } = await import("./index");
@@ -20,10 +24,8 @@ async function until(check: () => boolean): Promise<void> {
 
 describe("subagents", () => {
   it("keeps a subagent's traffic with its chat and answers its permission request there", async () => {
-    const { log, lines } = createLog();
-    const manager = new AgentManager(createContext(), log);
-    const messages: HostToWebview[] = [];
-    manager.onMessage((m) => messages.push(m));
+    const { manager, lines } = createTestManager(AgentManager, agents);
+    const messages = captureMessages(manager);
     await manager.start("fake");
     const id = await manager.newSession("fake");
     const state = () => reduceAll(id, manager.snapshot(id)!.events);
@@ -53,8 +55,7 @@ describe("subagents", () => {
   });
 
   it("stops only the subagent, and only if it belongs to the chat", async () => {
-    const { log, lines } = createLog();
-    const manager = new AgentManager(createContext(), log);
+    const { manager, lines } = createTestManager(AgentManager, agents);
     await manager.start("fake");
     const id = await manager.newSession("fake");
     const prompt = manager.prompt(id, "m1", "go", []);

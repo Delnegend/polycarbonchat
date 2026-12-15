@@ -5,29 +5,20 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { AgentManager } from "./index";
-import { createContext, createLog, testAgents } from "./test-support";
+import { createTestManager, fakeAgent } from "./test-support";
 
 // Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
 
-const fixture = new URL("../fixtures/fake-agent.ts", import.meta.url).pathname;
 const agentId = "agent";
 const sessionId = "earlier";
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "polycarbonchat-open-"));
   const store = join(dir, "sessions.json");
-  testAgents.current = [
-    {
-      id: agentId,
-      name: "Agent",
-      command: "bun",
-      args: [fixture],
-      env: { FAKE_MODE: "persist", FAKE_STORE: store },
-    },
-  ];
-  const { log, lines } = createLog();
-  const manager = new AgentManager(createContext(), log);
+  const { manager, lines } = createTestManager(AgentManager, [
+    fakeAgent({ FAKE_MODE: "persist", FAKE_STORE: store }),
+  ]);
   return {
     manager,
     lines,
