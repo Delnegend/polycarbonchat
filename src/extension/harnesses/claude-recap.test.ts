@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
+import { claude } from "./claude";
 import {
   CHAT_ID,
   TAIL_BYTES,
@@ -12,7 +13,6 @@ import {
   readRecap,
   readTail,
 } from "./claude-recap";
-import { claude } from "./claude";
 
 const ID = "9e0726c5-db1a-4001-93a9-fd69b8467400";
 const line = (over: Record<string, unknown> = {}) =>
@@ -27,6 +27,12 @@ const line = (over: Record<string, unknown> = {}) =>
   });
 const filler = (n: number) =>
   Array.from({ length: n }, (_, i) => JSON.stringify({ type: "user", i }));
+
+function oversizedTranscriptPadding(): string[] {
+  const padding = "x".repeat(1024 * 1024);
+  const row = JSON.stringify({ type: "user", t: padding });
+  return Array<string>(Math.ceil((TAIL_BYTES * 1.2) / padding.length)).fill(row);
+}
 
 /** A Claude folder with chats in it: `{ folder: { id: [lines] } }`. */
 function claudeFolder(chats: Record<string, Record<string, string[]>>) {
@@ -170,19 +176,13 @@ describe("readRecap", () => {
   });
 
   it("does not look further back than the end of the file, however far back the recap is", async () => {
-    const padding = "x".repeat(1024 * 1024);
-    const many = Array.from({ length: Math.ceil((TAIL_BYTES * 1.2) / padding.length) }, () =>
-      JSON.stringify({ type: "user", t: padding }),
-    );
+    const many = oversizedTranscriptPadding();
     const dir = claudeFolder({ "-a": { [ID]: [line({ content: "ancient" }), ...many] } });
     expect((await readRecap(config(dir), ID)).recap).toBeNull();
   });
 
   it("finds a recap in the last part of a file that is bigger than the limit", async () => {
-    const padding = "x".repeat(1024 * 1024);
-    const many = Array.from({ length: Math.ceil((TAIL_BYTES * 1.2) / padding.length) }, () =>
-      JSON.stringify({ type: "user", t: padding }),
-    );
+    const many = oversizedTranscriptPadding();
     const dir = claudeFolder({
       "-a": { [ID]: [...many, line({ content: "recent" }), JSON.stringify({ type: "user" })] },
     });
