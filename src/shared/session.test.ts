@@ -311,30 +311,34 @@ describe("subagents", () => {
   });
 });
 
-describe("what a sent message remembers", () => {
-  const modes = {
-    currentModeId: "build",
-    availableModes: [
-      { id: "build", name: "Build" },
-      { id: "plan", name: "Plan" },
-    ],
-  };
-  const configOptions = [
-    {
-      id: "model",
-      name: "Model",
-      category: "model",
-      type: "select",
-      currentValue: "gpt",
-      options: [{ value: "gpt", name: "GPT-6.2-Sol (OpenAI Codex)" }],
+const readyWithModel = () =>
+  ev({
+    type: "ready",
+    modes: {
+      currentModeId: "build",
+      availableModes: [
+        { id: "build", name: "Build" },
+        { id: "plan", name: "Plan" },
+      ],
     },
-  ] as never;
-  const ready = () => ev({ type: "ready", modes, configOptions });
+    configOptions: [
+      {
+        id: "model",
+        name: "Model",
+        category: "model",
+        type: "select",
+        currentValue: "gpt",
+        options: [{ value: "gpt", name: "GPT-6.2-Sol (OpenAI Codex)" }],
+      },
+    ],
+  });
+
+describe("what a sent message remembers", () => {
   const prompt = (text: string) =>
     ev({ type: "user_prompt", messageId: text, text, attachments: [] });
 
   it("knows the mode and model it was sent in", () => {
-    const state = reduceAll("s", [ready(), prompt("hi")]);
+    const state = reduceAll("s", [readyWithModel(), prompt("hi")]);
     expect(state.items[0]).toMatchObject({
       kind: "user",
       mode: "Build",
@@ -344,7 +348,7 @@ describe("what a sent message remembers", () => {
 
   it("keeps what each message was sent in when the mode changes afterwards", () => {
     const state = reduceAll("s", [
-      ready(),
+      readyWithModel(),
       prompt("one"),
       ev({ type: "turn_end", stopReason: "end_turn" }),
       ev({
@@ -361,7 +365,7 @@ describe("what a sent message remembers", () => {
 
   it("has nothing to say about a message that was replayed from the agent's history", () => {
     const state = reduceAll("s", [
-      ready(),
+      readyWithModel(),
       ev({
         type: "update",
         update: {
@@ -386,24 +390,6 @@ describe("what a sent message remembers", () => {
 });
 
 describe("what an agent's reply remembers", () => {
-  const modes = {
-    currentModeId: "build",
-    availableModes: [
-      { id: "build", name: "Build" },
-      { id: "plan", name: "Plan" },
-    ],
-  };
-  const configOptions = [
-    {
-      id: "model",
-      name: "Model",
-      category: "model",
-      type: "select",
-      currentValue: "gpt",
-      options: [{ value: "gpt", name: "GPT-6.2-Sol (OpenAI Codex)" }],
-    },
-  ] as never;
-  const ready = () => ev({ type: "ready", modes, configOptions });
   const prompt = () => ev({ type: "user_prompt", messageId: "m", text: "hi", attachments: [] });
   const reply = (text: string, messageId?: string) =>
     ev({
@@ -412,7 +398,7 @@ describe("what an agent's reply remembers", () => {
     });
 
   it("knows the mode and model it was written in, during a turn", () => {
-    const state = reduceAll("s", [ready(), prompt(), reply("hello")]);
+    const state = reduceAll("s", [readyWithModel(), prompt(), reply("hello")]);
     expect(state.items[1]).toMatchObject({
       kind: "assistant",
       mode: "Build",
@@ -422,7 +408,7 @@ describe("what an agent's reply remembers", () => {
 
   it("keeps the mode and model of each reply when they change between turns", () => {
     const state = reduceAll("s", [
-      ready(),
+      readyWithModel(),
       prompt(),
       reply("one", "a"),
       ev({ type: "turn_end", stopReason: "end_turn" }),
@@ -438,7 +424,7 @@ describe("what an agent's reply remembers", () => {
   });
 
   it("has none of them for a reply replayed from the agent's history, outside any turn", () => {
-    const state = reduceAll("s", [ready(), reply("an old answer", "old")]);
+    const state = reduceAll("s", [readyWithModel(), reply("an old answer", "old")]);
     const [item] = state.items;
     expect(item).toMatchObject({ kind: "assistant", text: "an old answer" });
     expect(item).not.toHaveProperty("mode");
@@ -446,7 +432,7 @@ describe("what an agent's reply remembers", () => {
   });
 
   it("keeps one reply's details when more of it arrives, and does not mix replies up", () => {
-    const state = reduceAll("s", [ready(), prompt(), reply("Hel", "a"), reply("lo", "a")]);
+    const state = reduceAll("s", [readyWithModel(), prompt(), reply("Hel", "a"), reply("lo", "a")]);
     expect(state.items[1]).toMatchObject({ text: "Hello", mode: "Build" });
   });
 });
