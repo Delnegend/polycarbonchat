@@ -812,6 +812,14 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       };
     }
     case "error": {
+      // Some agents say what went wrong in a plain reply before the turn ends. When that reply is the error
+      // itself, showing both would say it twice (the error card already carries the message).
+      let items = state.items;
+      const last = items.at(-1);
+      if (last?.kind === "assistant" && !last.tookMs) {
+        const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+        if (flat(last.text).includes(flat(event.message))) items = items.slice(0, -1);
+      }
       const [id, seq] = nextId(state, "error");
       const next = push(state, { kind: "error", id, message: event.message }, at, seq);
       return {

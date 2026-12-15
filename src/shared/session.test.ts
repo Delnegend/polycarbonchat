@@ -41,6 +41,25 @@ describe("reduceSession", () => {
     expect(withTool.items.map((i) => i.kind)).toEqual(["assistant", "tool", "assistant"]);
   });
 
+  it("does not repeat an error the agent streamed as a reply", () => {
+    const state = reduceAll("s", [
+      ev({ type: "user_prompt", messageId: "m1", text: "hi", attachments: [] }),
+      chunk("400 BadRequestError: the model fell over"),
+      ev({ type: "error", message: "400 BadRequestError: the model fell over" }),
+    ]);
+    expect(state.items.map((i) => i.kind)).toEqual(["user", "error"]);
+    expect(state.running).toBe(false);
+  });
+
+  it("keeps a streamed reply that is not the error itself", () => {
+    const state = reduceAll("s", [
+      ev({ type: "user_prompt", messageId: "m1", text: "hi", attachments: [] }),
+      chunk("Partial answer before the failure"),
+      ev({ type: "error", message: "the model fell over" }),
+    ]);
+    expect(state.items.map((i) => i.kind)).toEqual(["user", "assistant", "error"]);
+  });
+
   it("merges tool call updates into the original call", () => {
     const state = reduceAll("s", [
       ev({
