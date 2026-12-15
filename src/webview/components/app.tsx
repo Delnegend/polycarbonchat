@@ -22,6 +22,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const agentId = useStore((s) => s.metas[sessionId]?.agentId);
   const opening = useStore((s) => s.opening === sessionId);
   const agentStatus = useStore((s) => s.agents.find((a) => a.id === agentId)?.status);
+  // The chat box waits for the agent it belongs to: unknown (the chat's meta has not arrived), not yet
+  // started, or starting all mean it is not usable, and showing it would flash a box that cannot send.
+  const showComposer =
+    agentStatus !== undefined && agentStatus !== "idle" && agentStatus !== "starting";
 
   if (!session) {
     return (
@@ -76,7 +80,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         <ElicitationDock session={session} />
         {/* "Messages only" means just the prompt, the answer and one status line. */}
         <PlanDock plan={detail === "messages" ? null : session.plan} />
-        {agentStatus !== "starting" && <Composer sessionId={sessionId} />}
+        {showComposer && <Composer sessionId={sessionId} />}
       </Dock>
     </>
   );
