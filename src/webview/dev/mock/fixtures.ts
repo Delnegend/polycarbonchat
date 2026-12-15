@@ -95,7 +95,7 @@ export function farewell(name) {
 }
 `;
 
-export const NEW_CODE = `export function greet(name: string): string {
+const NEW_CODE = `export function greet(name: string): string {
   return \`Hello, \${name}!\`;
 }
 
@@ -104,6 +104,18 @@ export function farewell(name: string): string {
 }
 `;
 
+export function greetEdit(toolCallId: string, status: "pending" | "completed") {
+  const path = `${CWD}/src/greet.ts`;
+  return {
+    sessionUpdate: "tool_call" as const,
+    toolCallId,
+    title: "edit",
+    kind: "edit" as const,
+    status,
+    locations: [{ path }],
+    content: [{ type: "diff" as const, path, oldText: OLD_CODE, newText: NEW_CODE }],
+  };
+}
 /** The chats an agent lists from its own history, newest first, as the start page's "Recent" shows them. */
 export function oldChats(agentId: string) {
   return [

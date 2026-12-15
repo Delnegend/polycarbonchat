@@ -2,7 +2,7 @@ import type { SessionEventBody } from "@shared/protocol";
 
 import MARKDOWN_SAMPLE from "../markdown-sample.md?raw";
 import { MERMAID_SAMPLES } from "../mermaid-samples";
-import { CWD, NEW_CODE, OLD_CODE, SAMPLE_PNG } from "./fixtures";
+import { CWD, greetEdit, OLD_CODE, SAMPLE_PNG } from "./fixtures";
 import { COMMANDS, READY } from "./session-config";
 
 function richScript(): SessionEventBody[] {
@@ -79,17 +79,7 @@ function richScript(): SessionEventBody[] {
         text: "Two files use it. I'll rewrite `src/greet.js` as TypeScript, keeping the same exports so `src/index.ts` keeps working.",
       },
     }),
-    update({
-      sessionUpdate: "tool_call",
-      toolCallId: "t4",
-      title: "edit",
-      kind: "edit",
-      status: "completed",
-      locations: [{ path: `${CWD}/src/greet.ts` }],
-      content: [
-        { type: "diff", path: `${CWD}/src/greet.ts`, oldText: OLD_CODE, newText: NEW_CODE },
-      ],
-    }),
+    update(greetEdit("t4", "completed")),
     update({
       sessionUpdate: "tool_call",
       toolCallId: "t5",

@@ -1,6 +1,6 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
-import { CWD, NEW_CODE, OLD_CODE } from "../fixtures";
+import { CWD, greetEdit } from "../fixtures";
 import { MAIN, askPermission, finishChild, type Run, type RunHost } from "./run";
 
 /**
@@ -110,17 +110,7 @@ export function playSubagents(
   // The story after the helpers, from the last step back: the agent asks to edit (a permission question), after a
   // page it sends the user to, after a form it asks.
   const askEdit = () => {
-    upd({
-      sessionUpdate: "tool_call",
-      toolCallId: ids.edit,
-      title: "edit",
-      kind: "edit",
-      status: "pending",
-      locations: [{ path: `${CWD}/src/greet.ts` }],
-      content: [
-        { type: "diff", path: `${CWD}/src/greet.ts`, oldText: OLD_CODE, newText: NEW_CODE },
-      ],
-    });
+    upd(greetEdit(ids.edit, "pending"));
     askPermission(host, sessionId, run, null, {
       toolCallId: ids.edit,
       title: "edit",
