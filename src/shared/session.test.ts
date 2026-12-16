@@ -60,6 +60,19 @@ describe("reduceSession", () => {
     expect(state.items.map((i) => i.kind)).toEqual(["user", "assistant", "error"]);
   });
 
+  it("drops a streamed reply that only wraps the error message", () => {
+    const state = reduceAll("s", [
+      ev({ type: "user_prompt", messageId: "m1", text: "hi", attachments: [] }),
+      chunk("400 Codex content is not supported by this translated provider"),
+      ev({
+        type: "error",
+        message:
+          "Internal error: Provider request failed: 400 Codex content is not supported by this translated provider (type=invalid_request_error param=unsupported_parameter)",
+      }),
+    ]);
+    expect(state.items.map((i) => i.kind)).toEqual(["user", "error"]);
+  });
+
   it("merges tool call updates into the original call", () => {
     const state = reduceAll("s", [
       ev({
@@ -717,6 +730,75 @@ describe("replayed system reminders", () => {
       { kind: "reminder", text: body },
       { kind: "assistant", text: "answer" },
     ]);
+  });
+
+  it("collects an attributed system notice and its nested result during a turn", () => {
+    const text = "2 background jobs have completed.\n<task-result>All checks passed.</task-result>";
+    const state = reduceAll("s", [
+      prompt("check it"),
+      user('<system-notice id="jobs">', "n1"),
+      user(`${text}</system-notice>`, "n1"),
+    ]);
+    expect(state.items).toMatchObject([
+      { kind: "user", text: "check it" },
+      { kind: "reminder", title: "System notice", text },
+    ]);
+  });
+
+  it("recognizes a standalone shortened-context marker even when sent in chunks during a turn", () => {
+    const marker = "[shaken ~400 tokens \u2014 recover: local://11.log (region 377)]";
+    const state = reduceAll("s", [
+      prompt("continue"),
+      user(marker.slice(0, 21), "context"),
+      user(marker.slice(21), "context"),
+      chunk("answer"),
+    ]);
+    expect(state.items).toMatchObject([
+      { kind: "user", text: "continue" },
+      {
+        kind: "reminder",
+        title: "Context shortened",
+        text: "Oh My Pi left about 400 tokens out of the context it sent to the agent.",
+      },
+      { kind: "assistant", text: "answer" },
+    ]);
+  });
+
+  it("keeps a typed marker, a quoted marker, and a replay with an attachment as user messages", () => {
+    const marker = "[shaken ~400 tokens \u2014 recover: local://11.log (region 377)]";
+    const quoted = `Explain this: ${marker}`;
+    const state = reduceAll("s", [
+      user(quoted, "quote"),
+      user(marker, "attached"),
+      ev({
+        type: "update",
+        update: {
+          sessionUpdate: "user_message_chunk",
+          messageId: "attached",
+          content: { type: "resource_link", uri: "file:///w/note.txt", name: "note.txt" },
+        },
+      }),
+      prompt(marker),
+    ]);
+    expect(state.items).toMatchObject([
+      { kind: "user", text: quoted },
+      { kind: "user", text: marker, attachments: [{ path: "/w/note.txt" }] },
+      { kind: "user", text: marker },
+    ]);
+  });
+
+  it("keeps a user-submitted notice example and mixed or incomplete wrappers as user text", () => {
+    const examples = [
+      "<system-notice>Completed.</system-notice>",
+      "<system-notice>Incomplete.",
+      "Explain this: <system-notice>Completed.</system-notice>",
+    ];
+    const state = reduceAll("s", [
+      prompt(examples[0]!),
+      user(examples[1]!, "u2"),
+      user(examples[2]!, "u3"),
+    ]);
+    expect(userItems(state).map((item) => item.text)).toEqual(examples);
   });
 
   it("keeps literal tags in prompts and in replayed messages with surrounding words", () => {

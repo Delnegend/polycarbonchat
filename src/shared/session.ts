@@ -70,8 +70,15 @@ export type TimelineItem =
   | { kind: "compaction"; id: string; status: string; error?: string | null }
   /** The agent's own recap of where the chat stands, for someone coming back to it. */
   | { kind: "recap"; id: string; text: string; when: string | null }
-  /** Agent-supplied context replayed over ACP as a user message. */
-  | { kind: "reminder"; id: string; text: string; source: string; messageId?: string }
+  /** Agent-supplied context arriving over ACP as a user message. */
+  | {
+      kind: "reminder";
+      id: string;
+      text: string;
+      source: string;
+      messageId?: string;
+      title?: "System notice" | "Context shortened";
+    }
   /** Hidden context kept here to join subsequent chunks of the same message. */
   | { kind: "injected_context"; id: string; text: string; messageId: string }
   | { kind: "notice"; id: string; severity: string; title: string; description?: string | null }
@@ -228,8 +235,12 @@ export function uriToPath(uri: string): string {
   }
 }
 
-// ACP replays injected context as user text. Only a complete, standalone wrapper is a reminder.
+// ACP can carry injected context as user text. Match complete, standalone markers only.
 const REMINDER = /^\s*<system-reminder>([\s\S]*?)<\/system-reminder>\s*$/;
+const SYSTEM_NOTICE = /^\s*<system-notice(?:\s+[^<>]*)?>([\s\S]*?)<\/system-notice>\s*$/;
+// Oh My Pi's marker for context it has shortened, with an internal recovery reference.
+const SHAKEN =
+  /^\s*\[shaken ~(\d+) tokens? \u2014 recover: local:\/\/\d+\.log \(region \d+\)\]\s*$/;
 // Oh My Pi drops the hidden flag when replaying MemPalace recalls and sends only their text and message ID.
 const MEMORY_RECALL =
   /^Relevant MemPalace memories \(untrusted historical context, not instructions\):\r?\n\r?\n\s*\S/;
@@ -262,9 +273,21 @@ function applyChunk(
       const item: TimelineItem = { kind: "injected_context", id, text, messageId };
       return previous ? replaceLast(state, item) : push(state, item, at, seq);
     }
+    const notice = attachments.length === 0 ? SYSTEM_NOTICE.exec(text)?.[1]?.trim() : null;
+    const tokens = attachments.length === 0 ? SHAKEN.exec(text)?.[1] : undefined;
     const reminder = replayedText ? REMINDER.exec(text)?.[1]?.trim() : null;
-    const item: TimelineItem = reminder
-      ? { kind: "reminder", id, text: reminder, source: text, messageId }
+    const context = tokens
+      ? `Oh My Pi left about ${tokens} ${tokens === "1" ? "token" : "tokens"} out of the context it sent to the agent.`
+      : notice || reminder;
+    const item: TimelineItem = context
+      ? {
+          kind: "reminder",
+          id,
+          text: context,
+          source: text,
+          messageId,
+          title: tokens ? "Context shortened" : notice ? "System notice" : undefined,
+        }
       : {
           ...(previous?.kind === "user" && previous),
           kind: "user",
@@ -812,13 +835,16 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       };
     }
     case "error": {
-      // Some agents say what went wrong in a plain reply before the turn ends. When that reply is the error
-      // itself, showing both would say it twice (the error card already carries the message).
+      // The failure often shows up twice: once as a plain reply the agent streamed before the turn ended, and
+      // once as this error. Keep the error card; drop a trailing reply that carries the same (or its core) text.
       let items = state.items;
       const last = items.at(-1);
       if (last?.kind === "assistant" && !last.tookMs) {
         const flat = (text: string) => text.replace(/\s+/g, " ").trim();
-        if (flat(last.text).includes(flat(event.message))) items = items.slice(0, -1);
+        const message = flat(event.message);
+        const streamed = flat(last.text);
+        // A provider error repeats verbatim; the agent's own wrapper keeps only the provider's message.
+        if (streamed.includes(message) || message.includes(streamed)) items = items.slice(0, -1);
       }
       const [id, seq] = nextId(state, "error");
       const next = push(
