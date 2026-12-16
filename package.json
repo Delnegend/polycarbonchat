@@ -158,17 +158,17 @@
       "view/title": [
         {
           "command": "polycarbonchat.newChat",
-          "when": "view == polycarbonchat.chat",
+          "when": "false",
           "group": "navigation@1"
         },
         {
           "command": "polycarbonchat.openInEditor",
-          "when": "view == polycarbonchat.chat",
+          "when": "false",
           "group": "navigation@2"
         },
         {
           "command": "polycarbonchat.openSettings",
-          "when": "view == polycarbonchat.chat",
+          "when": "false",
           "group": "overflow@1"
         }
       ],
