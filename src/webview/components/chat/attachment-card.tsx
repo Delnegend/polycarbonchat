@@ -10,16 +10,11 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from "@/components/ui/attachment";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { bytesOfBase64, formatBytes, relativePath } from "@/lib/format";
 import type { Attachment as AttachmentData } from "@shared/protocol";
+
+import { ImageViewer } from "./image-viewer";
 
 /** The line range of a selection, as "12-20" (or "12" for one line). */
 const linesOf = (a: Extract<AttachmentData, { type: "selection" }>) =>
@@ -53,7 +48,7 @@ function description(a: AttachmentData, cwd: string | undefined): string {
 
 /**
  * Pending attachments show details and a remove button. Sent attachments are single-line chips:
- * files and selections open in the editor, and image thumbnails open a preview.
+ * files and selections open in the editor, and image thumbnails open the viewer.
  */
 export function AttachmentCard({
   attachment,
@@ -102,17 +97,14 @@ export function AttachmentCard({
           <DialogTrigger asChild>
             <AttachmentTrigger aria-label={`Preview ${attachment.name}`} />
           </DialogTrigger>
-          <DialogContent className="max-h-[calc(100dvh-2rem)] w-fit min-w-[min(12rem,calc(100%-2rem))] grid-cols-[minmax(0,1fr)] gap-3 overflow-auto p-4 sm:max-w-[min(64rem,calc(100%-2rem))]">
-            <DialogHeader className="min-w-0 gap-1 pr-7 text-left">
-              <DialogTitle className="truncate text-sm" title={attachment.name}>
-                {attachment.name}
-              </DialogTitle>
-              <DialogDescription>{description(attachment, cwd)}</DialogDescription>
-            </DialogHeader>
-            <img
-              alt={attachment.name}
+          <DialogContent
+            showCloseButton={false}
+            className="h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-none"
+          >
+            <ImageViewer
               src={imageSrc}
-              className="max-h-[calc(100dvh-7rem)] max-w-full justify-self-center rounded-md object-contain"
+              name={attachment.name}
+              description={description(attachment, cwd)}
             />
           </DialogContent>
         </Dialog>
