@@ -220,8 +220,17 @@ export function ReminderRow({ item }: { item: Item<"reminder"> }) {
       className="rounded-lg border bg-layer-1 text-ui"
     >
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left">
-        <NotebookPenIcon className="size-4 shrink-0 text-faint" aria-hidden />
-        <span className="font-medium">System reminder</span>
+        {item.title ? (
+          <InfoIcon className="size-4 shrink-0 text-faint" aria-hidden />
+        ) : (
+          <NotebookPenIcon className="size-4 shrink-0 text-faint" aria-hidden />
+        )}
+        <span className="shrink-0 font-medium">{item.title ?? "System reminder"}</span>
+        {item.title === "System notice" && !open && (
+          <span className="min-w-0 truncate text-muted-foreground">
+            {item.text.split(/[\r\n]/, 1)[0]}
+          </span>
+        )}
         <ChevronRightIcon
           className={cn(
             "ml-auto size-3.5 shrink-0 text-faint transition-transform",

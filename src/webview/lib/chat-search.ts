@@ -33,8 +33,9 @@ export function searchableText(
     case "assistant":
     case "thought":
     case "recap":
-    case "reminder":
       return item.text;
+    case "reminder":
+      return item.title ? `${item.title}\n${item.text}` : item.text;
     case "error":
       return item.message;
     case "notice":

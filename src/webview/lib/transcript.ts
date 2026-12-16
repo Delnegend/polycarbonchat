@@ -71,7 +71,7 @@ export function chatToMarkdown(
         break;
       case "reminder":
         flushSteps();
-        parts.push(`> **System reminder:** ${item.text.replace(/\n/g, "\n> ")}`);
+        parts.push(`> **${item.title ?? "System reminder"}:** ${item.text.replace(/\n/g, "\n> ")}`);
         break;
       case "recap":
         speak("agent");

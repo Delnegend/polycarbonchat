@@ -90,6 +90,48 @@ it("keeps replayed memory out of the conversation, search and Markdown even when
   expect(findInChat(chat, "My own text", undefined)).toHaveLength(1);
 });
 
+it("keeps a system notice separate from user messages and exposes its details without the wrapper", () => {
+  const text = "A background job finished.\n\nThe build succeeded.";
+  const chat = reduceAll("chat", [
+    {
+      at: 1,
+      type: "update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: `<system-notice>${text}</system-notice>` },
+      },
+    },
+  ]);
+  expect(kinds("messages", chat.items)).toEqual(["reminder"]);
+  expect(findInChat(chat, "build succeeded", undefined)).toHaveLength(1);
+  expect(findInChat(chat, "<system-notice>", undefined)).toEqual([]);
+  expect(chatToMarkdown("Build", chat.items, undefined)).toBe(
+    "# Build\n\n> **System notice:** A background job finished.\n> \n> The build succeeded.\n",
+  );
+});
+
+it("shows shortened context on its own without exposing its recovery reference in search or export", () => {
+  const chat = reduceAll("chat", [
+    {
+      at: 1,
+      type: "update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: {
+          type: "text",
+          text: "[shaken ~400 tokens \u2014 recover: local://11.log (region 377)]",
+        },
+      },
+    },
+  ]);
+  expect(kinds("messages", chat.items)).toEqual(["reminder"]);
+  expect(findInChat(chat, "400 tokens", undefined)).toHaveLength(1);
+  expect(findInChat(chat, "local://11.log", undefined)).toEqual([]);
+  expect(chatToMarkdown("Build", chat.items, undefined)).toBe(
+    "# Build\n\n> **Context shortened:** Oh My Pi left about 400 tokens out of the context it sent to the agent.\n",
+  );
+});
+
 describe("projectTimeline", () => {
   it("shows every step separately in Everything, with details open", () => {
     const blocks = projectTimeline(turn(), detailOf("everything"), false);

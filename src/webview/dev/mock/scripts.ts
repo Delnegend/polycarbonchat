@@ -214,6 +214,17 @@ export function everythingScript(): SessionEventBody[] {
         },
       },
     },
+    {
+      type: "update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        messageId: "jobs-notice",
+        content: {
+          type: "text",
+          text: '<system-notice id="jobs">2 background jobs have completed.\n\nThe build and test jobs are ready to review.\n</system-notice>',
+        },
+      },
+    },
     ...withoutReady(richScript()),
     ...withoutReady(markdownScript()),
     ...withoutReady(mermaidScript()),
