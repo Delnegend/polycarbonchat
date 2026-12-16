@@ -15,11 +15,11 @@
     "standardwebhooks": "~1.3.0",
   },
   "packages": {
-    "@agentclientprotocol/claude-agent-acp": ["@agentclientprotocol/claude-agent-acp@0.115.1", "", { "dependencies": { "@agentclientprotocol/sdk": "2.12.1", "@anthropic-ai/claude-agent-sdk": "0.3.337", "diff": "9.0.0", "zod": "4.6.7" }, "bin": { "claude-agent-acp": "dist/index.js" } }, "sha512-cPQk16FP5D5vEpDrvbUr6tyAe7bZnkIYjvDbiQj0uY1CVcIbZoFwLcfQ51m9RJq+XzkwNeEbSXI1026LTyy+Tw=="],
+    "@agentclientprotocol/claude-agent-acp": ["@agentclientprotocol/claude-agent-acp@0.116.0", "", { "dependencies": { "@agentclientprotocol/sdk": "2.13.2", "@anthropic-ai/claude-agent-sdk": "0.3.337", "diff": "9.0.0", "zod": "4.6.7" }, "bin": { "claude-agent-acp": "dist/index.js" } }, "sha512-FrdoI0OFT3HOVCAcrjptM9dLjbmnEHrEIccFlITXra3IAAzWRZLoGdl1kfDUt5EnIs4WF0tV/dsTUBiyhQI2zg=="],
 
     "@agentclientprotocol/codex-acp": ["@agentclientprotocol/codex-acp@2.13.0", "", { "dependencies": { "@agentclientprotocol/sdk": "~2.12.0", "@openai/codex": "^0.172.0", "cross-spawn": "^7.0.6", "diff": "^9.0.0", "open": "^11.0.1", "vscode-jsonrpc": "^9.0.1", "zod": "^4.0.0" }, "bin": { "codex-acp": "dist/index.js" } }, "sha512-qOQd2/H2o7vILcjkSome6njdXgBym5wg8csZCucDuPzgyuy4zkLpuGjrgM+XvpkLEt7zEizXg8bMKOhXhsV4ZQ=="],
 
-    "@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@2.12.1", "", { "peerDependencies": { "@modelcontextprotocol/server": "^2.4.0", "zod": "^3.25.76 || ^4.0.0" }, "optionalPeers": ["@modelcontextprotocol/server"] }, "sha512-STHv/LxeTJaJyZkEsz0HxMxNY3Vmqflh4IZiJcmn/1XdzVRtV8Mte5AKbyNycK4eNav8/B20ThkzVxi2E8jmEg=="],
+    "@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@2.13.2", "", { "peerDependencies": { "@modelcontextprotocol/server": "^2.4.0", "zod": "^3.25.76 || ^4.0.0" }, "optionalPeers": ["@modelcontextprotocol/server"] }, "sha512-In+QiV+B2u5O4vC1TVTxRojsy+aFI8wdFJOUC7x9n2MdUzpRv6G2mR1O8kxAYhoIChVyTrrfTbi/cCcumWgqSQ=="],
 
     "@anthropic-ai/claude-agent-sdk": ["@anthropic-ai/claude-agent-sdk@0.3.337", "", { "optionalDependencies": { "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.337", "@anthropic-ai/claude-agent-sdk-darwin-x64": "0.3.337", "@anthropic-ai/claude-agent-sdk-linux-arm64": "0.3.337", "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "0.3.337", "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.337", "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "0.3.337", "@anthropic-ai/claude-agent-sdk-win32-arm64": "0.3.337", "@anthropic-ai/claude-agent-sdk-win32-x64": "0.3.337" }, "peerDependencies": { "@anthropic-ai/sdk": ">=0.93.0", "@modelcontextprotocol/sdk": "^1.29.0", "zod": "^4.0.0" } }, "sha512-hYyN5haRBmiYwIoGeOfpZ7NiboSXBk7rK1rUwzIMagiLXqJEiCjIw5ifZzg1OwhFwdSEcPnDJbX5vTuUq7QIyQ=="],
 
@@ -278,6 +278,8 @@
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "zod-to-json-schema": ["zod-to-json-schema@3.25.2", "", { "peerDependencies": { "zod": "^3.25.28 || ^4" } }, "sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA=="],
+
+    "@agentclientprotocol/codex-acp/@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@2.12.1", "", { "peerDependencies": { "@modelcontextprotocol/server": "^2.4.0", "zod": "^3.25.76 || ^4.0.0" }, "optionalPeers": ["@modelcontextprotocol/server"] }, "sha512-STHv/LxeTJaJyZkEsz0HxMxNY3Vmqflh4IZiJcmn/1XdzVRtV8Mte5AKbyNycK4eNav8/B20ThkzVxi2E8jmEg=="],
 
     "body-parser/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
