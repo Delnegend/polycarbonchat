@@ -837,14 +837,21 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
     case "error": {
       // The failure often shows up twice: once as a plain reply the agent streamed before the turn ended, and
       // once as this error. Keep the error card; drop a trailing reply that carries the same (or its core) text.
+      // The reply of a failed turn may not be last (the stop reason of a refused turn is its own row), so look
+      // back over the rows the turn itself added: only those can be the failure restated.
       let items = state.items;
-      const last = items.at(-1);
-      if (last?.kind === "assistant" && !last.tookMs) {
+      const turnEnd = items.findLastIndex((i) => i.kind === "user");
+      for (let i = items.length - 1; i > turnEnd; i--) {
+        const item: TimelineItem | undefined = items[i];
+        if (item?.kind !== "assistant" || item.tookMs !== undefined) continue;
         const flat = (text: string) => text.replace(/\s+/g, " ").trim();
         const message = flat(event.message);
-        const streamed = flat(last.text);
+        const streamed = flat(item.text);
         // A provider error repeats verbatim; the agent's own wrapper keeps only the provider's message.
-        if (streamed.includes(message) || message.includes(streamed)) items = items.slice(0, -1);
+        if (streamed.includes(message) || message.includes(streamed)) {
+          items = items.slice(0, i).concat(items.slice(i + 1));
+          break;
+        }
       }
       const [id, seq] = nextId(state, "error");
       const next = push(

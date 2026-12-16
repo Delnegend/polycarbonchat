@@ -73,6 +73,34 @@ describe("reduceSession", () => {
     expect(state.items.map((i) => i.kind)).toEqual(["user", "error"]);
   });
 
+  it("drops the streamed failure sitting behind a stop notice of the same turn", () => {
+    const state = reduceAll("s", [
+      ev({ type: "user_prompt", messageId: "m1", text: "hi", attachments: [] }),
+      ev({
+        type: "update",
+        update: { sessionUpdate: "tool_call", toolCallId: "t1", title: "Run", kind: "execute" },
+      }),
+      chunk("400 BadRequestError: the model fell over"),
+      ev({ type: "turn_end", stopReason: "refusal" }),
+      ev({
+        type: "update",
+        update: { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" },
+      }),
+    ]);
+    expect(state.items.map((i) => i.kind)).toEqual(["user", "tool", "notice", "error"]);
+  });
+
+  it("keeps a genuine answer that sits behind a stop notice", () => {
+    const state = reduceAll("s", [
+      ev({ type: "user_prompt", messageId: "m1", text: "hi", attachments: [] }),
+      ev({
+        type: "update",
+        update: { sessionUpdate: "tool_call", toolCallId: "t1", title: "Run", kind: "execute" },
+      }),
+    ]);
+    expect(state.items[0]).toMatchObject({ kind: "tool", id: "x", status: "failed" });
+  });
+
   it("merges tool call updates into the original call", () => {
     const state = reduceAll("s", [
       ev({
