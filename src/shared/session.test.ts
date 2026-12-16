@@ -113,6 +113,21 @@ describe("reduceSession", () => {
     ]);
   });
 
+  it("drops the streamed failure even when the error re-escapes its quotes", () => {
+    // A failure carried through JSON arrives with every quote re-escaped (`\"`), so a plain
+    // substring match misses it and the chat showed the failure twice.
+    const provider = `400 litellm.BadRequestError: Hosted_vllmException - {"error":{"message":"Invalid JSON data: field 'body.input' refused","code":400}} No fallback model group found.`;
+    const state = reduceAll("s", [
+      ev({ type: "user_prompt", messageId: "m1", text: "hi", attachments: [] }),
+      chunk(provider),
+      ev({
+        type: "error",
+        message: `Internal error: Provider request failed: ${provider.replace(/"/g, '\\"')}`,
+      }),
+    ]);
+    expect(state.items.map((i) => i.kind)).toEqual(["user", "error"]);
+  });
+
   it("merges tool call updates into the original call", () => {
     const state = reduceAll("s", [
       ev({

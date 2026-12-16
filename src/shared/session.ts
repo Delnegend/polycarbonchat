@@ -844,9 +844,10 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       for (let i = items.length - 1; i > turnEnd; i--) {
         const item: TimelineItem | undefined = items[i];
         if (item?.kind !== "assistant" || item.tookMs !== undefined) continue;
-        const flat = (text: string) => text.replace(/\s+/g, " ").trim();
-        const message = flat(event.message);
-        const streamed = flat(item.text);
+        // Comparison ignores whitespace and backslash escapes: the copy inside an error often comes from JSON,
+        // where every quote of the agent's text is re-escaped (`\"`).
+        const message = event.message.replace(/\\/g, "").replace(/\s+/g, " ").trim();
+        const streamed = item.text.replace(/\\/g, "").replace(/\s+/g, " ").trim();
         // A provider error repeats verbatim; the agent's own wrapper keeps only the provider's message.
         if (streamed.includes(message) || message.includes(streamed)) {
           items = items.slice(0, i).concat(items.slice(i + 1));
