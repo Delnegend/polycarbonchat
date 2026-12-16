@@ -12,13 +12,12 @@ import {
 import { AttachmentGroup } from "@/components/ui/attachment";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Spinner } from "@/components/ui/spinner";
 import { bridge } from "@/lib/bridge";
 import { droppedFiles, MAX_IMAGE_BYTES, uriListOf } from "@/lib/drop";
-import { formatBytes, bytesOfBase64 } from "@/lib/format";
+import { bytesOfBase64, formatBytes } from "@/lib/format";
 import { browse, type Browsing } from "@/lib/prompt-history";
 import { promptHistory } from "@/lib/prompt-history-store";
-import { HOME_DRAFT, actions, useStore } from "@/lib/store";
+import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Attachment as AttachmentData } from "@shared/protocol";
 import { activeNextPrompt } from "@shared/session";
@@ -75,21 +74,15 @@ function PendingAttachments({
   );
 }
 
-export function Composer({ sessionId }: { sessionId: string | null }) {
-  const session = useStore((s) => (sessionId ? s.states[sessionId] : undefined));
+export function Composer({ sessionId }: { sessionId: string }) {
+  const session = useStore((s) => s.states[sessionId]);
   const attachments = useStore((s) => s.attachments);
   const cwd = useStore((s) => s.context?.cwd);
-  const creating = useStore((s) => !sessionId && !!s.creating);
-  const opening = useStore((s) => sessionId !== null && s.opening === sessionId);
-  const selectedAgentId = useStore((s) => s.selectedAgentId);
-  const agents = useStore((s) => s.agents);
-  const activeAgentId = useStore((s) => (sessionId ? s.metas[sessionId]?.agentId : null));
-  const agent = agents.find((a) => a.id === (activeAgentId ?? selectedAgentId));
+  const agent = useStore((s) => s.agents.find((a) => a.id === s.metas[sessionId]?.agentId));
 
   // Unsent text belongs to the chat it was typed in, and is still there when the user comes back to it.
-  const draftKey = sessionId ?? HOME_DRAFT;
-  const text = useStore((s) => s.drafts[draftKey] ?? "");
-  const setText = (value: string) => actions.setDraft(draftKey, value);
+  const text = useStore((s) => s.drafts[sessionId] ?? "");
+  const setText = (value: string) => actions.setDraft(sessionId, value);
   const composerFocus = useStore((s) => s.composerFocus);
   const [dragging, setDragging] = useState(false);
   const [caret, setCaret] = useState(0);
@@ -106,7 +99,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
   // Going to another chat leaves any browsing of earlier prompts behind.
   useEffect(() => {
     browsing.current = null;
-  }, [draftKey]);
+  }, [sessionId]);
 
   // Something outside the box (editing a sent message) wants the cursor in it, at the end of the text.
   useEffect(() => {
@@ -195,21 +188,16 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
     input.current?.focus();
   };
 
-  const canSend =
-    (text.trim().length > 0 || attachments.length > 0) && !creating && !opening && !blocked;
+  const canSend = (text.trim().length > 0 || attachments.length > 0) && !blocked;
 
   const send = () => {
     if (!canSend) return;
     const body = text.trim();
-    if (sessionId && running) {
+    if (running) {
       // The agent is still working: the message waits, and goes when it is done.
       if (!actions.enqueue(sessionId, body, attachments)) return;
-    } else if (sessionId) {
-      actions.prompt(sessionId, body, attachments);
-    } else if (agent) {
-      if (!actions.startWithPrompt(agent.id, body, attachments)) return;
     } else {
-      return;
+      actions.prompt(sessionId, body, attachments);
     }
     browsing.current = null;
     setText("");
@@ -259,7 +247,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       send();
       return;
     }
-    if (e.key === "Escape" && running && sessionId) {
+    if (e.key === "Escape" && running) {
       e.preventDefault();
       actions.cancel(sessionId);
       return;
@@ -345,11 +333,9 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
 
   // What the agent expects the user to send next, offered in the empty box (Tab fills it in).
   const nextPrompt = session ? activeNextPrompt(session) : null;
-  const placeholder = sessionId
-    ? running
-      ? "The agent is working…  Enter to send this next"
-      : "Ask anything…  @ to add files, / for commands"
-    : "What should we work on?";
+  const placeholder = running
+    ? "The agent is working…  Enter to send this next"
+    : "Ask anything…  @ to add files, / for commands";
 
   return (
     <div
@@ -374,7 +360,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
         />
       )}
       <div className="rounded-xl bg-background shadow-raised transition-shadow focus-within:shadow-[0_0_0_1px_var(--ring),var(--shadow-raised)]">
-        {sessionId && <QueuedMessages sessionId={sessionId} />}
+        <QueuedMessages sessionId={sessionId} />
         <PendingAttachments attachments={attachments} cwd={cwd} />
         {/* One row: add files, the text, send. The buttons stay level with the last line as the text grows. */}
         <div className="flex items-end gap-0.5 p-1.5">
@@ -411,7 +397,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
             {session && <ContextMeter usage={session.usage} />}
-            {running && sessionId ? (
+            {running ? (
               <Button
                 size="icon-sm"
                 variant="secondary"
@@ -429,7 +415,7 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
                 disabled={!canSend}
                 onClick={send}
               >
-                {creating ? <Spinner className="size-3.5" /> : <ArrowUpIcon />}
+                <ArrowUpIcon />
               </Button>
             )}
           </div>
@@ -442,10 +428,10 @@ export function Composer({ sessionId }: { sessionId: string | null }) {
       )}
       {/* Mode, model and reasoning sit below the box, so the box itself stays uncluttered. */}
       <div className="flex min-w-0 items-center gap-0.5 px-1 pt-1.5 empty:hidden">
-        {sessionId && session && (
+        {session && agent && (
           <ConfigPills
             sessionId={sessionId}
-            agentId={activeAgentId ?? ""}
+            agentId={agent.id}
             modes={session.modes}
             configOptions={session.configOptions}
           />

@@ -75,11 +75,9 @@ export type Store = {
   browserMcp: boolean;
   /** The agent chosen on the start page. */
   selectedAgentId: string | null;
-  /** A prompt typed on the start page, sent as soon as its new session exists. */
-  pendingPrompt: { text: string; attachments: Attachment[] } | null;
   /** The names and pins the user gave chats. */
   marks: Marks;
-  /** Unsent text for each chat (and for the start page, under `HOME_DRAFT`), kept across reloads. */
+  /** Unsent text for each chat, kept across reloads. */
   drafts: Drafts;
   /** Goes up whenever something outside the chat box wants the cursor in it. */
   composerFocus: number;
@@ -95,9 +93,6 @@ export type Store = {
     attachments: Attachment[];
   } | null;
 };
-
-/** Where the start page's unsent text is kept. */
-export const HOME_DRAFT = "home";
 
 export const useStore = create<Store>(() => ({
   initialized: false,
@@ -129,7 +124,6 @@ export const useStore = create<Store>(() => ({
   alerts: { sound: true, notification: true },
   browserMcp: false,
   selectedAgentId: null,
-  pendingPrompt: null,
   marks: NO_MARKS,
   drafts: readDrafts(bridge.load("drafts")),
   composerFocus: 0,
@@ -270,22 +264,6 @@ function sendPrompt(sessionId: string, text: string, attachments: Attachment[]):
   });
   const active = get().active;
   if (active?.sessionId === sessionId) persistActive(active);
-}
-
-function requestNew(agentId: string, pendingPrompt: Store["pendingPrompt"] = null): boolean {
-  const s = get();
-  if (s.creating) return false;
-  const focusId = crypto.randomUUID();
-  set({
-    creating: focusId,
-    navigationId: focusId,
-    opening: null,
-    ...(s.opening === s.active?.sessionId ? { active: null } : {}),
-    pendingPrompt,
-    ...(pendingPrompt ? { attachments: [] } : {}),
-  });
-  bridge.post({ type: "session/new", agentId, focusId });
-  return true;
 }
 
 export function handleHostMessage(message: HostToWebview): void {
@@ -456,7 +434,8 @@ export function handleHostMessage(message: HostToWebview): void {
         set({
           active,
           selectedAgentId: meta.agentId,
-          ...(navigated ? { opening: null, navigationId: null } : {}),
+          ...(navigated || !focusId ? { opening: null, navigationId: null } : {}),
+          ...(created ? { creating: null } : {}),
           ...(!focusId ? { forking: null } : {}),
           ...(!s.states[message.sessionId]
             ? {
@@ -466,13 +445,7 @@ export function handleHostMessage(message: HostToWebview): void {
         });
       }
       if (edited) applyPendingEdit(message.sessionId);
-      if (created) {
-        set({ creating: null, pendingPrompt: null });
-        // A submitted prompt belongs to its new chat even if the user has since navigated elsewhere.
-        if (s.pendingPrompt) {
-          sendPrompt(message.sessionId, s.pendingPrompt.text, s.pendingPrompt.attachments);
-        }
-      }
+      if (created && !navigated && !edited) set({ creating: null });
       return;
     }
     case "composer/attach":
@@ -492,7 +465,7 @@ export function handleHostMessage(message: HostToWebview): void {
         s.navigationId === focusId && s.opening !== null && s.opening === s.active?.sessionId;
       if (failedOpen) persistActive(null);
       set({
-        ...(s.creating === focusId ? { creating: null, pendingPrompt: null } : {}),
+        ...(s.creating === focusId ? { creating: null } : {}),
         ...(s.pendingEdit?.focusId === focusId ? { pendingEdit: null } : {}),
         ...(s.navigationId === focusId ? { opening: null, navigationId: null } : {}),
         ...(failedOpen ? { active: null } : {}),
@@ -541,10 +514,6 @@ export const actions = {
   authenticate(agentId: string, methodId: string): void {
     bridge.post({ type: "agent/authenticate", agentId, methodId });
   },
-  /** Starts a session and sends the first prompt into it once it exists. */
-  startWithPrompt(agentId: string, text: string, attachments: Attachment[]): boolean {
-    return requestNew(agentId, { text, attachments });
-  },
   selectAgent(agentId: string): void {
     set({ selectedAgentId: agentId });
     actions.newChat();
@@ -573,7 +542,7 @@ export const actions = {
   newChat(): void {
     const s = get();
     const agentId = s.selectedAgentId ?? s.defaultAgentId;
-    if (!agentId) return;
+    if (!agentId || s.creating) return;
     const empty = Object.values(s.metas).find(
       (m) =>
         m.agentId === agentId && s.opening !== m.sessionId && isEmptySession(s.states[m.sessionId]),
@@ -581,7 +550,14 @@ export const actions = {
     if (empty) {
       if (empty.sessionId !== s.active?.sessionId) actions.openSession(empty);
     } else if (s.agents.find((a) => a.id === agentId)?.status === "ready") {
-      requestNew(agentId);
+      const focusId = crypto.randomUUID();
+      set({
+        creating: focusId,
+        navigationId: focusId,
+        opening: null,
+        ...(s.opening === s.active?.sessionId ? { active: null } : {}),
+      });
+      bridge.post({ type: "session/new", agentId, focusId });
     } else {
       persistActive(null);
       set({ active: null, opening: null, navigationId: null });

@@ -263,43 +263,20 @@ describe("sending a message", () => {
 });
 
 describe("session focus", () => {
-  it("sends a first prompt exactly once, only to the new chat that answered its request", () => {
-    const attachment = { type: "file", path: "/w/a.ts", name: "a.ts" } as const;
-    const incoming = { type: "file", path: "/w/b.ts", name: "b.ts" } as const;
-    expect(actions.startWithPrompt("agent", "my first prompt", [attachment])).toBe(true);
-    expect(actions.startWithPrompt("agent", "double click", [])).toBe(false);
-    const created = sent.posted.find((m) => m.type === "session/new")!;
-    actions.openSession(meta("history"));
-    const opened = sent.posted.find((m) => m.type === "session/open")!;
-    openWorkingChat("history");
-    handleHostMessage({ type: "session/focus", sessionId: "history", focusId: opened.focusId });
-    openWorkingChat("other-view");
-    handleHostMessage({ type: "session/focus", sessionId: "other-view" });
-    expect(prompts()).toEqual([]);
-    expect(useStore.getState().creating).toBe(created.focusId);
-
-    handleHostMessage({ type: "composer/attach", attachment: incoming });
-    handleHostMessage({ type: "session/snapshot", meta: meta("my-new-chat"), events: [] });
-    const answer = {
-      type: "session/focus",
-      sessionId: "my-new-chat",
-      focusId: created.focusId,
-    } as const;
-    handleHostMessage(answer);
-    handleHostMessage(answer);
-    expect(prompts()).toEqual([
-      expect.objectContaining({
-        sessionId: "my-new-chat",
-        text: "my first prompt",
-        attachments: [attachment],
-      }),
-    ]);
-    expect(useStore.getState()).toMatchObject({
-      active: { sessionId: "other-view" },
-      pendingPrompt: null,
-      attachments: [incoming],
+  it("waits for the new chat to finish opening even after its initial snapshot arrives", () => {
+    useStore.setState({
+      selectedAgentId: "agent",
+      agents: [{ id: "agent", name: "Claude Code", status: "ready" }],
     });
-    expect(sent.saved.active).toMatchObject({ sessionId: "other-view" });
+    actions.newChat();
+    const created = sent.posted.find((m) => m.type === "session/new")!;
+    handleHostMessage({ type: "session/snapshot", meta: meta("new"), events: [] });
+    actions.newChat();
+    expect(sent.posted).toEqual([created]);
+    expect(useStore.getState()).toMatchObject({ creating: created.focusId, active: null });
+
+    handleHostMessage({ type: "session/focus", sessionId: "new", focusId: created.focusId });
+    expect(useStore.getState()).toMatchObject({ creating: null, active: { sessionId: "new" } });
   });
 
   it("requests the transcript when a broadcast focuses a chat known only by its metadata", () => {
@@ -327,8 +304,12 @@ describe("session focus", () => {
     expect(useStore.getState().opening).toBeNull();
   });
 
-  it("clears a first prompt only for its own failure, not a concurrent open failure", () => {
-    actions.startWithPrompt("agent", "my first prompt", []);
+  it("clears creation only for its own failure, not a concurrent open failure", () => {
+    useStore.setState({
+      selectedAgentId: "agent",
+      agents: [{ id: "agent", name: "Claude Code", status: "ready" }],
+    });
+    actions.newChat();
     const created = sent.posted.find((m) => m.type === "session/new")!;
     actions.openSession(meta("removed"));
     const opened = sent.posted.find((m) => m.type === "session/open")!;
@@ -341,7 +322,7 @@ describe("session focus", () => {
     expect(useStore.getState()).toMatchObject({
       active: null,
       opening: null,
-      pendingPrompt: { text: "my first prompt" },
+      creating: created.focusId,
     });
     handleHostMessage({
       type: "toast",
@@ -349,8 +330,9 @@ describe("session focus", () => {
       message: "Cannot create",
       focusId: created.focusId,
     });
-    expect(useStore.getState()).toMatchObject({ creating: null, pendingPrompt: null });
-    expect(prompts()).toEqual([]);
+    expect(useStore.getState()).toMatchObject({ creating: null, active: null });
+    actions.newChat();
+    expect(sent.posted.filter((m) => m.type === "session/new")).toHaveLength(2);
   });
 });
 

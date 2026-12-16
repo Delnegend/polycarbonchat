@@ -7,8 +7,8 @@ import { relativeTime } from "@/lib/format";
 import { actions, allSessions, sessionTitle, useStore } from "@/lib/store";
 
 import { AgentSuggestions } from "./agent-suggestions";
-import { StatusDot } from "./status-dot";
 import { Logo } from "./logo";
+import { StatusDot } from "./status-dot";
 
 /** The start page: pick an agent, type a task, or jump back into a recent chat. */
 export function Home({ draft = false }: { draft?: boolean }) {
@@ -130,11 +130,20 @@ export function Home({ draft = false }: { draft?: boolean }) {
             <Spinner className="size-3.5" /> Starting {agent.name}…
           </div>
         )}
-        {agent && agent.status === "ready" && recent.length === 0 && store.listing[agent.id] && (
-          <div className="flex items-center gap-2 text-ui text-faint">
-            <StatusDot status="ready" /> {agent.name} is ready
+        {!draft && store.creating !== null && store.creating === store.navigationId && (
+          <div role="status" className="flex items-center gap-2 text-ui text-muted-foreground">
+            <Spinner className="size-3.5" /> Opening chat…
           </div>
         )}
+        {agent &&
+          agent.status === "ready" &&
+          !store.creating &&
+          recent.length === 0 &&
+          store.listing[agent.id] && (
+            <div className="flex items-center gap-2 text-ui text-faint">
+              <StatusDot status="ready" /> {agent.name} is ready
+            </div>
+          )}
       </div>
     </div>
   );

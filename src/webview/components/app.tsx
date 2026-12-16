@@ -22,10 +22,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const agentId = useStore((s) => s.metas[sessionId]?.agentId);
   const opening = useStore((s) => s.opening === sessionId);
   const agentStatus = useStore((s) => s.agents.find((a) => a.id === agentId)?.status);
-  // The chat box waits for the agent it belongs to: unknown (the chat's meta has not arrived), not yet
-  // started, or starting all mean it is not usable, and showing it would flash a box that cannot send.
-  const showComposer =
-    agentStatus !== undefined && agentStatus !== "idle" && agentStatus !== "starting";
+  const creating = useStore((s) => s.creating !== null && s.creating === s.navigationId);
+  // Agent readiness only means it can open a chat. Wait for the current navigation to finish too.
+  const showComposer = agentStatus === "ready" && !opening && !creating;
 
   if (!session) {
     return (
@@ -80,6 +79,14 @@ function SessionView({ sessionId }: { sessionId: string }) {
         <ElicitationDock session={session} />
         {/* "Messages only" means just the prompt, the answer and one status line. */}
         <PlanDock plan={detail === "messages" ? null : session.plan} />
+        {creating && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 text-ui text-muted-foreground"
+          >
+            <Spinner className="size-3.5" /> Opening chat…
+          </div>
+        )}
         {showComposer && <Composer sessionId={sessionId} />}
       </Dock>
     </>
@@ -100,8 +107,6 @@ export function App() {
   useBionicWeights();
   const initialized = useStore((s) => s.initialized);
   const sessionId = useStore((s) => s.active?.sessionId ?? null);
-  const agentStatus = useStore((s) => s.agents.find((a) => a.id === s.selectedAgentId)?.status);
-  const showComposer = agentStatus && agentStatus !== "idle" && agentStatus !== "starting";
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -114,14 +119,7 @@ export function App() {
         ) : sessionId ? (
           <SessionView sessionId={sessionId} />
         ) : (
-          <>
-            <Home />
-            {showComposer && (
-              <Dock>
-                <Composer sessionId={null} />
-              </Dock>
-            )}
-          </>
+          <Home />
         )}
         <Toaster />
       </div>
