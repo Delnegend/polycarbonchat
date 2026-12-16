@@ -5,15 +5,15 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
-  type DragEvent,
   type KeyboardEvent,
+  type DragEvent as ReactDragEvent,
 } from "react";
 
 import { AttachmentGroup } from "@/components/ui/attachment";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { bridge } from "@/lib/bridge";
-import { droppedFiles, MAX_IMAGE_BYTES, uriListOf } from "@/lib/drop";
+import { MAX_IMAGE_BYTES } from "@/lib/drop";
 import { bytesOfBase64, formatBytes } from "@/lib/format";
 import { browse, type Browsing } from "@/lib/prompt-history";
 import { promptHistory } from "@/lib/prompt-history-store";
@@ -84,6 +84,7 @@ export function Composer({ sessionId }: { sessionId: string }) {
   const text = useStore((s) => s.drafts[sessionId] ?? "");
   const setText = (value: string) => actions.setDraft(sessionId, value);
   const composerFocus = useStore((s) => s.composerFocus);
+  const droppedImages = useStore((s) => s.droppedImages);
   const [dragging, setDragging] = useState(false);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<FileHit[]>([]);
@@ -313,23 +314,24 @@ export function Composer({ sessionId }: { sessionId: string }) {
     }
   };
 
-  const carriesFiles = (e: DragEvent) =>
-    ["Files", "text/uri-list", "resourceurls"].some((type) => e.dataTransfer.types.includes(type));
-
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setDragging(false);
-    const files = droppedFiles(uriListOf((type) => e.dataTransfer.getData(type)));
-    for (const file of files) actions.addAttachment({ type: "file", ...file });
-    if (files.length > 0) return;
-    const dropped = [...e.dataTransfer.files];
-    void addImages(dropped).then((tookImages) => {
-      // A file from outside VS Code has no path the agent could use: only pictures can be sent that way.
-      if (!tookImages && dropped.length > 0) {
-        actions.notify("info", "Hold Shift while dragging a file from the Explorer to attach it.");
+  // A file dropped anywhere in the window leaves its images here (`actions.dropFiles`); read them in and
+  // clear the handoff. A file from outside VS Code has no path the agent could use: only pictures can be
+  // sent that way, and a file address dropped without Shift lands on the editor, not here.
+  useEffect(() => {
+    if (droppedImages.length === 0) return;
+    actions.clearDroppedImages();
+    void addImages(droppedImages).then((tookImages) => {
+      if (!tookImages) {
+        actions.notify(
+          "info",
+          "Only images can be attached from outside the workspace. Drag a file from the Explorer to attach it.",
+        );
       }
     });
-  };
+  }, [droppedImages]);
+
+  const carriesFiles = (e: ReactDragEvent) =>
+    ["Files", "text/uri-list", "resourceurls"].some((type) => e.dataTransfer.types.includes(type));
 
   // What the agent expects the user to send next, offered in the empty box (Tab fills it in).
   const nextPrompt = session ? activeNextPrompt(session) : null;
@@ -348,7 +350,13 @@ export function Composer({ sessionId }: { sessionId: string }) {
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
       }}
-      onDrop={onDrop}
+      onDrop={(e) => {
+        // The overlay would answer this drop too; stop it, so the files attach once.
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+        actions.dropFiles(e.dataTransfer);
+      }}
     >
       {suggestionsOpen && (
         <Suggestions

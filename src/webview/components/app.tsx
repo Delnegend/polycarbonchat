@@ -6,6 +6,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { actions, useStore } from "@/lib/store";
 import { hiddenActivity } from "@/lib/tools";
 import { detailOf } from "@shared/detail";
+import { DropOverlay } from "./chat/drop-overlay";
 
 import { Composer } from "./chat/composer";
 import { PermissionDock, PlanDock } from "./chat/docks";
@@ -111,6 +112,7 @@ export function App() {
   return (
     <TooltipProvider delayDuration={400}>
       <div className="@container flex h-full flex-col">
+        <DropOverlay />
         <Header />
         {!initialized ? (
           <div className="flex flex-1 items-center justify-center text-muted-foreground">

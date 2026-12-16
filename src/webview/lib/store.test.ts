@@ -589,6 +589,32 @@ describe("unsent text", () => {
   });
 });
 
+describe("files dropped into the window", () => {
+  const dataTransfer = (uriList = "", files: File[] = []) =>
+    ({
+      getData: (type: string) => (type === "text/uri-list" ? uriList : ""),
+      types: uriList ? ["text/uri-list"] : ["Files"],
+      files,
+    }) as unknown as DataTransfer;
+
+  it("attaches the file addresses a drag carries", () => {
+    actions.dropFiles(dataTransfer("file:///w/a.ts\nfile:///w/b.ts"));
+    expect(useStore.getState().attachments).toEqual([
+      { type: "file", path: "/w/a.ts", name: "a.ts" },
+      { type: "file", path: "/w/b.ts", name: "b.ts" },
+    ]);
+  });
+
+  it("keeps images from a file drop for the composer to read in", () => {
+    const image = new File(["x"], "pic.png", { type: "image/png" });
+    actions.dropFiles(dataTransfer("", [image]));
+    expect(useStore.getState().droppedImages).toEqual([image]);
+    expect(useStore.getState().attachments).toEqual([]);
+    actions.clearDroppedImages();
+    expect(useStore.getState().droppedImages).toEqual([]);
+  });
+});
+
 describe("names and pins", () => {
   const chat = { agentId: "agent", sessionId: "s1" };
 

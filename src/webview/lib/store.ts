@@ -24,6 +24,7 @@ import { create } from "zustand";
 
 import { bridge } from "./bridge";
 import { readDrafts, withDraft, type Drafts } from "./drafts";
+import { droppedFiles, uriListOf } from "./drop";
 import { editBlocked, planEdit, type EditPlan } from "./edit";
 import { promptHistory } from "./prompt-history-store";
 import { endedCleanly, enqueue, type QueuedMessage } from "./queue";
@@ -81,6 +82,8 @@ export type Store = {
   drafts: Drafts;
   /** Goes up whenever something outside the chat box wants the cursor in it. */
   composerFocus: number;
+  /** Images from a file dropped anywhere in the window, waiting for the composer to read them in. */
+  droppedImages: File[];
   /** Messages written while the agent was working, by chat, to be sent as its turn ends. */
   queued: Record<string, QueuedMessage[]>;
   /**
@@ -127,6 +130,7 @@ export const useStore = create<Store>(() => ({
   marks: NO_MARKS,
   drafts: readDrafts(bridge.load("drafts")),
   composerFocus: 0,
+  droppedImages: [],
   queued: {},
   pendingEdit: null,
 }));
@@ -675,6 +679,17 @@ export const actions = {
   },
   addAttachment(attachment: Attachment): void {
     set((s) => ({ attachments: addAttachment(s.attachments, attachment) }));
+  },
+  /** Attaches the files a drag into the window carries (see `DropOverlay` and the composer's own drop). */
+  dropFiles(list: DataTransfer): void {
+    for (const file of droppedFiles(uriListOf((type) => list.getData(type)))) {
+      actions.addAttachment({ type: "file", ...file });
+    }
+    const images = [...list.files].filter((f) => f.type.startsWith("image/"));
+    if (images.length > 0) set({ droppedImages: images });
+  },
+  clearDroppedImages(): void {
+    set({ droppedImages: [] });
   },
   removeAttachment(index: number): void {
     set((s) => ({ attachments: s.attachments.filter((_, i) => i !== index) }));
