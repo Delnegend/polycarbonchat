@@ -83,8 +83,8 @@ describe("reduceSession", () => {
       chunk("400 BadRequestError: the model fell over"),
       ev({ type: "turn_end", stopReason: "refusal" }),
       ev({
-        type: "update",
-        update: { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" },
+        type: "error",
+        message: "Internal error: 400 BadRequestError: the model fell over (type=400)",
       }),
     ]);
     expect(state.items.map((i) => i.kind)).toEqual(["user", "tool", "notice", "error"]);
@@ -97,8 +97,20 @@ describe("reduceSession", () => {
         type: "update",
         update: { sessionUpdate: "tool_call", toolCallId: "t1", title: "Run", kind: "execute" },
       }),
+      chunk("Here is what I found"),
+      ev({ type: "turn_end", stopReason: "refusal" }),
+      ev({
+        type: "error",
+        message: "Internal error: 400 BadRequestError: the model fell over (type=400)",
+      }),
     ]);
-    expect(state.items[0]).toMatchObject({ kind: "tool", id: "x", status: "failed" });
+    expect(state.items.map((i) => i.kind)).toEqual([
+      "user",
+      "tool",
+      "assistant",
+      "notice",
+      "error",
+    ]);
   });
 
   it("merges tool call updates into the original call", () => {
