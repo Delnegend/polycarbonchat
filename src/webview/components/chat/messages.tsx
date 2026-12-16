@@ -100,11 +100,17 @@ export function ThoughtBlock({
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const hasText = item.text.trim().length > 0;
   const searched = useSearchFocus();
-  const searchedOpen = useSearchOpen(searched === item.id && hasText);
+  const { open: searchedOpen, onOpenChange } = useSearchOpen(searched === item.id && hasText);
   const open = userOpen ?? (searchedOpen || defaultOpen || !finished);
 
   return (
-    <Collapsible open={open && hasText} onOpenChange={setUserOpen}>
+    <Collapsible
+      open={open && hasText}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        setUserOpen(o);
+      }}
+    >
       <CollapsibleTrigger
         disabled={!hasText}
         className="group/tool flex w-full cursor-pointer items-center gap-2 rounded-md py-1 text-left text-ui"
@@ -206,10 +212,14 @@ export function CompactionRow({ item }: { item: Item<"compaction"> }) {
 
 export function ReminderRow({ item }: { item: Item<"reminder"> }) {
   const searched = useSearchFocus();
-  const open = useSearchOpen(searched === item.id);
+  const { open, onOpenChange } = useSearchOpen(searched === item.id);
 
   return (
-    <Collapsible className="rounded-lg border bg-layer-1 text-ui">
+    <Collapsible
+      open={open}
+      onOpenChange={onOpenChange}
+      className="rounded-lg border bg-layer-1 text-ui"
+    >
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left">
         {item.title ? (
           <InfoIcon className="size-4 shrink-0 text-faint" aria-hidden />

@@ -24,10 +24,10 @@ export function ActivityGroup({
 }) {
   const live = currentActivity(items, cwd, session.subagents);
   const searched = useSearchFocus();
-  const open = useSearchOpen(items.some((i) => i.id === searched));
+  const { open, onOpenChange } = useSearchOpen(items.some((i) => i.id === searched));
 
   return (
-    <Collapsible open={open}>
+    <Collapsible open={open} onOpenChange={onOpenChange}>
       <CollapsibleTrigger className="group/tool flex w-full cursor-pointer items-center gap-2 rounded-md py-1 text-left text-ui">
         <span className="flex size-4 shrink-0 items-center justify-center">
           {live ? (

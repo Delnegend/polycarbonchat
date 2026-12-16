@@ -116,14 +116,21 @@ export function ToolRow({
 
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const searched = useSearchFocus();
-  const searchedOpen = useSearchOpen(searched === item.id && hasBody);
+  const { open: searchedOpen, onOpenChange } = useSearchOpen(searched === item.id && hasBody);
   const open = hasBody && (userOpen ?? (searchedOpen || awaitingPermission || defaultOpen));
 
   const outputText = terminal ? terminal.output : view.text;
   const exit = terminal?.exitStatus;
 
   return (
-    <Collapsible open={open} onOpenChange={setUserOpen} className="min-w-0">
+    <Collapsible
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        setUserOpen(o);
+      }}
+      className="min-w-0"
+    >
       <CollapsibleTrigger
         disabled={!hasBody}
         className={cn(

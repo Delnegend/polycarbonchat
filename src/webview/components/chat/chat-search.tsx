@@ -15,12 +15,17 @@ export const SearchFocusProvider = SearchFocus.Provider;
 /**
  * A match of the chat search on this step opens it, and it stays open afterwards (the user may close it again).
  * The opening happens during render, not in an effect, so the row is already open when the scroll to the match
- * starts. `match` is whether the current search is on this step: usually `searched === item.id`.
+ * starts. `match` is whether the current search is on this step: usually `searched === item.id`. What the user
+ * picks with the trigger wins over both.
  */
-export function useSearchOpen(match: boolean): boolean {
+export function useSearchOpen(match: boolean): {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+} {
   const [opened, setOpened] = useState(false);
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
   if (match && !opened) setOpened(true);
-  return opened;
+  return { open: userOpen ?? opened, onOpenChange: setUserOpen };
 }
 
 /** The attribute the timeline puts on each row, naming the steps inside, so the search can find where a step is. */
