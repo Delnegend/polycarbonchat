@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useState, type DragEvent } from "react";
 
 import { actions } from "@/lib/store";
 
@@ -8,15 +8,10 @@ import { actions } from "@/lib/store";
  * navigating the webview away to the file.
  */
 export function DropOverlay() {
-  const [dragging, setDragging] = useState(false);
-
   // A drag leaves the window without a leave event on any one element: the drag count of the surface itself
-  // (dragenter minus dragleave) is what says when it is over.
+  // (dragenter minus dragleave) is what says when it is over. The veil shows while it is over.
   const [depth, setDepth] = useState(0);
-
-  useEffect(() => {
-    setDragging(depth > 0);
-  }, [depth]);
+  const dragging = depth > 0;
 
   const carriesFiles = (e: DragEvent) =>
     ["Files", "text/uri-list", "resourceurls"].some((type) => e.dataTransfer.types.includes(type));

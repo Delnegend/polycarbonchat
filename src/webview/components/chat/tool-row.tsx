@@ -14,7 +14,7 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
@@ -23,7 +23,7 @@ import { toolView, type ToolItem } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import type { SessionState } from "@shared/session";
 
-import { useSearchFocus } from "./chat-search";
+import { useSearchFocus, useSearchOpen } from "./chat-search";
 import { CopyButton } from "./code-block";
 import { DiffStats, DiffView } from "./diff-view";
 import { TerminalView } from "./terminal-view";
@@ -115,12 +115,10 @@ export function ToolRow({
     view.text.trim().length > 0;
 
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  const open = hasBody && (userOpen ?? (awaitingPermission || defaultOpen));
-  // The chat search shows what a step holds by opening it.
+  // The chat search shows what a step holds by opening it; the user may close it again afterwards.
   const searched = useSearchFocus();
-  useEffect(() => {
-    if (searched === item.id && hasBody) setUserOpen(true);
-  }, [searched, item.id, hasBody]);
+  const searchedOpen = useSearchOpen(searched === item.id && hasBody);
+  const open = hasBody && (userOpen ?? (searchedOpen || awaitingPermission || defaultOpen));
 
   const outputText = terminal ? terminal.output : view.text;
   const exit = terminal?.exitStatus;

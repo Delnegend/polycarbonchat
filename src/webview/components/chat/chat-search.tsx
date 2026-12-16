@@ -12,6 +12,17 @@ const SearchFocus = createContext<string | null>(null);
 export const useSearchFocus = () => useContext(SearchFocus);
 export const SearchFocusProvider = SearchFocus.Provider;
 
+/**
+ * A match of the chat search on this step opens it, and it stays open afterwards (the user may close it again).
+ * The opening happens during render, not in an effect, so the row is already open when the scroll to the match
+ * starts. `match` is whether the current search is on this step: usually `searched === item.id`.
+ */
+export function useSearchOpen(match: boolean): boolean {
+  const [opened, setOpened] = useState(false);
+  if (match && !opened) setOpened(true);
+  return opened;
+}
+
 /** The attribute the timeline puts on each row, naming the steps inside, so the search can find where a step is. */
 export const STEP_ATTR = "data-step-ids";
 const SEP = "\u0001";

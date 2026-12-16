@@ -7,7 +7,7 @@ import {
   RotateCcwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import type { SessionState, TimelineItem } from "@shared/session";
 
 import { AttachmentCard } from "./attachment-card";
-import { useSearchFocus } from "./chat-search";
+import { useSearchFocus, useSearchOpen } from "./chat-search";
 import { Markdown } from "./markdown";
 import { AssistantStatus, UserStatus } from "./message-status";
 
@@ -98,12 +98,11 @@ export function ThoughtBlock({
 }) {
   const finished = item.endedAt !== undefined;
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  const open = userOpen ?? (defaultOpen || !finished);
   const hasText = item.text.trim().length > 0;
   const searched = useSearchFocus();
-  useEffect(() => {
-    if (searched === item.id && hasText) setUserOpen(true);
-  }, [searched, item.id, hasText]);
+  // A match of the chat search on this step opens it; the user may close it again afterwards.
+  const searchedOpen = useSearchOpen(searched === item.id && hasText);
+  const open = userOpen ?? (searchedOpen || defaultOpen || !finished);
 
   return (
     <Collapsible open={open && hasText} onOpenChange={setUserOpen}>
@@ -207,18 +206,11 @@ export function CompactionRow({ item }: { item: Item<"compaction"> }) {
 }
 
 export function ReminderRow({ item }: { item: Item<"reminder"> }) {
-  const [open, setOpen] = useState(false);
   const searched = useSearchFocus();
-  useEffect(() => {
-    if (searched === item.id) setOpen(true);
-  }, [searched, item.id]);
+  const open = useSearchOpen(searched === item.id);
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="rounded-lg border bg-layer-1 text-ui"
-    >
+    <Collapsible className="rounded-lg border bg-layer-1 text-ui">
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left">
         {item.title ? (
           <InfoIcon className="size-4 shrink-0 text-faint" aria-hidden />
