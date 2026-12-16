@@ -46,7 +46,6 @@ export function Suggestions({
             role="option"
             aria-selected={index === active}
             data-active={index === active}
-            // Keep focus in the textarea while picking.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPick(item)}
             onMouseMove={() => onHover(index)}

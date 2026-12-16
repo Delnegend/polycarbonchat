@@ -36,7 +36,6 @@ type UrlRequest = Extract<ElicitationRequest, { mode: "url" }>;
 /** Sits above the composer while the agent waits for an answer to a question in the shape of a form. */
 export function ElicitationDock({ session }: { session: SessionState }) {
   const current = session.elicitations[0];
-  // The card slides away with its content still in it instead of emptying first.
   const request = useHeld(current);
   return (
     <Reveal show={!!current}>

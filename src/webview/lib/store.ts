@@ -336,7 +336,6 @@ export function handleHostMessage(message: HostToWebview): void {
     case "agent-settings": {
       const previous = get().agentSettings?.agents;
       const settings = message.settings;
-      // A fresh read of the same list need not trigger another scan.
       const agents =
         previous && JSON.stringify(previous) === JSON.stringify(settings.agents)
           ? previous
@@ -345,7 +344,6 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     }
     case "agent-settings/result":
-      // The form that sent the request handles its result.
       return;
     case "context":
       set({ context: message.context });
@@ -433,7 +431,6 @@ export function handleHostMessage(message: HostToWebview): void {
       const edited = !!focusId && edit?.focusId === focusId && edit.sessionId !== message.sessionId;
       if (!focusId || navigated || edited) {
         const active = { agentId: meta.agentId, sessionId: message.sessionId };
-        // An empty chat is not worth coming back to after a restart; only remember ones with history.
         persistActive(isEmptySession(s.states[message.sessionId]) ? null : active);
         set({
           active,
@@ -627,7 +624,6 @@ export const actions = {
     };
     set({ pendingEdit });
     sendEdit(sessionId, plan, pendingEdit.focusId);
-    // If nothing ever answers, the message must not stay half taken.
     setTimeout(() => {
       if (get().pendingEdit === pendingEdit) set({ pendingEdit: null });
     }, EDIT_GIVE_UP_MS);
@@ -736,7 +732,6 @@ export const actions = {
     if (get().forking) return;
     set({ forking: sessionId });
     bridge.post({ type: "session/fork", sessionId });
-    // If nothing ever answers, the button must not stay stuck.
     setTimeout(() => {
       if (get().forking === sessionId) set({ forking: null });
     }, FORK_GIVE_UP_MS);
@@ -798,7 +793,6 @@ export function sessionTitle(
   state: SessionState | undefined,
   marks?: Marks,
 ): string {
-  // A name the user gave the chat beats whatever the agent calls it.
   const given = meta && marks?.names[markKey(meta.agentId, meta.sessionId)];
   if (given) return given;
   const fromAgent = namedSessionTitle(state?.title ?? meta?.title);

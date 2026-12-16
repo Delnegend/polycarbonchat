@@ -115,7 +115,6 @@ export function ToolRow({
     view.text.trim().length > 0;
 
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  // The chat search shows what a step holds by opening it; the user may close it again afterwards.
   const searched = useSearchFocus();
   const searchedOpen = useSearchOpen(searched === item.id && hasBody);
   const open = hasBody && (userOpen ?? (searchedOpen || awaitingPermission || defaultOpen));

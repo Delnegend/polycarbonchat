@@ -65,7 +65,6 @@ export function PermissionDock({
   cwd: string | undefined;
 }) {
   const current = session.permissions[0];
-  // The card slides away with its content still in it instead of emptying first.
   const request = useHeld(current);
   return (
     <Reveal show={!!current}>

@@ -43,7 +43,6 @@ export function chatToMarkdown(
         if (item.attachments.length > 0) {
           parts.push(`_Attached: ${item.attachments.map((a) => a.name).join(", ")}_`);
         }
-        // The next thing the agent does is a new answer, so the heading comes back for it.
         speaker = "user";
         break;
       }

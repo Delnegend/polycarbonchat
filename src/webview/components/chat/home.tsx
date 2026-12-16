@@ -22,7 +22,6 @@ export function Home({ draft = false }: { draft?: boolean }) {
   const status = agent?.status;
   const noAgents = store.agents.length === 0;
 
-  // Start the chosen agent in the background so recent chats and models are ready when needed.
   useEffect(() => {
     if (agentId && status === "idle") actions.startAgent(agentId);
   }, [agentId, status]);

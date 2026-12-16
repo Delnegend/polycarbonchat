@@ -100,7 +100,6 @@ export function ThoughtBlock({
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const hasText = item.text.trim().length > 0;
   const searched = useSearchFocus();
-  // A match of the chat search on this step opens it; the user may close it again afterwards.
   const searchedOpen = useSearchOpen(searched === item.id && hasText);
   const open = userOpen ?? (searchedOpen || defaultOpen || !finished);
 

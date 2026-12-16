@@ -40,8 +40,8 @@ export function SwapText({
     setLayers({ current: { text, phase: shimmerPhase() }, leaving: layers.current });
   }
 
-  // The old text is dropped once it has finished leaving.
   useEffect(() => {
+    // The old text is dropped once it has finished leaving.
     if (layers.leaving === null) return;
     const timer = setTimeout(() => setLayers((l) => ({ ...l, leaving: null })), SWAP_MS);
     return () => clearTimeout(timer);

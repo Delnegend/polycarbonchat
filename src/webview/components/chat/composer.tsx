@@ -168,7 +168,6 @@ export function Composer({ sessionId }: { sessionId: string }) {
       detail: f.dir,
       icon: <FileTextIcon className="size-3.5" />,
     }));
-    // Open tabs are listed first when nothing has been typed; with no tabs open it is plainly the workspace's files.
     suggestionTitle = !mention.query && files.every((f) => f.open) ? "Open files" : "Files";
   }
   const suggestionsOpen = suggestions.length > 0;
@@ -195,7 +194,6 @@ export function Composer({ sessionId }: { sessionId: string }) {
     if (!canSend) return;
     const body = text.trim();
     if (running) {
-      // The agent is still working: the message waits, and goes when it is done.
       if (!actions.enqueue(sessionId, body, attachments)) return;
     } else {
       actions.prompt(sessionId, body, attachments);
@@ -206,7 +204,6 @@ export function Composer({ sessionId }: { sessionId: string }) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Tab takes the agent's guess at the next prompt, only while the box is empty (it sends nothing).
     if (
       e.key === "Tab" &&
       !e.shiftKey &&
@@ -262,8 +259,6 @@ export function Composer({ sessionId }: { sessionId: string }) {
     ) {
       const el = e.currentTarget;
       const older = e.key === "ArrowUp";
-      // Earlier prompts come back with the arrows in an empty box. Once one is back (and not changed) the arrows
-      // go on through the list, as long as the cursor is not moving within a prompt of several lines.
       const free = older
         ? text === "" ||
           (browsing.current !== null && !text.slice(0, el.selectionStart).includes("\n"))
@@ -306,7 +301,7 @@ export function Composer({ sessionId }: { sessionId: string }) {
   };
 
   const onPaste = (e: ClipboardEvent) => {
-    // Only pictures are taken from the clipboard: anything else (text, or a file that is not a picture) pastes as usual.
+    // Only pictures; anything else pastes as usual.
     const images = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
     if (images.length > 0) {
       e.preventDefault();
@@ -314,9 +309,8 @@ export function Composer({ sessionId }: { sessionId: string }) {
     }
   };
 
-  // A file dropped anywhere in the window leaves its images here (`actions.dropFiles`); read them in and
-  // clear the handoff. A file from outside VS Code has no path the agent could use: only pictures can be
-  // sent that way, and a file address dropped without Shift lands on the editor, not here.
+  // Images dropped anywhere in the window land here (see `actions.dropFiles`); read them in and clear the
+  // handoff. Only pictures can be attached this way; a file address lands on the editor, not here.
   useEffect(() => {
     if (droppedImages.length === 0) return;
     actions.clearDroppedImages();

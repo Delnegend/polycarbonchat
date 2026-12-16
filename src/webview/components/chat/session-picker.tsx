@@ -42,7 +42,7 @@ export function SessionPicker() {
   const pinned = sessions.filter((s) => isPinned(store.marks, s));
   const open_ = sessions.filter((s) => s.live && !isPinned(store.marks, s));
   const earlier = sessions.filter((s) => !s.live && !isPinned(store.marks, s));
-  // Another chat that is waiting for the user is worth a mark on the button, since it is out of sight.
+  // A waiting chat is out of sight, so the button says so.
   const waiting = sessions.some(
     (s) =>
       s.sessionId !== store.active?.sessionId &&

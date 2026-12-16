@@ -18,8 +18,6 @@ function Toaster(props: ToasterProps) {
       offset="3.5rem"
       mobileOffset="3.5rem"
       closeButton
-      // All of them stacked in one list, flush on top of each other, not a deck with the older ones hidden
-      // behind the newest: an error must be readable.
       expand
       gap={0}
       visibleToasts={4}

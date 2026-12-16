@@ -61,8 +61,8 @@ export function ChatSearch({
   const current = index === null ? undefined : hits[Math.min(index, Math.max(hits.length - 1, 0))];
   const shown = index === null || hits.length === 0 ? 0 : Math.min(index, hits.length - 1) + 1;
 
-  // A different chat is a different search.
   useEffect(() => {
+    // A different chat is a different search.
     setOpen(false);
     setQuery("");
     setIndex(null);

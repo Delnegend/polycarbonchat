@@ -126,7 +126,6 @@ function Link({ href, children, ...props }: ComponentProps<"a">) {
 
 const components = {
   code: Code,
-  // Code blocks bring their own frame, so the surrounding <pre> is dropped.
   pre: ({ children }: ComponentProps<"pre">) => <>{children}</>,
   a: Link,
 };

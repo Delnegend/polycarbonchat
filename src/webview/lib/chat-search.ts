@@ -43,7 +43,6 @@ export function searchableText(
     case "tool": {
       const view = toolView(item, cwd);
       const terminal = view.terminalId ? terminals[view.terminalId] : undefined;
-      // A command is the row's own subject, and also shown again inside: it is one place to find, not two.
       const command = terminal?.command ?? view.command;
       return [
         view.verb,

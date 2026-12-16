@@ -26,7 +26,7 @@ export function DropOverlay() {
         if (carriesFiles(e)) setDepth((n) => Math.max(0, n - 1));
       }}
       onDragOver={(e) => {
-        // Saying yes to the drag over the window keeps VS Code from opening the file in the editor instead.
+        // Keeps VS Code from opening the file in the editor instead.
         e.preventDefault();
       }}
       onDrop={(e) => {

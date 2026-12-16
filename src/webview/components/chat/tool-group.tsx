@@ -23,7 +23,6 @@ export function ActivityGroup({
   pendingToolIds: Set<string>;
 }) {
   const live = currentActivity(items, cwd, session.subagents);
-  // A match of the chat search inside this group opens it; the user may close it again afterwards.
   const searched = useSearchFocus();
   const open = useSearchOpen(items.some((i) => i.id === searched));
 
