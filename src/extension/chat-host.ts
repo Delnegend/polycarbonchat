@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import * as path from "node:path";
 
 import * as vscode from "vscode";
 
@@ -29,7 +30,7 @@ import type { AgentSetup } from "./agent-setup";
 import { MessageBatcher } from "./message-batcher";
 import { noticeMode } from "./notifications";
 import { soundMode } from "./sounds";
-import { DiffContent, FileIndex, getContext, openFile } from "./workspace";
+import { DiffContent, FileIndex, getContext, openFile, resolveFile } from "./workspace";
 
 type Client = {
   webview: vscode.Webview;
@@ -425,9 +426,35 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "elicitation/open":
         await this.manager.openElicitationUrl(message.sessionId, message.requestId);
         return;
-      case "file/open":
-        await openFile(message.path, message.line);
+      case "file/open": {
+        // The path may be only a file name, or lack its folders: look for the file when it is not where it says.
+        const matches = await resolveFile(message.path, this.files);
+        let target = matches[0];
+        if (matches.length > 1) {
+          const root = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(matches[0]!))?.uri
+            .fsPath;
+          const choice = await vscode.window.showQuickPick(
+            matches.map((file) => ({
+              label: path.basename(file),
+              description: root ? path.relative(root, file) : file,
+              file,
+            })),
+            { placeHolder: `Several files match ${path.basename(message.path)}. Open which?` },
+          );
+          target = choice?.file;
+          if (!target) return;
+        }
+        if (!target) {
+          this.post(client, {
+            type: "toast",
+            level: "error",
+            message: `Could not find ${path.basename(message.path)} in this workspace.`,
+          });
+          return;
+        }
+        await openFile(target, message.line);
         return;
+      }
       case "diff/open":
         await this.diffs.open(message.path, message.oldText, message.newText);
         return;

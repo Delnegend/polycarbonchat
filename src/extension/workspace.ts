@@ -112,6 +112,47 @@ function toHit(file: string, root: string | undefined, open = false): FileHit {
   };
 }
 
+/**
+ * The files that end with a path, such as `components/chat/mcp-form.tsx` or just `mcp-form.tsx`, matched on whole
+ * folder names (so `form.tsx` does not match `mcp-form.tsx`). The ones nearest the top come first.
+ */
+export function filesEndingWith(files: readonly string[], suffix: string): string[] {
+  const wanted = suffix.replace(/\\/g, "/").replace(/^(\.\/)+|^\/+/g, "");
+  if (!wanted) return [];
+  const depth = (file: string) => file.split(/[\\/]/).length;
+  return files
+    .filter((file) => {
+      const normal = file.replace(/\\/g, "/");
+      return normal === wanted || normal.endsWith(`/${wanted}`);
+    })
+    .sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
+}
+
+async function exists(file: string): Promise<boolean> {
+  try {
+    await vscode.workspace.fs.stat(vscode.Uri.file(file));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which file a path in a message means. An agent often writes a file by its name alone (`mcp-form.tsx`), or leaves off
+ * the folders above it, so the path the chat built from the workspace folder may not exist. If it does not, the files
+ * of the workspace that end with it are the candidates. Empty when there is nothing to open: no such file, or the
+ * missing path is outside the workspace, where guessing could open the wrong file.
+ */
+export async function resolveFile(requested: string, index: FileIndex): Promise<string[]> {
+  if (await exists(requested)) return [requested];
+  const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [];
+  const root = roots.find(
+    (r) => requested.startsWith(r + path.sep) || requested.startsWith(`${r}/`),
+  );
+  if (!root) return [];
+  return index.endingWith(path.relative(root, requested));
+}
+
 function openTabPaths(): string[] {
   const seen = new Set<string>();
   for (const group of vscode.window.tabGroups.all) {
@@ -202,6 +243,15 @@ export class FileIndex {
       .filter((file) => !have.has(file))
       .slice(0, want - hits.length);
     return [...hits, ...more.map((file) => toHit(file, root))];
+  }
+
+  /**
+   * The files that end with a path (see `filesEndingWith`). A file the agent only just wrote may be missing from the
+   * list, so when nothing matches, a fresh list is gathered and tried once more.
+   */
+  async endingWith(suffix: string): Promise<string[]> {
+    const found = filesEndingWith(await this.files(), suffix);
+    return found.length ? found : filesEndingWith(await this.refresh(), suffix);
   }
 
   /** The best matches, or null if a newer search has started meanwhile (its answer is the one wanted). */

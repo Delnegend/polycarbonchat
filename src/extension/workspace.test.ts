@@ -7,6 +7,9 @@ const findFiles =
 /** The files open in editor tabs, which the tests set. */
 const openTabs: string[] = [];
 
+/** The files that exist on disk, which the tests set. */
+const onDisk = new Set<string>();
+
 vi.mock("vscode", () => {
   class TabInputText {
     constructor(readonly uri: { scheme: string; fsPath: string }) {}
@@ -16,7 +19,14 @@ vi.mock("vscode", () => {
       workspaceFolders: [{ uri: { fsPath: "/w" } }],
       getConfiguration: () => ({ get: (key: string) => settings[key] }),
       findFiles: (glob: string, exclude: string, max: number) => findFiles(glob, exclude, max),
+      fs: {
+        stat: async (uri: { fsPath: string }) => {
+          if (!onDisk.has(uri.fsPath)) throw new Error("not found");
+          return {};
+        },
+      },
     },
+    Uri: { file: (fsPath: string) => ({ fsPath }) },
     window: {
       tabGroups: {
         get all() {
@@ -34,7 +44,7 @@ vi.mock("vscode", () => {
   };
 });
 
-const { FileIndex, excludeGlob } = await import("./workspace");
+const { FileIndex, excludeGlob, filesEndingWith, resolveFile } = await import("./workspace");
 
 const uris = (...paths: string[]) => paths.map((fsPath) => ({ fsPath }));
 const paths = (hits: { path: string }[] | null) => hits?.map((h) => h.path);
@@ -264,5 +274,80 @@ describe("FileIndex", () => {
     await expect(index.search("a")).rejects.toThrow("boom");
     findFiles.mockResolvedValueOnce(uris("/w/a.ts"));
     expect(paths(await index.search("a"))).toEqual(["/w/a.ts"]);
+  });
+});
+
+describe("filesEndingWith", () => {
+  const files = [
+    "/w/src/webview/components/chat/mcp-form.tsx",
+    "/w/src/webview/components/chat/agent-form.tsx",
+    "/w/docs/mcp-form.tsx",
+    "/w/form.tsx",
+  ];
+
+  it("matches whole folder and file names, nearest the top first", () => {
+    expect(filesEndingWith(files, "mcp-form.tsx")).toEqual([
+      "/w/docs/mcp-form.tsx",
+      "/w/src/webview/components/chat/mcp-form.tsx",
+    ]);
+    expect(filesEndingWith(files, "form.tsx")).toEqual(["/w/form.tsx"]);
+    expect(filesEndingWith(files, "chat/mcp-form.tsx")).toEqual([
+      "/w/src/webview/components/chat/mcp-form.tsx",
+    ]);
+  });
+
+  it("ignores a leading ./ or /, and the kind of slash", () => {
+    expect(filesEndingWith(files, "./form.tsx")).toEqual(["/w/form.tsx"]);
+    expect(filesEndingWith(["C:\\w\\src\\a.ts"], "src\\a.ts")).toEqual(["C:\\w\\src\\a.ts"]);
+    expect(filesEndingWith(files, "")).toEqual([]);
+  });
+});
+
+describe("resolveFile", () => {
+  beforeEach(() => {
+    settings["files.exclude"] = undefined;
+    findFiles.mockReset();
+    onDisk.clear();
+  });
+
+  it("keeps a path that exists, without searching", async () => {
+    onDisk.add("/w/src/a.ts");
+    expect(await resolveFile("/w/src/a.ts", new FileIndex())).toEqual(["/w/src/a.ts"]);
+    expect(findFiles).not.toHaveBeenCalled();
+  });
+
+  it("finds the one file a bare name or a partial path means", async () => {
+    findFiles.mockResolvedValue(uris("/w/src/deep/settings-form.tsx", "/w/src/other.ts"));
+    expect(await resolveFile("/w/settings-form.tsx", new FileIndex())).toEqual([
+      "/w/src/deep/settings-form.tsx",
+    ]);
+    expect(await resolveFile("/w/deep/settings-form.tsx", new FileIndex())).toEqual([
+      "/w/src/deep/settings-form.tsx",
+    ]);
+  });
+
+  it("returns every match, nearest the top first, so the user can choose", async () => {
+    findFiles.mockResolvedValue(uris("/w/a/b/x.ts", "/w/x.ts", "/w/c/x.ts"));
+    expect(await resolveFile("/w/x.ts", new FileIndex())).toEqual([
+      "/w/x.ts",
+      "/w/c/x.ts",
+      "/w/a/b/x.ts",
+    ]);
+    // A path with folders only matches files that really end with them.
+    expect(await resolveFile("/w/src/x.ts", new FileIndex())).toEqual([]);
+  });
+
+  it("finds a file written after the list was gathered", async () => {
+    const index = new FileIndex();
+    findFiles.mockResolvedValueOnce(uris("/w/old.ts"));
+    expect(await index.search("old")).not.toBeNull();
+    findFiles.mockResolvedValueOnce(uris("/w/old.ts", "/w/new/fresh.ts"));
+    expect(await resolveFile("/w/fresh.ts", index)).toEqual(["/w/new/fresh.ts"]);
+  });
+
+  it("does not guess for a path outside the workspace, or for nothing found", async () => {
+    findFiles.mockResolvedValue(uris("/w/x.ts"));
+    expect(await resolveFile("/elsewhere/x.ts", new FileIndex())).toEqual([]);
+    expect(await resolveFile("/w/missing.ts", new FileIndex())).toEqual([]);
   });
 });
