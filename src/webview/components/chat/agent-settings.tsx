@@ -29,6 +29,7 @@ import { actions, useStore } from "@/lib/store";
 
 import { AgentForm } from "./agent-form";
 import { AgentIcon } from "./agent-icon";
+import { SettingsProblems, useSettingsRequest } from "./settings-panel";
 
 export function AgentSettingsPanel({ active }: { active: boolean }) {
   const settings = useStore((s) => s.agentSettings);
@@ -36,34 +37,25 @@ export function AgentSettingsPanel({ active }: { active: boolean }) {
   const defaultId = useStore((s) => s.defaultAgentId);
   const detected = useStore((s) => s.detectedAgents);
   const [editor, setEditor] = useState<EditableAgent | "new" | null>(null);
-  const [busy, setBusy] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  const [error, setError] = useState<{ kind: AgentSettingsChange["kind"]; message: string } | null>(
-    null,
-  );
-  const request = useRef<{ id: string; kind: AgentSettingsChange["kind"] } | null>(null);
   const openTrigger = useRef<HTMLButtonElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  useEffect(
-    () =>
-      bridge.listen((message) => {
-        const pending = request.current;
-        if (message.type !== "agent-settings/result" || message.requestId !== pending?.id) return;
-        request.current = null;
-        setBusy(false);
-        setPendingOrder(null);
-        setError(message.error ? { kind: pending.kind, message: message.error } : null);
-        if (message.saved && (pending.kind === "save" || pending.kind === "remove")) {
-          if (pending.kind === "save") openTrigger.current?.focus();
-          setEditor(null);
-        }
-      }),
-    [],
-  );
+  const { busy, error, setError, waiting, change } = useSettingsRequest<AgentSettingsChange>({
+    resultType: "agent-settings/result",
+    send: (requestId, edit) =>
+      bridge.post({ type: "agent-settings/change", requestId, change: edit }),
+    onResult: ({ kind, saved }) => {
+      setPendingOrder(null);
+      if (saved && (kind === "save" || kind === "remove")) {
+        if (kind === "save") openTrigger.current?.focus();
+        setEditor(null);
+      }
+    },
+  });
 
   useEffect(() => {
     if (active) bridge.post({ type: "agent-settings/read" });
@@ -72,16 +64,8 @@ export function AgentSettingsPanel({ active }: { active: boolean }) {
     if (active && configured) actions.scanAgents(true);
   }, [active, configured]);
 
-  const change = (edit: AgentSettingsChange) => {
-    if (request.current) return;
-    const requestId = crypto.randomUUID();
-    request.current = { id: requestId, kind: edit.kind };
-    setBusy(true);
-    setError(null);
-    bridge.post({ type: "agent-settings/change", requestId, change: edit });
-  };
   const openEditor = (agent: EditableAgent | "new" | null) => {
-    if (request.current) return;
+    if (waiting()) return;
     setError(null);
     setEditor(agent);
   };
@@ -149,7 +133,7 @@ export function AgentSettingsPanel({ active }: { active: boolean }) {
             collisionDetection={closestCenter}
             modifiers={[restrictToVerticalAxis]}
             onDragEnd={({ active, over }) => {
-              if (request.current || !over || active.id === over.id) return;
+              if (waiting() || !over || active.id === over.id) return;
               const from = ids.indexOf(String(active.id));
               const to = ids.indexOf(String(over.id));
               if (from < 0 || to < 0) return;
@@ -198,25 +182,11 @@ export function AgentSettingsPanel({ active }: { active: boolean }) {
         )}
       </section>
       {!!settings.problems?.length && (
-        <section
-          aria-label="Agent settings problems"
-          className="rounded-lg border bg-layer-1 px-3.5 py-3"
-        >
-          <h3 className="text-sm font-semibold">Agent settings to fix</h3>
-          <ul className="my-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-            {settings.problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => bridge.post({ type: "agent-settings/open-json" })}
-          >
-            Open settings JSON
-          </Button>
-        </section>
+        <SettingsProblems
+          name="Agent"
+          problems={settings.problems}
+          openJson="agent-settings/open-json"
+        />
       )}
       {error && (!editError || !settings.agents.some((agent) => agent.id === editor?.id)) && (
         <p role="alert" className="break-words text-ui text-bad">

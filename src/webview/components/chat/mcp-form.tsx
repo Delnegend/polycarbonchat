@@ -1,4 +1,4 @@
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import type { EditableMcpServer, McpEdit, McpTransport } from "@shared/mcp-servers";
 
@@ -14,8 +14,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-const FIELD = "grid min-w-0 gap-1.5 text-ui font-medium";
-const HINT = "text-xs font-normal text-muted-foreground";
+import { AddRowButton, FIELD, FormActions, HINT } from "./settings-form";
 
 type VariableRow = { key: string; name: string; value?: string; stored: boolean };
 
@@ -218,11 +217,8 @@ export function McpForm({
               </Button>
             </div>
           ))}
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="justify-self-start text-muted-foreground hover:text-foreground"
+          <AddRowButton
+            className="mt-0"
             onClick={() =>
               setVariables((rows) => [
                 ...rows,
@@ -230,40 +226,21 @@ export function McpForm({
               ])
             }
           >
-            <PlusIcon /> Add {program ? "variable" : "header"}
-          </Button>
+            Add {program ? "variable" : "header"}
+          </AddRowButton>
           <p className={cn(HINT, "mt-1")}>
             Values are saved in VS Code settings. Leave an existing value unchanged to keep it.
           </p>
         </fieldset>
       </fieldset>
-      {(localError || error) && (
-        <p role="alert" className="break-words text-ui text-bad">
-          {localError ?? error}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {onRemove && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-bad hover:text-bad"
-            disabled={busy}
-            onClick={onRemove}
-          >
-            <Trash2Icon /> Remove server
-          </Button>
-        )}
-        <div className="ml-auto flex gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? "Saving…" : "Save server"}
-          </Button>
-        </div>
-      </div>
+      <FormActions
+        busy={busy}
+        error={localError ?? error}
+        removeLabel="Remove server"
+        onRemove={onRemove}
+        onCancel={onCancel}
+        saveLabel="Save server"
+      />
     </form>
   );
 }

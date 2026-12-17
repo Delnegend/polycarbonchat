@@ -10,47 +10,33 @@ import { bridge } from "@/lib/bridge";
 import { useStore } from "@/lib/store";
 
 import { McpForm } from "./mcp-form";
+import { SettingsProblems, useSettingsRequest } from "./settings-panel";
 
 const KIND = { stdio: "Program", http: "HTTP", sse: "SSE" } as const;
 
 export function McpSettingsPanel({ active }: { active: boolean }) {
   const settings = useStore((s) => s.mcpSettings);
   const [editor, setEditor] = useState<EditableMcpServer | "new" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ kind: McpEdit["kind"]; message: string } | null>(null);
-  const request = useRef<{ id: string; kind: McpEdit["kind"] } | null>(null);
   const openTrigger = useRef<HTMLButtonElement>(null);
 
-  useEffect(
-    () =>
-      bridge.listen((message) => {
-        const pending = request.current;
-        if (message.type !== "mcp-settings/result" || message.requestId !== pending?.id) return;
-        request.current = null;
-        setBusy(false);
-        setError(message.error ? { kind: pending.kind, message: message.error } : null);
-        if (message.saved && pending.kind !== "toggle") {
-          if (pending.kind === "save") openTrigger.current?.focus();
-          setEditor(null);
-        }
-      }),
-    [],
-  );
+  const { busy, error, setError, waiting, change } = useSettingsRequest<McpEdit>({
+    resultType: "mcp-settings/result",
+    send: (requestId, edit) =>
+      bridge.post({ type: "mcp-settings/change", requestId, change: edit }),
+    onResult: ({ kind, saved }) => {
+      if (saved && kind !== "toggle") {
+        if (kind === "save") openTrigger.current?.focus();
+        setEditor(null);
+      }
+    },
+  });
 
   useEffect(() => {
     if (active) bridge.post({ type: "mcp-settings/read" });
   }, [active]);
 
-  const change = (edit: McpEdit) => {
-    if (request.current) return;
-    const requestId = crypto.randomUUID();
-    request.current = { id: requestId, kind: edit.kind };
-    setBusy(true);
-    setError(null);
-    bridge.post({ type: "mcp-settings/change", requestId, change: edit });
-  };
   const openEditor = (server: EditableMcpServer | "new" | null) => {
-    if (request.current) return;
+    if (waiting()) return;
     setError(null);
     setEditor(server);
   };
@@ -138,25 +124,11 @@ export function McpSettingsPanel({ active }: { active: boolean }) {
         )}
       </section>
       {!!settings.problems?.length && (
-        <section
-          aria-label="MCP settings problems"
-          className="rounded-lg border bg-layer-1 px-3.5 py-3"
-        >
-          <h3 className="text-sm font-semibold">MCP settings to fix</h3>
-          <ul className="my-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-            {settings.problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => bridge.post({ type: "mcp-settings/open-json" })}
-          >
-            Open settings JSON
-          </Button>
-        </section>
+        <SettingsProblems
+          name="MCP"
+          problems={settings.problems}
+          openJson="mcp-settings/open-json"
+        />
       )}
       {error && (!editError || !settings.servers.some((s) => s.name === editing)) && (
         <p role="alert" className="break-words text-ui text-bad">

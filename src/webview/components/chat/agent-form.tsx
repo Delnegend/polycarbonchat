@@ -1,4 +1,4 @@
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AGENT_ICON_IDS, AGENT_NAMES, resolveAgentIcon } from "@shared/agent-icons";
 import type { AgentEdit, EditableAgent } from "@shared/agent-settings";
@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-const FIELD = "grid min-w-0 gap-1.5 text-ui font-medium";
-const HINT = "text-xs font-normal text-muted-foreground";
+import { AddRowButton, FIELD, FormActions, HINT } from "./settings-form";
+
 const newKey = () => crypto.randomUUID();
 
 type FieldRow = { key: string; added?: boolean; removing?: boolean };
@@ -239,18 +239,14 @@ export function AgentForm({
               </div>
             </AnimatedFieldRow>
           ))}
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="mt-1.5 justify-self-start text-muted-foreground hover:text-foreground"
+          <AddRowButton
             onClick={() => {
               const key = newKey();
               setArgs((rows) => [...rows, { key, value: "", added: true }]);
             }}
           >
-            <PlusIcon /> Add argument
-          </Button>
+            Add argument
+          </AddRowButton>
         </fieldset>
         <fieldset className="grid min-w-0">
           <legend className="text-ui font-medium">Environment variables</legend>
@@ -308,18 +304,14 @@ export function AgentForm({
               </div>
             </AnimatedFieldRow>
           ))}
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="mt-1.5 justify-self-start text-muted-foreground hover:text-foreground"
+          <AddRowButton
             onClick={() => {
               const key = newKey();
               setEnv((rows) => [...rows, { key, name: "", stored: false, added: true }]);
             }}
           >
-            <PlusIcon /> Add variable
-          </Button>
+            Add variable
+          </AddRowButton>
           <p className={cn(HINT, "mt-1.5")}>
             Values are saved in VS Code settings. Leave an existing value unchanged to keep it.
           </p>
@@ -357,33 +349,14 @@ export function AgentForm({
       <p className={HINT}>
         Restart a running agent to apply changes to its command, arguments, or environment.
       </p>
-      {(localError || error) && (
-        <p role="alert" className="break-words text-ui text-bad">
-          {localError ?? error}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {onRemove && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-bad hover:text-bad"
-            disabled={busy}
-            onClick={onRemove}
-          >
-            <Trash2Icon /> Remove agent
-          </Button>
-        )}
-        <div className="ml-auto flex gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? "Saving…" : "Save agent"}
-          </Button>
-        </div>
-      </div>
+      <FormActions
+        busy={busy}
+        error={localError ?? error}
+        removeLabel="Remove agent"
+        onRemove={onRemove}
+        onCancel={onCancel}
+        saveLabel="Save agent"
+      />
     </form>
   );
 }
