@@ -228,6 +228,18 @@ export function everythingScript(): SessionEventBody[] {
     ...withoutReady(richScript()),
     ...withoutReady(markdownScript()),
     ...withoutReady(mermaidScript()),
+    // A problem some agents report as a plain reply that opens with a warning sign.
+    {
+      type: "update",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        messageId: "quota-warning",
+        content: {
+          type: "text",
+          text: "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 59h34m36s.",
+        },
+      },
+    },
     { type: "update", update: { sessionUpdate: "session_info_update", title: "Everything" } },
   ];
 }

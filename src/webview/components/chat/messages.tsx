@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { formatDuration, relativeTime } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { streamedWarning } from "@/lib/warning";
 import type { SessionState, TimelineItem } from "@shared/session";
 
 import { AttachmentCard } from "./attachment-card";
@@ -71,6 +72,16 @@ export function AssistantMessage({
   status?: boolean;
 }) {
   const text = item.text;
+  const warning = streamedWarning(text);
+  if (warning !== null) {
+    return (
+      <Message>
+        <MessageContent>
+          <WarningCard message={warning} />
+        </MessageContent>
+      </Message>
+    );
+  }
   return (
     <Message>
       <MessageContent className="group/status">
@@ -145,6 +156,24 @@ export function ThoughtBlock({
         </div>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/** Like the error card, in the warning colour: for a problem the agent reported as a plain reply, such as a quota. */
+function WarningCard({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2.5 rounded-lg border border-warn/30 bg-warn/8 px-3 py-2.5 text-ui"
+    >
+      <TriangleAlertIcon className="mt-px size-4 shrink-0 text-warn" />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium text-warn">Warning</div>
+        <div className="mt-0.5 break-words whitespace-pre-wrap text-muted-foreground select-text">
+          {message}
+        </div>
+      </div>
+    </div>
   );
 }
 
