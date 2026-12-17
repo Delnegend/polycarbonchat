@@ -98,3 +98,16 @@ export function captureMessages(manager: AgentManager): HostToWebview[] {
   manager.onMessage((message) => messages.push(message));
   return messages;
 }
+
+/**
+ * The MCP servers the fake agent said it was given, one list for each time it opened, loaded, resumed or forked a
+ * chat. Several of its lines can arrive in one piece, so every line of every piece is looked at.
+ */
+export function reportedMcpServers(lines: readonly string[]): Array<Array<Record<string, any>>> {
+  return lines
+    .flatMap((l) => l.split("\n"))
+    .flatMap((l) => {
+      const found = /mcp-servers=(.*)$/.exec(l);
+      return found ? [JSON.parse(found[1]!) as Array<Record<string, any>>] : [];
+    });
+}

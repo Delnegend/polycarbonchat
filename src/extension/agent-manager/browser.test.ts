@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { BROWSER_COMMAND, type BrowserCall } from "../../shared/browser";
 import { AgentManager } from "./index";
-import { createTestManager, fakeAgent, testCommands, testSettings } from "./test-support";
+import {
+  createTestManager,
+  fakeAgent,
+  reportedMcpServers,
+  testCommands,
+  testSettings,
+} from "./test-support";
 
 // Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
@@ -24,14 +30,7 @@ async function chat(env: Record<string, string> = {}) {
 async function startAgent(env: Record<string, string> = {}) {
   const { manager, lines } = createTestManager(AgentManager, [fakeAgent(env)]);
   await manager.start("agent");
-  const reported = () =>
-    // Several of the agent's lines can arrive in one piece, so every line of every piece is looked at.
-    lines
-      .flatMap((l) => l.split("\n"))
-      .flatMap((l) => {
-        const found = /mcp-servers=(.*)$/.exec(l);
-        return found ? [JSON.parse(found[1]!) as Array<Record<string, any>>] : [];
-      });
+  const reported = () => reportedMcpServers(lines);
   /** What the agent was told, once it has reported at least `count` times (its log arrives a moment after its answer). */
   const told = async (count = 1) => {
     await vi.waitFor(() => expect(reported().length).toBeGreaterThanOrEqual(count), {

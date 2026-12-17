@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import { AgentManager } from "./index";
-import { createTestManager, fakeAgent, testSettings } from "./test-support";
+import { createTestManager, fakeAgent, reportedMcpServers, testSettings } from "./test-support";
 
 // Vitest hoists this factory above the imports, so load the mock inside it.
 vi.mock("vscode", async () => (await import("./test-support")).createVscodeMock());
@@ -15,13 +15,7 @@ async function told(env: Record<string, string> = {}, count = 1) {
   const { manager, lines } = createTestManager(AgentManager, [fakeAgent(env)]);
   await manager.start("agent");
   await manager.newSession("agent");
-  const reported = () =>
-    lines
-      .flatMap((l) => l.split("\n"))
-      .flatMap((l) => {
-        const found = /mcp-servers=(.*)$/.exec(l);
-        return found ? [JSON.parse(found[1]!) as Array<Record<string, any>>] : [];
-      });
+  const reported = () => reportedMcpServers(lines);
   await vi.waitFor(() => expect(reported().length).toBeGreaterThanOrEqual(count), {
     timeout: 4000,
   });
