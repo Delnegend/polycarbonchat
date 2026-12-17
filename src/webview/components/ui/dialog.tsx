@@ -48,9 +48,12 @@ function DialogOverlay({
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
+  viewer = false,
+  showCloseButton = !viewer,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  /** Nearly the whole window, with one child (such as the image viewer) filling it. It brings its own close button. */
+  viewer?: boolean
   showCloseButton?: boolean
 }) {
   return (
@@ -60,6 +63,8 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          viewer &&
+            "h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-none",
           className
         )}
         {...props}

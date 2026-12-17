@@ -97,10 +97,7 @@ export function AttachmentCard({
           <DialogTrigger asChild>
             <AttachmentTrigger aria-label={`Preview ${attachment.name}`} />
           </DialogTrigger>
-          <DialogContent
-            showCloseButton={false}
-            className="h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-none"
-          >
+          <DialogContent viewer>
             <ImageViewer
               src={imageSrc}
               name={attachment.name}
