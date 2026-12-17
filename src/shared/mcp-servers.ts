@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 
 import { BROWSER_SERVER_NAME } from "./browser";
+import { namedValues, text } from "./schema-fields";
 
 /**
  * The MCP servers the user configured (`polycarbonchat.mcpServers`): extra tools handed to an agent when a chat is
@@ -35,10 +36,6 @@ export type McpSettings = {
   problems?: string[];
 };
 
-const isText = (value: unknown): value is string =>
-  typeof value === "string" && !value.includes("\0");
-
-const text = (error: string) => z.string({ error }).refine(isText, { error });
 const nameError = "Enter a name for this server.";
 const commandError = "Enter the command that starts this server.";
 const urlError = "Enter a web address that starts with http:// or https://.";
@@ -67,15 +64,7 @@ const url = text(urlError).refine(
   { error: urlError },
 );
 
-// Parse entries so Zod keeps every valid name, including `__proto__`.
-const variables = z
-  .custom<Record<string, unknown>>(
-    (value) => value !== null && typeof value === "object" && !Array.isArray(value),
-    variableError,
-  )
-  .transform((object) => Object.entries(object))
-  .pipe(z.array(z.tuple([z.string().regex(/^[^=\s\0]+$/, variableError), text(variableError)])))
-  .transform((entries) => Object.fromEntries(entries));
+const variables = namedValues(variableError);
 
 /** `type` is optional in the setting: an entry with a `url` is a web server, anything else a program. */
 const withType = (value: unknown) =>

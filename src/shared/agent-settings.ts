@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import { resolveAgentIcon } from "./agent-icons";
 import { bundledAdapter } from "./agents";
 import type { AgentConfig } from "./protocol";
+import { isText, namedValues, plainObject, text } from "./schema-fields";
 
 /** Environment values stay in the extension host. An editor can replace or remove them by name. */
 export type EditableAgent = Omit<AgentConfig, "env"> & { envNames: string[] };
@@ -13,10 +14,6 @@ export type AgentSettings = {
   problems?: string[];
 };
 
-const isText = (value: unknown): value is string =>
-  typeof value === "string" && !value.includes("\0");
-
-const text = (error: string) => z.string({ error }).refine(isText, { error });
 const idRequired = "Enter an agent ID.";
 const iconError = "Choose a built-in icon or enter an HTTPS or data image URL.";
 const argsError = "Each argument must be text.";
@@ -31,16 +28,8 @@ const agentFields = {
   args: z.array(text(argsError), { error: argsError }).optional(),
 };
 
-const environmentObject = z.custom<Record<string, unknown>>(
-  (value) => value !== null && typeof value === "object" && !Array.isArray(value),
-  "Invalid environment variables.",
-);
-
-// Parse entries so Zod keeps every valid variable name, including `__proto__`.
-const environmentSchema = environmentObject
-  .transform((env) => Object.entries(env))
-  .pipe(z.array(z.tuple([z.string().regex(/^[^=\s\0]+$/, envError), text(envError)])))
-  .transform((entries) => Object.fromEntries(entries));
+const environmentObject = plainObject("Invalid environment variables.");
+const environmentSchema = namedValues("Invalid environment variables.", envError);
 
 const agentConfigSchema = z.object(
   { ...agentFields, env: environmentSchema.optional() },
