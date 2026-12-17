@@ -22,6 +22,7 @@ import { createAgents } from "./mock/agents";
 import { createChats } from "./mock/chats";
 import { CWD, SAMPLE_PNG } from "./mock/fixtures";
 import { createLiveRuns } from "./mock/live-run";
+import { createMcp } from "./mock/mcp";
 import { bionicParam, detailParam, param, surfaceParam } from "./mock/params";
 import { createQuestions } from "./mock/questions";
 import { LIVE_PROMPT, everythingScript } from "./mock/scripts";
@@ -46,6 +47,7 @@ export function createMockHost(
   });
   const handlers = [
     agents.handle,
+    createMcp(emit).handle,
     createSessionMessages({ emit, chats, runs, questions, settings }),
     settings.handle,
   ];

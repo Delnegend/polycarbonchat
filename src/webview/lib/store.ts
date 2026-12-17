@@ -1,5 +1,6 @@
 import type { AgentSuggestion } from "@shared/agent-catalog";
 import type { AgentSettings } from "@shared/agent-settings";
+import type { McpSettings } from "@shared/mcp-servers";
 import { DEFAULT_WEIGHTS, type BionicWeights } from "@shared/bionic";
 import { DEFAULT_DETAIL, type DetailPreset } from "@shared/detail";
 import type { ElicitationAnswer } from "@shared/elicitation";
@@ -43,6 +44,7 @@ export type Store = {
   suggestions: AgentSuggestion[] | null;
   detectedAgents: AgentSuggestion[] | null;
   agentSettings: AgentSettings | null;
+  mcpSettings: McpSettings | null;
   settingsOpen: boolean;
   settingsPage: SettingsPage;
   defaultAgentId: string | null;
@@ -105,6 +107,7 @@ export const useStore = create<Store>(() => ({
   suggestions: null,
   detectedAgents: null,
   agentSettings: null,
+  mcpSettings: null,
   settingsOpen: false,
   settingsPage: "chat",
   defaultAgentId: null,
@@ -344,6 +347,11 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     }
     case "agent-settings/result":
+      return;
+    case "mcp-settings":
+      set({ mcpSettings: message.settings });
+      return;
+    case "mcp-settings/result":
       return;
     case "context":
       set({ context: message.context });

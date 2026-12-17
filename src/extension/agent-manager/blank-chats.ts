@@ -16,7 +16,7 @@ const REPLAYED_CONTENT = new Set([
 /** Where the unused chat kept for each agent and folder is remembered, so it survives a restart. */
 const BLANKS_KEY = "blankChats";
 
-type WarmChat = { cwd: string; browserMcp: boolean; response: acp.NewSessionResponse };
+type WarmChat = { cwd: string; tools: string; response: acp.NewSessionResponse };
 
 /**
  * The empty chat kept for each agent. Opening a chat can write it into the agent's history for good, and some agents
@@ -211,9 +211,10 @@ export class BlankChats {
         };
         const mcpServers = await this.hub.mcpServers(conn);
         checkConnection();
-        const browserMcp = mcpServers.length > 0;
+        // The held chat was opened with some tools. A different set (a setting changed) needs a fresh chat.
+        const tools = JSON.stringify(mcpServers);
         const held = this.warm.get(agentId);
-        if (held?.cwd === cwd && held.browserMcp === browserMcp) return held;
+        if (held?.cwd === cwd && held.tools === tools) return held;
         if (held) {
           this.warm.delete(agentId);
           if (held.cwd !== cwd) {
@@ -229,7 +230,7 @@ export class BlankChats {
         }
         const response = await this.openBlank(conn, agentId, cwd, "chat", mcpServers);
         checkConnection();
-        const entry = { cwd, browserMcp, response };
+        const entry = { cwd, tools, response };
         this.warm.set(agentId, entry);
         return entry;
       });

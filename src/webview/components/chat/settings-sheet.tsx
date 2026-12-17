@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { AgentSettingsPanel } from "./agent-settings";
 import { BionicControl, BionicWeightControl } from "./bionic-control";
 import { IconTip, useTipGuard } from "./icon-tip";
+import { McpSettingsPanel } from "./mcp-settings";
 import { VerbosityControl } from "./verbosity-control";
 
 const TAB =
@@ -80,23 +81,26 @@ export function SettingsSheet() {
       >
         <SheetHeader className="shrink-0 pt-5 pr-14 sm:pl-5">
           <SheetTitle>Settings</SheetTitle>
-          <SheetDescription>Manage your chat preferences and set up agents.</SheetDescription>
+          <SheetDescription>Manage your chat preferences, agents and MCP servers.</SheetDescription>
         </SheetHeader>
         <Tabs.Root
           value={page}
-          onValueChange={(value) => actions.openSettings(value === "agents" ? "agents" : "chat")}
+          onValueChange={(value) =>
+            actions.openSettings(value === "agents" || value === "mcp" ? value : "chat")
+          }
           className="@container flex min-h-0 flex-1 flex-col [--settings-inset:--spacing(4)] sm:[--settings-inset:--spacing(5)]"
         >
           <div className="shrink-0 border-b px-(--settings-inset) pb-3">
             <Tabs.List
               aria-label="Settings sections"
-              className="relative isolate inline-grid grid-cols-2 rounded-lg bg-layer-2 p-1"
+              className="relative isolate inline-grid grid-cols-3 rounded-lg bg-layer-2 p-1"
             >
               <span aria-hidden className="pointer-events-none absolute inset-1 -z-10">
                 <span
                   className={cn(
-                    "block h-full w-1/2 rounded-md bg-background shadow-raised transition-transform duration-200 ease-out motion-reduce:transition-none",
+                    "block h-full w-1/3 rounded-md bg-background shadow-raised transition-transform duration-200 ease-out motion-reduce:transition-none",
                     page === "agents" && "translate-x-full",
+                    page === "mcp" && "translate-x-[200%]",
                   )}
                 />
               </span>
@@ -105,6 +109,9 @@ export function SettingsSheet() {
               </Tabs.Trigger>
               <Tabs.Trigger value="agents" className={TAB}>
                 Agents
+              </Tabs.Trigger>
+              <Tabs.Trigger value="mcp" className={TAB}>
+                MCP
               </Tabs.Trigger>
             </Tabs.List>
           </div>
@@ -120,6 +127,11 @@ export function SettingsSheet() {
           >
             <div className={PANEL_BODY}>
               <AgentSettingsPanel active={open && page === "agents"} />
+            </div>
+          </Tabs.Content>
+          <Tabs.Content value="mcp" forceMount className={`${PANEL} data-[state=inactive]:hidden`}>
+            <div className={PANEL_BODY}>
+              <McpSettingsPanel active={open && page === "mcp"} />
             </div>
           </Tabs.Content>
         </Tabs.Root>

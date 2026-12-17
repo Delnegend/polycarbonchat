@@ -12,6 +12,7 @@ import { appendEvent, titleFromEvents } from "../../shared/session";
 
 import type { AgentConnection } from "../agent-connection";
 import type { BrowserBridge } from "../browser/bridge";
+import { mcpServersFor } from "../mcp-servers";
 import { filterModelOptions, modelFilterFor } from "./model-options";
 import type { Runtime, SessionRecord } from "./types";
 
@@ -54,9 +55,13 @@ export class Hub {
     readonly log: vscode.LogOutputChannel,
   ) {}
 
-  /** The extra tools (MCP servers) to give an agent when a chat is opened with it. None unless something is turned on. */
+  /** The extra tools (MCP servers) to give an agent when a chat is opened with it: the user's own, then the browser. None unless something is turned on. */
   async mcpServers(conn: AgentConnection): Promise<acp.McpServer[]> {
-    return (await this.browser?.servers(conn.capabilities)) ?? [];
+    const setting = vscode.workspace.getConfiguration("polycarbonchat").get<unknown>("mcpServers");
+    return [
+      ...mcpServersFor(Array.isArray(setting) ? setting : [], conn.capabilities),
+      ...((await this.browser?.servers(conn.capabilities)) ?? []),
+    ];
   }
 
   /** Tells the chat view something. */

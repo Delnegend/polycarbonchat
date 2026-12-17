@@ -6,6 +6,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { AgentSuggestion } from "./agent-catalog";
 import type { AgentSettings, AgentSettingsRequest } from "./agent-settings";
+import type { McpSettings, McpSettingsRequest } from "./mcp-servers";
 import type { SoundKind } from "./attention";
 import type { BionicWeights } from "./bionic";
 import type { DetailPreset } from "./detail";
@@ -160,7 +161,7 @@ export type EditorContext = {
 /** Whether the sound and the desktop notification are on: neither is "off" in its setting. */
 export type Alerts = { sound: boolean; notification: boolean };
 
-export type SettingsPage = "chat" | "agents";
+export type SettingsPage = "chat" | "agents" | "mcp";
 
 export type HostToWebview =
   | {
@@ -207,6 +208,8 @@ export type HostToWebview =
   | { type: "settings/show" }
   | { type: "agent-settings"; settings: AgentSettings }
   | { type: "agent-settings/result"; requestId: string; saved: boolean; error?: string }
+  | { type: "mcp-settings"; settings: McpSettings }
+  | { type: "mcp-settings/result"; requestId: string; saved: boolean; error?: string }
   | { type: "efforts"; agentId: string; efforts: ModelEfforts; done: boolean }
   /**
    * Play a sound here, from this address. Used over Remote SSH and in dev containers, where the chat runs on the
@@ -297,4 +300,7 @@ export type WebviewToHost =
   | { type: "agent-settings/read" }
   | AgentSettingsRequest
   | { type: "agent-settings/open-json" }
+  | { type: "mcp-settings/read" }
+  | McpSettingsRequest
+  | { type: "mcp-settings/open-json" }
   | { type: "editor/open" };

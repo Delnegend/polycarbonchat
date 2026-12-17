@@ -20,9 +20,11 @@ import {
   type BionicWeights,
 } from "../shared/bionic";
 import { DEFAULT_DETAIL, isDetailPreset, type DetailPreset } from "../shared/detail";
+import { describeMcpSettings, mcpSettingsRequestSchema } from "../shared/mcp-servers";
 import type { Alerts, Attachment, HostToWebview, WebviewToHost } from "../shared/protocol";
 import { AgentManager, errorMessage } from "./agent-manager";
 import { agentSettingsTarget } from "./agent-settings";
+import { editMcpSettings, mcpSettingsTarget } from "./mcp-servers";
 import type { AgentSetup } from "./agent-setup";
 import { MessageBatcher } from "./message-batcher";
 import { noticeMode } from "./notifications";
@@ -34,6 +36,7 @@ type Client = {
   surface: "sidebar" | "editor";
   ready: boolean;
   readsAgentSettings?: boolean;
+  readsMcpSettings?: boolean;
   /** Everything sent to this webview goes through here, so streamed events travel in batches and in order. */
   out: MessageBatcher;
 };
@@ -81,6 +84,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       }
       if (e.affectsConfiguration("polycarbonchat.agents")) {
         this.sendAgentSettings();
+      }
+      if (e.affectsConfiguration("polycarbonchat.mcpServers")) {
+        this.sendMcpSettings();
       }
       if (
         e.affectsConfiguration("polycarbonchat.sounds") ||
@@ -160,6 +166,19 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       ...(problems.length ? { problems } : {}),
     };
     for (const client of clients) this.post(client, { type: "agent-settings", settings });
+  }
+
+  private sendMcpSettings(to?: Client): void {
+    const clients = (to ? [to] : [...this.clients]).filter(
+      (client) => client.ready && client.readsMcpSettings,
+    );
+    if (!clients.length) return;
+    const config = vscode.workspace.getConfiguration("polycarbonchat");
+    const settings = describeMcpSettings(
+      config.get<unknown>("mcpServers"),
+      mcpSettingsTarget(config) === vscode.ConfigurationTarget.Workspace,
+    );
+    for (const client of clients) this.post(client, { type: "mcp-settings", settings });
   }
 
   /** Whether the sound and the desktop notification are on (the `sounds` and `notifications` settings). */
@@ -525,6 +544,92 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         } catch (error) {
           this.post(client, {
             type: "agent-settings/result",
+            requestId,
+            saved: false,
+            error: errorMessage(error),
+          });
+        }
+        return;
+      }
+      case "mcp-settings/read":
+        client.readsMcpSettings = true;
+        this.sendMcpSettings(client);
+        return;
+      case "mcp-settings/open-json": {
+        const workspace =
+          mcpSettingsTarget(vscode.workspace.getConfiguration("polycarbonchat")) ===
+          vscode.ConfigurationTarget.Workspace;
+        await vscode.commands.executeCommand(
+          workspace
+            ? "workbench.action.openWorkspaceSettingsFile"
+            : "workbench.action.openSettingsJson",
+        );
+        return;
+      }
+      case "mcp-settings/change": {
+        const parsed = mcpSettingsRequestSchema.safeParse(message);
+        if (!parsed.success) {
+          const error = parsed.error.issues[0]?.message ?? "Invalid MCP settings change.";
+          const { requestId } = message;
+          if (typeof requestId === "string" && requestId && !requestId.includes("\0")) {
+            this.post(client, { type: "mcp-settings/result", requestId, saved: false, error });
+          } else {
+            this.post(client, {
+              type: "toast",
+              level: "error",
+              message: "Invalid MCP settings request ID.",
+            });
+          }
+          return;
+        }
+        const { requestId, change } = parsed.data;
+        try {
+          if (!client.ready || !client.readsMcpSettings)
+            throw new Error("Open MCP settings first.");
+          const saved = await editMcpSettings(change, async (action) => {
+            let title: string;
+            let detail: string;
+            if (change.kind === "save") {
+              if (!vscode.workspace.isTrusted) {
+                throw new Error("Trust this workspace before changing MCP servers.");
+              }
+              const { config } = change;
+              title = `Save MCP server ${config.name}?`;
+              const lines =
+                config.type === "stdio"
+                  ? [
+                      "Agents will run this program on this computer when a chat opens.",
+                      `Command: ${JSON.stringify(config.command.trim())}`,
+                      ...(config.args.length
+                        ? [`Arguments: ${config.args.map((arg) => JSON.stringify(arg)).join(", ")}`]
+                        : []),
+                    ]
+                  : [
+                      "Agents will connect to this address when a chat opens.",
+                      `Address: ${config.url.trim()}`,
+                    ];
+              if (Object.keys(config.variables).length || change.removeVariables.length) {
+                lines.push(
+                  config.type === "stdio"
+                    ? "This also changes environment variables."
+                    : "This also changes request headers.",
+                );
+              }
+              lines.push("", "Chats that are already open keep the servers they started with.");
+              detail = lines.join("\n");
+            } else {
+              title = `Remove MCP server ${change.name}?`;
+              detail = "New chats will no longer get it. Chats that are already open keep it.";
+            }
+            return (
+              (await vscode.window.showWarningMessage(title, { modal: true, detail }, action)) ===
+              action
+            );
+          });
+          this.post(client, { type: "mcp-settings/result", requestId, saved });
+        } catch (error) {
+          this.post(client, {
+            type: "mcp-settings/result",
             requestId,
             saved: false,
             error: errorMessage(error),

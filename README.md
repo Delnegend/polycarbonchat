@@ -104,6 +104,19 @@ Set how much of the agent's work you see with the **Verbosity** slider in **Sett
 
 Errors, warnings, interruptions and permission prompts always show, whatever the level.
 
+## MCP servers
+
+Give agents extra tools. Open **Settings → MCP** to add a server, edit it, or switch it off without deleting it. A server is a program on this computer (such as `npx`) or a web address (HTTP or SSE). The list is saved in `polycarbonchat.mcpServers`, which you can also edit by hand:
+
+```json
+"polycarbonchat.mcpServers": [
+  { "name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "env": { "GITHUB_TOKEN": "..." } },
+  { "name": "docs", "url": "https://docs.example.com/mcp", "headers": { "Authorization": "Bearer ..." } }
+]
+```
+
+Servers apply to chats you open after changing them. A web server is only given to agents that say they accept that kind. ACP has no way to read or change the servers an agent already has, so servers set in an agent's own config files are not shown here. In a workspace you have not trusted, servers saved in the workspace are ignored.
+
 ## Bionic reading
 
 Bold the first part of every word in the agent's answers. In **Settings → Chat**, the first **Bionic reading** slider sets how much of each word is bold: the far left is off, then `10%` to `90%`. The other two set the font weights of the regular and bold text. The sample and the chat update as you drag.

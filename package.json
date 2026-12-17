@@ -437,6 +437,83 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Give agents tools to use VS Code's integrated browser: open a page (a local dev server works), read it, click, type, take screenshots and read its console and network. It needs the **PolycarbonChat Companion** extension installed in VS Code on your own computer, which also makes it work over Remote SSH and in dev containers. Off until you turn it on, because an agent with a browser can read any page you are logged in to in it. It applies to chats opened after you change it, and only for agents that accept a web MCP server (OpenCode and Oh My Pi do)."
+        },
+        "polycarbonchat.mcpServers": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "MCP servers to give agents, as extra tools. They apply to chats opened after you change them. A server on a web address (`http` or `sse`) is only given to agents that accept that kind. Add, edit or switch them off in the chat's **Settings → MCP** tab, or edit this list directly. The built-in browser tools have their own switch, `#polycarbonchat.browser#`.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "url"
+                ]
+              }
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "A short unique name, such as \"github\". Agents show it beside the server's tools."
+              },
+              "type": {
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ],
+                "enumDescriptions": [
+                  "A program the agent starts on this computer.",
+                  "A server reached on a web address (streamable HTTP).",
+                  "A server reached on a web address (the older SSE kind)."
+                ],
+                "description": "How the agent reaches the server. Leave it out and it is \"http\" when there is a url, otherwise \"stdio\"."
+              },
+              "command": {
+                "type": "string",
+                "description": "For stdio: the program to run, such as \"npx\"."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "For stdio: arguments passed to the program."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "For stdio: extra environment variables."
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https?://",
+                "description": "For http and sse: the server's address."
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "For http and sse: extra request headers, such as an Authorization token."
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true,
+                "description": "Set to false to keep the server in the list without giving it to agents."
+              }
+            }
+          }
         }
       }
     }
@@ -450,5 +527,14 @@
   "engines": {
     "vscode": "^1.100.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.4",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "MCP servers saved in a workspace run programs, so they are only used once you trust the workspace.",
+      "restrictedConfigurations": [
+        "polycarbonchat.mcpServers"
+      ]
+    }
+  }
 }
