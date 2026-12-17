@@ -92,3 +92,25 @@ export function renderMermaid(code: string, palette: Palette): Promise<MermaidRe
   queue = job.catch(() => undefined);
   return job;
 }
+
+/**
+ * A drawing as an image address, for a viewer that shows pictures. Mermaid sizes its drawing to whatever holds it
+ * (`width="100%"`, a `max-width`), which leaves an image with no size of its own, so the drawing's own size (its
+ * `viewBox`) is written in. Null for anything that does not look like a drawing.
+ */
+export function svgImageUrl(svg: string): string | null {
+  const root = /<svg\b[^>]*>/.exec(svg)?.[0];
+  const box = root && /\sviewBox="([^"]*)"/.exec(root)?.[1];
+  const [, , width, height] = box
+    ? box
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number)
+    : [];
+  if (!root || !width || !height) return null;
+  const sized = root
+    .replace(/\s(?:width|height)="[^"]*"/g, "")
+    .replace(/max-width:\s*[^;"]*;?/g, "")
+    .replace("<svg", `<svg width="${width}" height="${height}"`);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(root, sized))}`;
+}

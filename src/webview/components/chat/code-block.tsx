@@ -1,5 +1,5 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { highlight, highlightWait } from "@/lib/highlight";
@@ -63,7 +63,18 @@ function Highlighted({ html, tail }: { html: string; tail: string }) {
   return <div ref={box} />;
 }
 
-export function CodeBlock({ code, lang }: { code: string; lang?: string | null }) {
+export function CodeBlock({
+  code,
+  lang,
+  actions,
+  className,
+}: {
+  code: string;
+  lang?: string | null;
+  className?: string;
+  /** Buttons for the header, shown beside the copy button. */
+  actions?: ReactNode;
+}) {
   const language = lang ?? null;
   const [done, setDone] = useState<{ code: string; lang: string | null; html: string } | null>(
     null,
@@ -99,13 +110,18 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string | null }
   const tail = coloured ? code.slice(done.code.length) : "";
 
   return (
-    <div className="code-block group/code my-3 overflow-hidden rounded-lg border bg-layer-1">
+    <div
+      className={cn(
+        "code-block group/code my-3 overflow-hidden rounded-lg border bg-layer-1",
+        className,
+      )}
+    >
       <div className="flex h-7 items-center justify-between pr-1 pl-3 text-xs text-faint">
         <span className="font-mono">{lang || "text"}</span>
-        <CopyButton
-          text={code}
-          className="opacity-0 transition-opacity group-hover/code:opacity-100 focus-visible:opacity-100"
-        />
+        <span className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/code:opacity-100">
+          {actions}
+          <CopyButton text={code} />
+        </span>
       </div>
       {coloured ? (
         <Highlighted html={done.html} tail={tail} />
