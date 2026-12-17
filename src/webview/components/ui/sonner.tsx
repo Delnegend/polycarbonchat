@@ -18,8 +18,6 @@ function Toaster(props: ToasterProps) {
       offset="3.5rem"
       mobileOffset="3.5rem"
       closeButton
-      expand
-      gap={0}
       visibleToasts={4}
       duration={4000}
       icons={{
