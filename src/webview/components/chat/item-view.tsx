@@ -40,11 +40,14 @@ export function ItemView({
   item,
   open,
   nested = false,
+  finalReplies,
   onRestartAgent,
   ...shared
 }: Shared & {
   item: TimelineItem;
   open: boolean;
+  /** The replies that end a turn (see `finalReplyIds`). Only they get the line with the copy button under them. */
+  finalReplies?: ReadonlySet<string>;
   /** Shown inside a subagent, whose first message is the task it was given rather than something the user wrote. */
   nested?: boolean;
   onRestartAgent?: (() => void) | undefined;
@@ -58,7 +61,7 @@ export function ItemView({
         <UserMessage item={item} session={session} />
       );
     case "assistant":
-      return <AssistantMessage item={item} status={!nested} />;
+      return <AssistantMessage item={item} status={!nested && !!finalReplies?.has(item.id)} />;
     case "thought":
       return <ThoughtBlock item={item} defaultOpen={open} />;
     case "tool": {

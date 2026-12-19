@@ -28,6 +28,32 @@ function noticeRequired(item: TimelineItem): boolean {
   return false;
 }
 
+/** Where the turn each item belongs to starts. A turn runs from one user message to the next. */
+function turnStarts(items: readonly TimelineItem[]): number[] {
+  const starts: number[] = [];
+  let start = 0;
+  for (const [i, item] of items.entries()) {
+    if (item.kind === "user") start = i;
+    starts[i] = start;
+  }
+  return starts;
+}
+
+/**
+ * The reply that ends each finished turn: its last message with any text in it. The messages before it are the agent
+ * narrating its steps, which do not get the line under a message (copy, mode and model). The turn still running has
+ * no final reply yet.
+ */
+export function finalReplyIds(items: readonly TimelineItem[], running: boolean): Set<string> {
+  const turnStart = turnStarts(items);
+  const last = new Map<number, string>();
+  for (const [i, item] of items.entries()) {
+    if (item.kind === "assistant" && item.text.trim()) last.set(turnStart[i]!, item.id);
+  }
+  if (running && items.length > 0) last.delete(turnStart[items.length - 1]!);
+  return new Set(last.values());
+}
+
 /**
  * Decides what the chat shows for a stream of items. Each activity is separate, folded into a group with its
  * neighbours, or hidden, according to the detail setting. The turn's final answer is never hidden.
@@ -37,13 +63,8 @@ export function projectTimeline(
   detail: Detail,
   running: boolean,
 ): Block[] {
-  // A turn runs from one user message to the next. Text before its last tool call is narration ("commentary").
-  const turnStart: number[] = [];
-  let start = 0;
-  for (const [i, item] of items.entries()) {
-    if (item.kind === "user") start = i;
-    turnStart[i] = start;
-  }
+  // Text before a turn's last tool call is narration ("commentary").
+  const turnStart = turnStarts(items);
   const lastTool = new Map<number, number>();
   for (const [i, item] of items.entries()) {
     if (item.kind === "tool") lastTool.set(turnStart[i]!, i);

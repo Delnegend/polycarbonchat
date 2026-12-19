@@ -12,7 +12,7 @@ import {
   useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller";
 import { jumpTarget, type Row } from "@/lib/jump";
-import { projectTimeline } from "@/lib/timeline";
+import { finalReplyIds, projectTimeline } from "@/lib/timeline";
 import { detailOf, type DetailPreset } from "@shared/detail";
 import type { SessionState } from "@shared/session";
 
@@ -66,6 +66,7 @@ export function Timeline({
   const glide = settled && session.running;
 
   const blocks = projectTimeline(session.items, detail, session.running);
+  const finalReplies = finalReplyIds(session.items, session.running);
   const pendingToolIds = new Set(session.permissions.map((p) => p.toolCall.toolCallId));
   // The step the search is showing, so a step that is folded away can open itself.
   const [searched, setSearched] = useState<string | null>(null);
@@ -111,6 +112,7 @@ export function Timeline({
                       cwd={cwd}
                       detail={detail}
                       pendingToolIds={pendingToolIds}
+                      finalReplies={finalReplies}
                       onRestartAgent={onRestartAgent}
                     />
                   )}

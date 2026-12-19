@@ -4,7 +4,7 @@ import { reduceAll, type TimelineItem } from "@shared/session";
 import { describe, expect, it } from "vite-plus/test";
 
 import { findInChat } from "./chat-search";
-import { projectTimeline } from "./timeline";
+import { finalReplyIds, projectTimeline } from "./timeline";
 import { chatToMarkdown } from "./transcript";
 
 let n = 0;
@@ -298,5 +298,32 @@ describe("projectTimeline and the recap", () => {
       "recap",
       "user",
     ]);
+  });
+});
+
+describe("finalReplyIds", () => {
+  const texts = (items: TimelineItem[], running: boolean) => {
+    const ids = finalReplyIds(items, running);
+    return items.flatMap((i) => (i.kind === "assistant" && ids.has(i.id) ? [i.text] : []));
+  };
+
+  it("picks the last message of each finished turn, not the narration before it", () => {
+    const items = [...turn(), user("again"), say("Looking."), tool("read"), say("All good.")];
+    expect(texts(items, false)).toEqual(["Done. It now returns a string.", "All good."]);
+  });
+
+  it("has nothing yet for the turn that is still running", () => {
+    const items = [...turn(), user("again"), say("Looking."), tool("read")];
+    expect(texts(items, true)).toEqual(["Done. It now returns a string."]);
+    expect(texts(items, false)).toEqual(["Done. It now returns a string.", "Looking."]);
+  });
+
+  it("skips a message with no text, and a turn with no reply at all", () => {
+    const items = [user("a"), say("Answer."), say("  "), user("b"), tool("read")];
+    expect(texts(items, false)).toEqual(["Answer."]);
+  });
+
+  it("counts a chat that starts without a user message as one turn", () => {
+    expect(texts([say("one"), say("two")], false)).toEqual(["two"]);
   });
 });
