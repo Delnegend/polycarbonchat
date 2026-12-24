@@ -60,7 +60,10 @@ describe("questions in the shape of a form", () => {
   it("are announced to the agent as something the chat can show: forms and pages", async () => {
     const { manager, lines } = await chat("elicit");
     try {
-      expect(lines.some((l) => l.includes('client-elicitation={"form":{},"url":{}}'))).toBe(true);
+      // The agent's own output arrives a moment after the call that caused it, longer on a busy machine.
+      await vi.waitFor(() =>
+        expect(lines.some((l) => l.includes('client-elicitation={"form":{},"url":{}}'))).toBe(true),
+      );
     } finally {
       manager.dispose();
     }

@@ -218,7 +218,10 @@ describe("an agent that can delete chats", () => {
     const next = open();
     await next.manager.start("omp");
     expect(await next.manager.newSession("omp")).toBe(id);
-    expect(next.lines.some((l) => l.includes(`session-loaded ${id}`))).toBe(true);
+    // The agent's own output arrives a moment after the call that caused it, longer on a busy machine.
+    await vi.waitFor(() =>
+      expect(next.lines.some((l) => l.includes(`session-loaded ${id}`))).toBe(true),
+    );
     expect(chats()).toHaveLength(1);
     next.manager.dispose();
   });
@@ -253,7 +256,10 @@ describe("an agent that can delete chats", () => {
     await manager.start("omp");
     const id = await manager.newSession("omp");
     await manager.discardIfEmpty(id);
-    expect(lines.filter((l) => l.includes("session-deleted"))).toHaveLength(1);
+    // The agent's own output arrives a moment after the call that caused it, longer on a busy machine.
+    await vi.waitFor(() =>
+      expect(lines.filter((l) => l.includes("session-deleted"))).toHaveLength(1),
+    );
     manager.dispose();
   });
 });
