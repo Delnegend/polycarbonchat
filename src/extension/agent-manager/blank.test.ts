@@ -166,6 +166,28 @@ describe("an agent that cannot delete chats", () => {
     expect(id).toBeTypeOf("string");
     next.manager.dispose();
   });
+
+  it("does not hand out the held empty chat after it was opened and closed as a chat", async () => {
+    const { open } = world();
+    const first = open();
+    await first.manager.start("omp");
+    const id = await first.manager.newSession("omp");
+    // A model the next new chat restores.
+    await first.manager.setConfig(id, "model", "think");
+    first.manager.dispose();
+
+    const { manager, lines } = open();
+    // The sign-in check takes the same empty chat up again and holds it ready.
+    await manager.start("omp");
+    await manager.openSession("omp", id);
+    // Closing it lets the agent forget it, as Claude Code's adapter does.
+    await manager.closeSession(id);
+    const next = await manager.newSession("omp");
+    expect(lines.filter((l) => l.includes("Could not restore"))).toEqual([]);
+    // The new chat is one the agent holds: it takes changes.
+    await expect(manager.setConfig(next, "model", "think2")).resolves.toBeDefined();
+    manager.dispose();
+  });
 });
 
 describe("an agent that can only resume chats", () => {

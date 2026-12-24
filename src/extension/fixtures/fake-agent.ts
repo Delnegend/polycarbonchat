@@ -48,6 +48,8 @@ const idFor = (n: number): string =>
 type State = { model: string; effort: string };
 const sessions = new Map<string, State>();
 let counter = 0;
+/** Persistent mode: the sessions this process holds. Like Claude Code's adapter, a closed one refuses changes until reopened. */
+const held = new Set<string>();
 
 /** What the persistent mode keeps on disk for each session. */
 type Saved = { id: string; state: State; used: boolean };
@@ -376,6 +378,7 @@ connection = acp
       const all = saved();
       sessionId = idFor(all.length + 1);
       keep([...all, { id: sessionId, state, used: false }]);
+      held.add(sessionId);
     } else {
       sessionId = idFor(++counter);
       sessions.set(sessionId, state);
@@ -446,14 +449,19 @@ connection = acp
     console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
     const state = stateOf(params.sessionId);
     if (!state) throw acp.RequestError.invalidParams(undefined, "unknown session");
+    held.add(params.sessionId);
     console.error(`session-resumed ${params.sessionId}`);
     return { configOptions: options(state) };
   })
   .onRequest(acp.methods.agent.session.close, ({ params }) => {
+    held.delete(params.sessionId);
     console.error(`session-closed ${params.sessionId}`);
     return {};
   })
   .onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {
+    if (persistent && !held.has(params.sessionId)) {
+      throw acp.RequestError.sessionNotFound(params.sessionId);
+    }
     const state = stateOf(params.sessionId);
     if (!state) throw acp.RequestError.invalidParams(undefined, "unknown session");
     if (params.configId === "model") state.model = String(params.value);
@@ -478,6 +486,7 @@ connection = acp
         update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "hello" } },
       });
     }
+    held.add(params.sessionId);
     console.error(`session-loaded ${params.sessionId}`);
     return { configOptions: options(found.state) };
   })

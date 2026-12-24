@@ -157,6 +157,8 @@ export class Sessions {
     const runtime = hub.runtime(agentId);
     const conn = await this.connections.start(agentId);
     runtime.removed.signal.throwIfAborted();
+    // Opened as a chat of its own, it is no longer the one held ready for the next new chat.
+    this.blanks.release(sessionId);
     const known = this.remote.get(agentId)?.find((s) => s.sessionId === sessionId);
     const cwd = known?.cwd ?? folder ?? getContext().cwd;
     const record = this.register({ ...known, sessionId, agentId, cwd, live: true });
@@ -261,6 +263,7 @@ export class Sessions {
     const record = hub.sessions.get(sessionId);
     if (!record) return;
     this.questions.resolveAll(sessionId);
+    this.blanks.release(sessionId);
     const conn = hub.runtimes.get(record.meta.agentId)?.conn;
     if (conn?.capabilities.sessionCapabilities?.close) {
       await conn.agent

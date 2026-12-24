@@ -46,6 +46,17 @@ export class BlankChats {
     this.warm.delete(agentId);
   }
 
+  /**
+   * Stops holding a chat ready once it is opened, closed or deleted some other way. The agent may let go of a
+   * closed chat (Claude Code's adapter does), and handing that one out as the next new chat leaves a chat that
+   * refuses every change and prompt with "Resource not found".
+   */
+  release(sessionId: string): void {
+    for (const [agentId, held] of this.warm) {
+      if (held.response.sessionId === sessionId) this.warm.delete(agentId);
+    }
+  }
+
   /** Starts discarding every chat held ready, and forgets them. Used when VS Code closes. */
   discardWarm(): Promise<void>[] {
     const jobs: Promise<void>[] = [];
@@ -65,6 +76,7 @@ export class BlankChats {
    */
   async discardRemote(conn: AgentConnection, sessionId: string): Promise<void> {
     const caps = conn.capabilities.sessionCapabilities;
+    this.release(sessionId);
     try {
       if (caps?.delete) {
         await conn.agent.request(acp.methods.agent.session.delete, { sessionId });
