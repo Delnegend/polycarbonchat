@@ -3,7 +3,7 @@
   "private": true,
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": ">=0.112.0 <1.0.0",
-    "@agentclientprotocol/codex-acp": "^2.15.0"
+    "@agentclientprotocol/codex-acp": "^2.16.1"
   },
   "overrides": {
     "cross-spawn": "^7.1.2",
