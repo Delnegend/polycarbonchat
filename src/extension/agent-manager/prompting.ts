@@ -4,6 +4,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { ResolvedAgent } from "../../shared/agents";
 import type { Attachment } from "../../shared/protocol";
+import { STOP_TASK_METHOD } from "../../shared/tasks";
 import { harnessFor } from "../harnesses";
 import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
@@ -84,6 +85,8 @@ export class Prompting {
     // It is a real chat now, and stays in the history for good.
     this.blanks.forget(sessionId);
     hub.push(sessionId, { type: "user_prompt", messageId, text, attachments });
+    hub.ownTurns.delete(sessionId);
+    hub.prompting.add(sessionId);
     try {
       const response = await conn.agent.request(acp.methods.agent.session.prompt, {
         sessionId,
@@ -98,6 +101,8 @@ export class Prompting {
       if (runtime.removed.signal.aborted) return;
       this.connections.noteAuth(runtime, error);
       hub.push(sessionId, { type: "error", message: errorMessage(error) });
+    } finally {
+      hub.prompting.delete(sessionId);
     }
   }
 
@@ -108,9 +113,28 @@ export class Prompting {
     if (!record) return;
     if (!subagentId) this.questions.resolveAll(sessionId);
     else if (hub.children.get(subagentId) !== sessionId) return;
+    // A turn of the agent's own is stopped as the task it is, so it is reported as stopped and not as failed.
+    const ownTurn = subagentId ? undefined : hub.ownTurns.get(sessionId);
+    if (ownTurn && (await this.requestStop(sessionId, ownTurn))) return;
     const conn = hub.runtimes.get(record.meta.agentId)?.conn;
     await conn?.agent.notify(acp.methods.agent.session.cancel, {
       sessionId: subagentId ?? sessionId,
     });
+  }
+
+  /** Stops one thing the agent has running in the background. */
+  async stopTask(sessionId: string, taskId: string): Promise<void> {
+    if (!(await this.requestStop(sessionId, taskId)))
+      throw new Error("That background task could not be stopped. It may have just finished.");
+  }
+
+  private async requestStop(sessionId: string, asyncTaskId: string): Promise<boolean> {
+    const { stopped } = await this.hub
+      .connFor(sessionId)
+      .agent.request<{ stopped: boolean }, { sessionId: string; asyncTaskId: string }>(
+        STOP_TASK_METHOD,
+        { sessionId, asyncTaskId },
+      );
+    return stopped;
   }
 }

@@ -44,6 +44,7 @@ export class Connections {
           const chat = hub.chatOf(sessionId);
           if (chat) hub.children.set(update.sessionId, chat);
         }
+        if (hub.noteOwnTurn(sessionId, update)) return;
         hub.push(sessionId, { type: "update", update });
         if (update.sessionUpdate === "session_info_update") {
           const record = hub.sessions.get(sessionId);
@@ -78,11 +79,18 @@ export class Connections {
         for (const [id, record] of hub.sessions) {
           if (record.meta.agentId !== runtime.config.id) continue;
           this.questions.resolveAll(id);
+          this.loseTasks(id);
           hub.push(id, { type: "error", message: reason });
         }
       },
       log: (line) => hub.log.info(`[${runtime.config.id}] ${line}`),
     };
+  }
+
+  /** The agent's process ended, so nothing it had running for a chat is left. */
+  private loseTasks(sessionId: string): void {
+    this.hub.ownTurns.delete(sessionId);
+    this.hub.push(sessionId, { type: "tasks_lost" });
   }
 
   async start(agentId: string): Promise<AgentConnection> {
@@ -163,6 +171,12 @@ export class Connections {
     this.blanks.dropWarm(agentId);
     runtime.conn?.dispose();
     runtime.conn = null;
+    for (const [id, record] of this.hub.sessions) {
+      if (record.meta.agentId !== agentId) continue;
+      if (this.hub.ownTurns.has(id))
+        this.hub.push(id, { type: "turn_end", stopReason: "cancelled" });
+      this.loseTasks(id);
+    }
     if (starting) {
       starting.cancel.abort();
       await starting.promise.catch(() => undefined);

@@ -5,7 +5,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "cross-spawn";
 
 import type { AgentConfig } from "../shared/protocol";
-import { tapCursors } from "./cursor-tap";
+import { tapWire } from "./wire-tap";
 
 export type ClientHandlers = {
   onUpdate(sessionId: string, update: acp.SessionUpdate): void;
@@ -147,8 +147,8 @@ export class AgentConnection {
 
       const stream = acp.ndJsonStream(
         Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
-        // The library drops the `rewind` of a position (see `cursor-tap.ts`), so it is kept on the way in.
-        tapCursors(Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>),
+        // The library drops some of what Claude's adapter says (see `wire-tap.ts`), so it is kept on the way in.
+        tapWire(Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>),
       );
 
       const app = acp

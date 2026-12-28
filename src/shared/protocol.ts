@@ -107,7 +107,11 @@ export type SessionEventBody =
    * is shown once; `when` is when it was written.
    */
   | { type: "recap"; id: string; text: string; when: string | null }
+  /** The agent started working without a message from the user, say when a background command finished. */
+  | { type: "turn_start" }
   | { type: "turn_end"; stopReason: acp.StopReason }
+  /** The agent's process is gone, and what it had running in the background with it. */
+  | { type: "tasks_lost" }
   | { type: "error"; message: string }
   | {
       type: "permission_request";
@@ -238,6 +242,7 @@ export type WebviewToHost =
       attachments: Attachment[];
     }
   | { type: "session/cancel"; sessionId: string; subagentId?: string }
+  | { type: "task/stop"; sessionId: string; taskId: string }
   | { type: "session/mode"; sessionId: string; modeId: string }
   | { type: "session/config"; sessionId: string; configId: string; value: string | boolean }
   | { type: "permission/respond"; sessionId: string; requestId: string; optionId: string | null }

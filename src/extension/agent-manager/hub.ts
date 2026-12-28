@@ -9,6 +9,7 @@ import type {
   SessionEventBody,
 } from "../../shared/protocol";
 import { appendEvent, titleFromEvents } from "../../shared/session";
+import { taskUpdateOf } from "../../shared/tasks";
 
 import type { AgentConnection } from "../agent-connection";
 import type { BrowserBridge } from "../browser/bridge";
@@ -29,6 +30,10 @@ export class Hub {
   readonly sessions = new Map<string, SessionRecord>();
   /** Subagent session id -> the chat it belongs to. Their traffic arrives under their own ids. */
   readonly children = new Map<string, string>();
+  /** Chats with a message of the user still being answered. */
+  readonly prompting = new Set<string>();
+  /** Chat id -> the task standing for the turn its agent started on its own. */
+  readonly ownTurns = new Map<string, string>();
 
   private readonly emitter = new vscode.EventEmitter<HostToWebview>();
   readonly onMessage = this.emitter.event;
@@ -90,6 +95,27 @@ export class Hub {
     if (runtime.removed.signal.aborted) return;
     runtime.state = { ...runtime.state, ...patch };
     this.fire({ type: "agent", agent: runtime.state });
+  }
+
+  /**
+   * Turns the report of a turn the agent started on its own into the start and end of a turn. False when the update
+   * is something else. One that crosses a message of the user is dropped: the message's own turn covers it.
+   */
+  noteOwnTurn(sessionId: string, update: acp.SessionUpdate): boolean {
+    const task = taskUpdateOf(update);
+    if (task?.kind === "spawned" && task.turn) {
+      if (!this.prompting.has(sessionId)) {
+        this.ownTurns.set(sessionId, task.task.id);
+        this.push(sessionId, { type: "turn_start" });
+      }
+      return true;
+    }
+    if (task?.kind !== "ended" || this.ownTurns.get(sessionId) !== task.id) return false;
+    this.ownTurns.delete(sessionId);
+    const stopReason =
+      task.state === "completed" ? "end_turn" : task.state === "stopped" ? "cancelled" : task.state;
+    this.push(sessionId, { type: "turn_end", stopReason: stopReason as acp.StopReason });
+    return true;
   }
 
   /** The chat a session id belongs to: itself, or the chat a subagent was started from. */

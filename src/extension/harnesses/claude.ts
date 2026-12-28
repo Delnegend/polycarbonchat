@@ -7,13 +7,15 @@ import type { Harness } from "./types";
 
 /**
  * Claude Code, through its ACP adapter (`@agentclientprotocol/claude-agent-acp`). The adapter offers extras to
- * JetBrains AIR, a client that says so when it starts (`_meta.jetbrains.air`), and any client may say so. Two are
+ * JetBrains AIR, a client that says so when it starts (`_meta.jetbrains.air`), and any client may say so. Three are
  * used here:
  *
  * - `sessionRewind`: take a message and everything after it out of the same chat (`_session/rewind`). The adapter
  *   then also announces the position of each message, which the chat needs (the client capability `session.cursors`).
  * - `agentFileChangeReport`: with each message, ask for the list of files the agent changed in the task. It comes
  *   back as a `session_info_update`, and includes edits made by the agent's helpers.
+ * - `asyncTasks`: say what is left running in the background, and when the agent starts a turn on its own (see
+ *   `shared/tasks.ts`).
  */
 
 /** What the adapter's `_session/rewind` answers. */
@@ -41,7 +43,9 @@ export const claude: Harness = {
   editing: "rewind",
 
   clientMeta: {
-    jetbrains: { air: { version: 1, capabilities: ["sessionRewind", "agentFileChangeReport"] } },
+    jetbrains: {
+      air: { version: 1, capabilities: ["sessionRewind", "agentFileChangeReport", "asyncTasks"] },
+    },
   },
 
   promptMeta: () => ({

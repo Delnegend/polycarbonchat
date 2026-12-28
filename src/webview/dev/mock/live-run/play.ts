@@ -1,5 +1,6 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
+import { TASK_META_KEY } from "../../../../shared/tasks";
 import { CWD, greetEdit } from "../fixtures";
 import { MAIN, askPermission, finishChild, type Run, type RunHost } from "./run";
 
@@ -227,6 +228,20 @@ export function playSubagents(
       child,
     );
   };
+
+  // A command left running in the background, as Claude Code reports one. It stays until it is stopped.
+  upd({
+    sessionUpdate: "session_info_update",
+    _meta: {
+      [TASK_META_KEY]: {
+        sessionUpdate: "async_task_spawned",
+        asyncTaskId: `dev-server-${n}`,
+        name: "bun run dev",
+        taskType: "shell",
+        canStop: true,
+      },
+    },
+  });
 
   // The chat's agent speaks first, then starts both helpers.
   const spoken = words(

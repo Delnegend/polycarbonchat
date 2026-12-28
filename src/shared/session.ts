@@ -7,6 +7,7 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { chosenLabels } from "./efforts";
 import type { ElicitationRequest } from "./elicitation";
 import type { Attachment, SessionEvent, TerminalSnapshot } from "./protocol";
+import { taskUpdateOf, type BackgroundTask, type TaskUpdate } from "./tasks";
 import { mergeTerminal } from "./terminal";
 
 type ToolStatus = acp.ToolCallStatus | "cancelled";
@@ -136,6 +137,8 @@ export type SessionState = {
    */
   changedFiles: string[] | null;
   terminals: Record<string, TerminalSnapshot>;
+  /** What the agent has running in the background, oldest first. */
+  tasks: BackgroundTask[];
   /** Every subagent in this chat, however deeply nested, by session id. */
   subagents: Record<string, SubagentState>;
   seq: number;
@@ -164,6 +167,7 @@ export function createSessionState(id: string): SessionState {
     nextPrompt: null,
     changedFiles: null,
     terminals: {},
+    tasks: [],
     subagents: {},
     seq: 0,
   };
@@ -720,6 +724,14 @@ function settleSubagents(
   );
 }
 
+function applyTask(state: SessionState, task: TaskUpdate): SessionState {
+  // A turn of the agent's own is told as a `turn_start` and a `turn_end`, not listed.
+  if (task.kind === "spawned" && task.turn) return state;
+  const id = task.kind === "spawned" ? task.task.id : task.id;
+  const tasks = state.tasks.filter((t) => t.id !== id);
+  return { ...state, tasks: task.kind === "spawned" ? [...tasks, task.task] : tasks };
+}
+
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
   const at = event.at;
   switch (event.type) {
@@ -731,6 +743,9 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       };
     case "update": {
       const update = event.update;
+      // A helper's background work is listed with the chat's own: it is stopped through the chat.
+      const task = taskUpdateOf(update);
+      if (task) return applyTask(state, task);
       // A subagent is announced on its parent: the chat itself, or another subagent.
       if (update.sessionUpdate === "subagent_update") {
         return applySubagentUpdate(state, update, event.subagentId ?? state.id, at);
@@ -794,6 +809,10 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         ),
       };
     }
+    case "turn_start":
+      return { ...state, running: true, turnStartedAt: at, nextPrompt: null };
+    case "tasks_lost":
+      return { ...state, tasks: [] };
     case "turn_end": {
       const cancelled = event.stopReason === "cancelled";
       let items = settleItems(state.items, cancelled, at);
@@ -817,7 +836,10 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       if (event.stopReason === "end_turn" && state.turnStartedAt !== null) {
         const started = state.turnStartedAt;
         const lastReply = items.findLastIndex((i) => i.kind === "assistant");
-        if (lastReply > items.findLastIndex((i) => i.kind === "user")) {
+        const reply = items[lastReply];
+        // A turn of the agent's own may say nothing, leaving an earlier turn's reply, which has its time already.
+        const timed = reply?.kind === "assistant" && reply.tookMs !== undefined;
+        if (!timed && lastReply > items.findLastIndex((i) => i.kind === "user")) {
           items = items.map((item, i) =>
             i === lastReply && item.kind === "assistant" ? { ...item, tookMs: at - started } : item,
           );
@@ -915,6 +937,7 @@ export const STOP_REASON_TEXT: Record<string, string> = {
   max_tokens: "The agent stopped because it reached its output limit.",
   max_turn_requests: "The agent stopped because it reached its turn limit.",
   refusal: "The agent declined to continue.",
+  failed: "The agent stopped because of an error.",
 };
 
 /** The title the agent last gave a chat, as its events say it. */

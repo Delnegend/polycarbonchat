@@ -34,9 +34,11 @@ describe("claude.matches", () => {
 });
 
 describe("claude's handshake", () => {
-  it("declares the two extras that are used, and no more", () => {
+  it("declares the three extras that are used, and no more", () => {
     expect(claude.clientMeta).toEqual({
-      jetbrains: { air: { version: 1, capabilities: ["sessionRewind", "agentFileChangeReport"] } },
+      jetbrains: {
+        air: { version: 1, capabilities: ["sessionRewind", "agentFileChangeReport", "asyncTasks"] },
+      },
     });
   });
 

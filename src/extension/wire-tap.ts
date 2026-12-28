@@ -1,7 +1,9 @@
+import { TASK_META_KEY } from "../shared/tasks";
+
 /**
- * The protocol library reads each position an agent announces (`cursor_update`) with a fixed list of what it can do
- * with it, and drops any it does not know. Claude's adapter adds `rewind` to that list, so the library would throw
- * the one thing the chat needs away. This moves it, on its way in, to a place the library keeps (`_meta`).
+ * The protocol library drops what it does not know, and Claude's adapter says two such things: it adds `rewind` to
+ * what can be done with a position (`cursor_update`), and it reports background tasks with update types of its own.
+ * Both are moved, on their way in, to a place the library keeps (`_meta`).
  *
  * Only a line that is such an update is touched; everything else passes through as it came.
  */
@@ -28,8 +30,29 @@ export function keepRewind(line: string): string {
   return JSON.stringify(message);
 }
 
-/** The bytes an agent sends, with `keepRewind` applied to every message. Chunks may end anywhere, even inside a character. */
-export function tapCursors(input: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+/** One incoming message with a background task update carried in the `_meta` of a `session_info_update`. */
+export function keepTask(line: string): string {
+  if (!line.includes('"async_task_')) return line;
+  let message: unknown;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    return line;
+  }
+  const params = (message as { params?: { update?: Record<string, unknown> } } | null)?.params;
+  const kind = params?.update?.sessionUpdate;
+  if (typeof kind !== "string" || !kind.startsWith("async_task_")) return line;
+  params!.update = {
+    sessionUpdate: "session_info_update",
+    _meta: { [TASK_META_KEY]: params!.update },
+  };
+  return JSON.stringify(message);
+}
+
+const keep = (line: string) => keepTask(keepRewind(line));
+
+/** The bytes an agent sends, with `keepRewind` and `keepTask` applied to every message. Chunks may end anywhere, even inside a character. */
+export function tapWire(input: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let held = "";
@@ -40,11 +63,11 @@ export function tapCursors(input: ReadableStream<Uint8Array>): ReadableStream<Ui
       if (end < 0) return;
       const complete = held.slice(0, end);
       held = held.slice(end + 1);
-      controller.enqueue(encoder.encode(`${complete.split("\n").map(keepRewind).join("\n")}\n`));
+      controller.enqueue(encoder.encode(`${complete.split("\n").map(keep).join("\n")}\n`));
     },
     flush(controller) {
       held += decoder.decode();
-      if (held) controller.enqueue(encoder.encode(keepRewind(held)));
+      if (held) controller.enqueue(encoder.encode(keep(held)));
     },
   });
   return input.pipeThrough(out);

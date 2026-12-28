@@ -303,6 +303,19 @@ connection = acp
         console.error(`elicitation=${JSON.stringify(answer)}`);
         break;
       }
+      case "background": {
+        // As Claude's adapter does: a command is left running, then the agent starts a turn of its own.
+        const say = (update: Record<string, unknown>) =>
+          connection!.client.notify(acp.methods.client.session.update, {
+            sessionId: params.sessionId,
+            update,
+          } as never);
+        const spawned = (asyncTaskId: string, name: string, taskType: string) =>
+          say({ sessionUpdate: "async_task_spawned", asyncTaskId, name, taskType, canStop: true });
+        await spawned("shell-1", "sleep 60", "shell");
+        setTimeout(() => void spawned("turn-1", "Claude is working", "turn"), 20);
+        break;
+      }
       case "ask":
         await connection!.client.request(acp.methods.client.session.requestPermission, {
           sessionId: params.sessionId,
@@ -365,6 +378,22 @@ connection = acp
     }
     return { stopReason: "end_turn" };
   })
+  .onRequest<{ sessionId: string; asyncTaskId: string }, { stopped: boolean }>(
+    "_session/async_task/stop",
+    { parse: (raw) => raw as { sessionId: string; asyncTaskId: string } },
+    async ({ params }) => {
+      console.error(`stop-task=${params.asyncTaskId}`);
+      await connection!.client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "async_task_state_update",
+          asyncTaskId: params.asyncTaskId,
+          state: "stopped",
+        },
+      } as never);
+      return { stopped: true };
+    },
+  )
   .onNotification(acp.methods.agent.session.cancel, ({ params }) => {
     console.error(`cancel=${params.sessionId}`);
   })

@@ -9,7 +9,7 @@ import { detailOf } from "@shared/detail";
 import { DropOverlay } from "./chat/drop-overlay";
 
 import { Composer } from "./chat/composer";
-import { PermissionDock, PlanDock } from "./chat/docks";
+import { PermissionDock, PlanDock, TaskDock } from "./chat/docks";
 import { ElicitationDock } from "./chat/elicitation-dock";
 import { Header } from "./chat/header";
 import { Home } from "./chat/home";
@@ -80,6 +80,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         <ElicitationDock session={session} />
         {/* "Messages only" means just the prompt, the answer and one status line. */}
         <PlanDock plan={detail === "messages" ? null : session.plan} />
+        <TaskDock session={session} />
         {creating && (
           <div
             role="status"

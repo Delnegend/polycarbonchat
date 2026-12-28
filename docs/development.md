@@ -9,7 +9,7 @@ The page opens one chat, titled **Everything**, so there is one place to look at
 1. A long answer with attachments, thinking, tool calls, a diff, a table and a plan.
 2. Every kind of markdown (`src/webview/dev/markdown-sample.md`).
 3. One of every Mermaid diagram (`src/webview/dev/mermaid-samples.ts`).
-4. A live run, started when the page loads: two helpers working, a permission question waiting, the plan moving along, and a status line counting seconds. Answering carries it on through everything an agent can do: it thinks and looks something up on the web, asks a question in the shape of a form (one of each kind of field), sends you to a web page, asks to make an edit with a diff, and finishes with a usage report.
+4. A live run, started when the page loads: two helpers working, a command running in the background, a permission question waiting, the plan moving along, and a status line counting seconds. Answering carries it on through everything an agent can do: it thinks and looks something up on the web, asks a question in the shape of a form (one of each kind of field), sends you to a web page, asks to make an edit with a diff, and finishes with a usage report.
 
 Things to try:
 

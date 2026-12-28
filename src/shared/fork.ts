@@ -1,6 +1,7 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 
 import type { SessionEvent } from "./protocol";
+import { taskUpdateOf } from "./tasks";
 
 /**
  * The history a forked chat starts with: the whole conversation so far, so the new chat reads the same as the one
@@ -25,13 +26,16 @@ export function eventsToFork(events: readonly SessionEvent[]): SessionEvent[] {
       event.type === "permission_resolved" ||
       event.type === "elicitation_request" ||
       event.type === "elicitation_resolved" ||
+      // Background work stays with the chat that started it.
+      event.type === "tasks_lost" ||
+      (event.type === "update" && taskUpdateOf(event.update)) ||
       (event.type === "update" &&
         (event.update.sessionUpdate === "prompt_suggestions_update" ||
           event.update.sessionUpdate === "cursor_update"))
     ) {
       continue;
     }
-    if (event.type === "user_prompt") running = true;
+    if (event.type === "user_prompt" || event.type === "turn_start") running = true;
     if (event.type === "turn_end" || event.type === "rewound") running = false;
     history.push(event);
   }

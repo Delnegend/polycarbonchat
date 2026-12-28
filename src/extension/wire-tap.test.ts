@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { keepRewind, tapCursors } from "./cursor-tap";
+import { taskUpdateOf } from "../shared/tasks";
+import { keepRewind, keepTask, tapWire } from "./wire-tap";
 
 const update = (capabilities: unknown, extra: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -84,7 +85,7 @@ async function through(chunks: Uint8Array[]): Promise<string> {
       controller.close();
     },
   });
-  const reader = tapCursors(input).getReader();
+  const reader = tapWire(input).getReader();
   const decoder = new TextDecoder();
   let text = "";
   for (;;) {
@@ -94,7 +95,7 @@ async function through(chunks: Uint8Array[]): Promise<string> {
   }
 }
 
-describe("tapCursors", () => {
+describe("tapWire", () => {
   const encode = (s: string) => new TextEncoder().encode(s);
 
   it("rewrites the positions in a stream of messages and passes the rest", async () => {
@@ -129,5 +130,32 @@ describe("tapCursors", () => {
 
   it("passes nothing for nothing", async () => {
     expect(await through([])).toBe("");
+  });
+});
+
+describe("keepTask", () => {
+  const line = (update: Record<string, unknown>) =>
+    JSON.stringify({ method: "session/update", params: { sessionId: "s", update } });
+
+  it("carries a background task where the protocol library keeps it", () => {
+    const kept = keepTask(
+      line({
+        sessionUpdate: "async_task_spawned",
+        asyncTaskId: "t",
+        name: "sleep 60",
+        taskType: "shell",
+        canStop: true,
+      }),
+    );
+    expect(taskUpdateOf(JSON.parse(kept).params.update)).toEqual({
+      kind: "spawned",
+      task: { id: "t", name: "sleep 60", canStop: true },
+      turn: false,
+    });
+  });
+
+  it("leaves a reply that only mentions such an update as it came", () => {
+    const said = line({ sessionUpdate: "agent_message_chunk", text: '"async_task_spawned"' });
+    expect(keepTask(said)).toBe(said);
   });
 });

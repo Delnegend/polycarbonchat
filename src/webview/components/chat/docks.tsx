@@ -4,6 +4,7 @@ import {
   CircleDashedIcon,
   ListChecksIcon,
   ShieldQuestionIcon,
+  SquareIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -253,5 +254,40 @@ function PlanCard({ plan }: { plan: PlanState }) {
         </div>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/** What the agent has left running: it stays while the chat looks idle, so that it does not look finished. */
+export function TaskDock({ session }: { session: SessionState }) {
+  const held = useHeld(session.tasks.length > 0 ? session.tasks : null);
+  return (
+    <Reveal show={session.tasks.length > 0}>
+      {held && (
+        <ul
+          aria-label="Running in the background"
+          className="max-h-32 overflow-y-auto rounded-xl bg-background py-1 shadow-raised"
+        >
+          {held.map((task) => (
+            <li key={task.id} className="flex min-h-7 items-center gap-2 px-3 text-ui">
+              <Spinner className="size-3.5 shrink-0 text-faint" />
+              <span className="shrink-0 font-medium">In background</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground" title={task.name}>
+                {task.name}
+              </span>
+              {task.canStop && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Stop ${task.name}`}
+                  onClick={() => actions.stopTask(session.id, task.id)}
+                >
+                  <SquareIcon className="fill-current" />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Reveal>
   );
 }

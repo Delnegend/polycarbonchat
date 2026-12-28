@@ -269,6 +269,10 @@ export class AgentManager implements vscode.Disposable {
     return this.prompting.cancel(sessionId, subagentId);
   }
 
+  stopTask(sessionId: string, taskId: string): Promise<void> {
+    return this.prompting.stopTask(sessionId, taskId);
+  }
+
   // ---- a chat's mode, model and settings --------------------------------
 
   setMode(sessionId: string, modeId: string): Promise<void> {

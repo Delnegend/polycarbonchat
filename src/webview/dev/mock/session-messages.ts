@@ -1,3 +1,4 @@
+import { TASK_META_KEY } from "../../../shared/tasks";
 import { AGENTS } from "./fixtures";
 import type { Chats } from "./chats";
 import type { Emit, Handler } from "./handler";
@@ -86,6 +87,21 @@ export function createSessionMessages(deps: {
         return true;
       case "session/cancel":
         runs.stop(message.sessionId, message.subagentId);
+        return true;
+      case "task/stop":
+        push(message.sessionId, {
+          type: "update",
+          update: {
+            sessionUpdate: "session_info_update",
+            _meta: {
+              [TASK_META_KEY]: {
+                sessionUpdate: "async_task_state_update",
+                asyncTaskId: message.taskId,
+                state: "stopped",
+              },
+            },
+          },
+        });
         return true;
       case "permission/respond":
         runs.answer(message.sessionId, message.requestId, message.optionId);

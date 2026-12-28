@@ -82,7 +82,7 @@ The pencil under a message of yours takes it back, puts it in the chat box to ch
 
 It never replaces text you are in the middle of writing, or files you attached: it asks you to send or clear them first.
 
-For Claude Code the chat also asks for its list of changed files after each task, so the "files changed" card includes edits made by the agent's helpers, which have no diff to open. Both extras work because the chat tells the Claude Code adapter (`@agentclientprotocol/claude-agent-acp`) that it understands them; other agents are not told.
+For Claude Code the chat also asks for its list of changed files after each task, so the "files changed" card includes edits made by the agent's helpers, which have no diff to open. It also asks what Claude Code has left running in the background: each such command is listed above the chat box with a button to stop it, and when Claude Code wakes up on its own, say because one finished, the chat shows it working again. These extras work because the chat tells the Claude Code adapter (`@agentclientprotocol/claude-agent-acp`) that it understands them; other agents are not told.
 
 ## Claude Code recaps
 

@@ -411,6 +411,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       case "session/cancel":
         await this.manager.cancel(message.sessionId, message.subagentId);
         return;
+      case "task/stop":
+        await this.manager.stopTask(message.sessionId, message.taskId);
+        return;
       case "session/mode":
         await this.manager.setMode(message.sessionId, message.modeId);
         return;

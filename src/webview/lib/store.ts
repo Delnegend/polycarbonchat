@@ -658,6 +658,9 @@ export const actions = {
   cancel(sessionId: string, subagentId?: string): void {
     bridge.post({ type: "session/cancel", sessionId, subagentId });
   },
+  stopTask(sessionId: string, taskId: string): void {
+    bridge.post({ type: "task/stop", sessionId, taskId });
+  },
   setMode(sessionId: string, modeId: string): void {
     bridge.post({ type: "session/mode", sessionId, modeId });
   },
