@@ -6,6 +6,7 @@ import type { ResolvedAgent } from "../../shared/agents";
 import type { Attachment } from "../../shared/protocol";
 import { STOP_TASK_METHOD } from "../../shared/tasks";
 import { harnessFor } from "../harnesses";
+import { BackgroundWatch } from "./background-watch";
 import type { BlankChats } from "./blank-chats";
 import type { Connections } from "./connections";
 import { errorMessage } from "./errors";
@@ -56,13 +57,17 @@ function promptMeta(config: ResolvedAgent): { _meta?: Record<string, unknown> } 
 
 /** Sending a message to the agent, and stopping what it is doing. */
 export class Prompting {
+  private readonly background: BackgroundWatch;
+
   constructor(
     private readonly hub: Hub,
     private readonly connections: Connections,
     private readonly blanks: BlankChats,
     private readonly questions: Questions,
     private readonly recaps: Recaps,
-  ) {}
+  ) {
+    this.background = new BackgroundWatch(hub);
+  }
 
   async prompt(
     sessionId: string,
@@ -97,6 +102,15 @@ export class Prompting {
       if (runtime.removed.signal.aborted) return;
       hub.push(sessionId, { type: "turn_end", stopReason: response.stopReason });
       void this.recaps.check(sessionId);
+      const identity = { config: runtime.config, info: runtime.state.info };
+      const harness = harnessFor(identity);
+      if (harness?.background) {
+        void this.background.watch(
+          sessionId,
+          () => harness.background!(identity, sessionId),
+          () => runtime.conn === conn && !runtime.removed.signal.aborted,
+        );
+      }
     } catch (error) {
       if (runtime.removed.signal.aborted) return;
       this.connections.noteAuth(runtime, error);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { harnessFor } from "./index";
-import { forkBefore, opencode, type Exec } from "./opencode";
+import { background, forkBefore, opencode, type Exec } from "./opencode";
 
 const agent = { config: { id: "opencode", command: "opencode" } };
 
@@ -161,5 +161,23 @@ describe("forkBefore", () => {
     const { exec, calls } = server(withIdle);
     await forkBefore(exec, agent, { sessionId: "ses_a", fromEnd: 0, text: "question 1" });
     expect(JSON.parse(calls.at(-1)![3]!)).toEqual({ before: "msg_u1" });
+  });
+});
+
+describe("opencode's background work", () => {
+  it("reads the running commands and the latest messages", async () => {
+    const exec = async (_: unknown, args: string[]) =>
+      JSON.stringify({
+        data: args[1]!.startsWith("/api/experimental/job")
+          ? [
+              { id: "a", status: "running", title: "sleep 25" },
+              { id: "b", status: "completed", title: "ls" },
+            ]
+          : [{ id: "m", type: "idle", text: "" }],
+      });
+    expect(await background(exec, { config: { id: "opencode" } }, "ses")).toEqual({
+      jobs: [{ id: "a", name: "sleep 25" }],
+      messages: [{ id: "m", type: "idle" }],
+    });
   });
 });

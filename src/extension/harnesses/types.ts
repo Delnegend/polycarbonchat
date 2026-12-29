@@ -8,6 +8,14 @@ export type AgentIdentity = {
   info?: { name?: string | null } | null;
 };
 
+/** What an agent has going on apart from the user's own turns. */
+export type BackgroundSnapshot = {
+  /** The work running in the background. */
+  jobs: { id: string; name: string }[];
+  /** The chat's latest messages, newest first. */
+  messages: { id: string; type: string }[];
+};
+
 /**
  * Special treatment for one particular agent, for things the Agent Client Protocol has no way to express.
  * Everything here may look at the agent's own files, so it must fail safe: when in doubt, do nothing.
@@ -27,6 +35,11 @@ export type Harness = {
   clientMeta?: Record<string, unknown>;
   /** Extra data to send with every message (the prompt's `_meta`), for the extras `clientMeta` switched on. */
   promptMeta?(): Record<string, unknown>;
+  /**
+   * For an agent that says nothing over the protocol about what it leaves running (see `background-watch.ts`): asks
+   * it. Throws when it cannot be asked.
+   */
+  background?(agent: AgentIdentity, sessionId: string): Promise<BackgroundSnapshot>;
   /**
    * The latest recap of a chat, for agents that keep one the protocol cannot carry. Never fails: a chat with none, or
    * a file that cannot be read, has no recap.

@@ -120,7 +120,7 @@ describe("harnessFor", () => {
       harnessFor({ config: { id: "claude", command: "npx" }, info: { name: "claude-agent-acp" } }),
     ).toBeUndefined();
     expect(harnessFor({ config: { id: "x", command: "/usr/bin/ompx" } })).toBeUndefined();
-    expect(harnessFor({ config: { id: "codex", command: "codex-acp" } })).toBeUndefined();
+    expect(harnessFor({ config: { id: "goose", command: "goose" } })).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 
-import type { AgentIdentity, Harness } from "./types";
+import type { AgentIdentity, BackgroundSnapshot, Harness } from "./types";
 
 /**
  * OpenCode. The protocol has no way to go back to an earlier message, but OpenCode's own server can copy a chat as it
@@ -107,6 +107,36 @@ export async function forkBefore(
   return id;
 }
 
+/**
+ * OpenCode's commands running in the background, and the latest messages of a chat. Over the protocol it reports
+ * neither, nor the turn it starts when such a command ends. Its server can be asked, but only for what it has saved:
+ * the work itself runs in the private process of the chat, so nothing can be stopped from here.
+ */
+export async function background(
+  exec: Exec,
+  agent: AgentIdentity,
+  sessionId: string,
+): Promise<BackgroundSnapshot> {
+  const list = async (path: string) => {
+    const { data } = parse(await exec(agent, ["GET", path]));
+    if (!Array.isArray(data)) throw new Error("OpenCode did not answer with a list.");
+    return data as Record<string, unknown>[];
+  };
+  const id = encodeURIComponent(sessionId);
+  // The messages second: a turn that starts in between is then not missed once its command is no longer listed.
+  const jobs = await list(`/api/experimental/job?sessionID=${id}`);
+  const messages = await list(`/api/session/${id}/message?limit=50`);
+  return {
+    jobs: jobs
+      .filter((job) => job.status === "running")
+      .map((job) => ({
+        id: String(job.id),
+        name: typeof job.title === "string" ? job.title : "Background task",
+      })),
+    messages: messages.map((m) => ({ id: String(m.id), type: String(m.type) })),
+  };
+}
+
 export const opencode: Harness = {
   id: "opencode",
 
@@ -114,6 +144,8 @@ export const opencode: Harness = {
     info?.name === "OpenCode" || /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(config.command ?? ""),
 
   editing: "fork",
+
+  background: (agent, sessionId) => background(execApi, agent, sessionId),
 
   forkBefore: (agent, request) => forkBefore(execApi, agent, request),
 };
