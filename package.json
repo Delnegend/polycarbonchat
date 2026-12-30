@@ -436,7 +436,7 @@
         "polycarbonchat.browser": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Give agents tools to use VS Code's integrated browser: open a page (a local dev server works), read it, click, type, take screenshots and read its console and network. It needs the **PolycarbonChat Companion** extension installed in VS Code on your own computer, which also makes it work over Remote SSH and in dev containers. Off until you turn it on, because an agent with a browser can read any page you are logged in to in it. It applies to chats opened after you change it, and only for agents that accept a web MCP server (OpenCode and Oh My Pi do)."
+          "markdownDescription": "Give agents tools to use VS Code's integrated browser: open a page (a local dev server works), read it, click, type, take screenshots and read its console and network. It needs the **PolycarbonChat Companion** extension installed in VS Code on your own computer, which also makes it work over Remote SSH and in dev containers. Off until you turn it on, because an agent with a browser can read any page you are logged in to in it. It applies to chats opened after you change it, and only for agents that accept a web MCP server (Claude Code, Codex, OpenCode and Oh My Pi do)."
         },
         "polycarbonchat.mcpServers": {
           "type": "array",
