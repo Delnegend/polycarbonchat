@@ -228,7 +228,3 @@ export function isBrowserCall(value: unknown): value is BrowserCall {
     !Array.isArray(call.args)
   );
 }
-
-export function isBrowserTool(name: unknown): name is string {
-  return typeof name === "string" && BROWSER_TOOLS.some((t) => t.name === name);
-}
