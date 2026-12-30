@@ -53,6 +53,21 @@ export class Sessions {
     return record;
   }
 
+  /** Lists a chat that was opened for another agent's question, on the user's usual model for that agent. */
+  async adopt(meta: Omit<SessionMeta, "live">, response: acp.NewSessionResponse): Promise<void> {
+    this.register({ ...meta, live: true });
+    this.hub.push(meta.sessionId, {
+      type: "ready",
+      modes: response.modes,
+      configOptions: response.configOptions,
+    });
+    this.hub.push(meta.sessionId, {
+      type: "update",
+      update: { sessionUpdate: "session_info_update", title: meta.title },
+    });
+    await this.config.applyDefaults(meta.sessionId, meta.agentId, response.configOptions);
+  }
+
   /**
    * Starts a new chat that is a copy of this one. The agent forks its own conversation (so it carries on from the
    * same place), and the chat shows the same history. The new chat is brought into view.

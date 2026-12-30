@@ -52,6 +52,13 @@ export class Elicitations {
       return Promise.resolve(cancelled);
     }
 
+    // An agent answering another one is not in a conversation with the user, who may well not be looking at this chat,
+    // and the asking agent would wait for as long as the question does.
+    if (record.advising) {
+      record.advising.refused = true;
+      return Promise.resolve({ action: "decline" });
+    }
+
     const requestId = `ask-${++this.counter}`;
     let shown: ElicitationRequest;
     let fields: ReturnType<typeof fieldsFromSchema>["fields"] | undefined;

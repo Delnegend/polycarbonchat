@@ -76,6 +76,7 @@ export type Store = {
   /** Whether the sound and the desktop notification are on. */
   alerts: Alerts;
   browserMcp: boolean;
+  askAgents: boolean;
   /** The agent chosen on the start page. */
   selectedAgentId: string | null;
   /** The names and pins the user gave chats. */
@@ -129,6 +130,7 @@ export const useStore = create<Store>(() => ({
   bionicWeights: DEFAULT_WEIGHTS,
   alerts: { sound: true, notification: true },
   browserMcp: false,
+  askAgents: false,
   selectedAgentId: null,
   marks: NO_MARKS,
   drafts: readDrafts(bridge.load("drafts")),
@@ -299,6 +301,7 @@ export function handleHostMessage(message: HostToWebview): void {
         bionicWeights: message.bionicWeights,
         alerts: message.alerts,
         browserMcp: message.browserMcp,
+        askAgents: message.askAgents,
         marks: message.marks,
         selectedAgentId: get().selectedAgentId ?? message.defaultAgentId,
         metas,
@@ -373,6 +376,9 @@ export function handleHostMessage(message: HostToWebview): void {
       return;
     case "browser-mcp":
       set({ browserMcp: message.enabled });
+      return;
+    case "ask-agents":
+      set({ askAgents: message.enabled });
       return;
     case "marks":
       set({ marks: message.marks });
@@ -753,6 +759,9 @@ export const actions = {
   },
   setBrowserMcp(enabled: boolean): void {
     bridge.post({ type: "browser-mcp/set", enabled });
+  },
+  setAskAgents(enabled: boolean): void {
+    bridge.post({ type: "ask-agents/set", enabled });
   },
   setBionicWeights(weights: BionicWeights): void {
     set({ bionicWeights: weights });

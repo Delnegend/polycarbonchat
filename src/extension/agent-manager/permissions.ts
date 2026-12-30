@@ -4,6 +4,9 @@ import type { Hub } from "./hub";
 
 const cancelled: acp.RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 
+/** What a chat that answers another agent is refused without asking: changing files, or leaving read-only mode. */
+const CHANGES = new Set<acp.ToolKind>(["edit", "delete", "move", "switch_mode"]);
+
 /** The questions an agent asks before it acts ("may I run this?"), waiting in their chats for the user's answer. */
 export class Permissions {
   private counter = 0;
@@ -17,6 +20,16 @@ export class Permissions {
     const chatId = this.hub.chatOf(request.sessionId);
     const record = chatId ? this.hub.sessions.get(chatId) : undefined;
     if (!record) return Promise.resolve(cancelled);
+    const { kind, rawInput } = request.toolCall;
+    if (record.advising && kind && CHANGES.has(kind)) {
+      record.advising.refused = true;
+      const plan = (rawInput as { plan?: unknown } | null | undefined)?.plan;
+      if (kind === "switch_mode" && typeof plan === "string") record.advising.plan = plan;
+      const reject = request.options.find((o) => o.kind === "reject_once");
+      return Promise.resolve(
+        reject ? { outcome: { outcome: "selected", optionId: reject.optionId } } : cancelled,
+      );
+    }
     const requestId = `perm-${++this.counter}`;
     return new Promise((resolve) => {
       const finish = (response: acp.RequestPermissionResponse) => {

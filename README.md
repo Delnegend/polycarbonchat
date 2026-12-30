@@ -25,6 +25,7 @@ Open PolycarbonChat in the activity bar, pick an agent, and chat.
 - **Prompts and alerts.** Queued permissions, validated forms, and sounds and desktop notifications, including over Remote SSH.
 - **Chat history.** Pin or rename chats, keep drafts, and fork or edit messages where supported.
 - **Agent controls.** Favourite models and reasoning options, a context meter, and optional [browser tools](docs/browser.md).
+- **Second opinions.** Optionally let one agent [ask another](docs/ask-agents.md) for a review.
 
 ## Agents
 

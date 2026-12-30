@@ -62,7 +62,12 @@ export class Connections {
       createElicitation: (request, signal) => this.elicitations.create(request, signal),
       completeElicitation: (id) => this.elicitations.noteComplete(id),
       readTextFile,
-      writeTextFile,
+      writeTextFile: async (request) => {
+        if (hub.sessions.get(hub.chatOf(request.sessionId) ?? "")?.advising) {
+          throw new Error("This chat is answering another agent, so it cannot change files.");
+        }
+        return writeTextFile(request);
+      },
       createTerminal: async (request) => {
         signal.throwIfAborted();
         return this.terminals.create(request, runtime);

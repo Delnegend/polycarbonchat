@@ -18,6 +18,11 @@
  * FAKE_COMMANDS announces two slash commands the moment a session is created: "after" right behind the answer
  * that creates it, "before" ahead of that answer (agents differ in which they do). FAKE_MCP=off takes away its ability to use web MCP servers. Whenever a session is opened, loaded, resumed or
  * forked it reports the MCP servers it was given. It reports what it did on stderr.
+ * FAKE_ASK_MODE=config offers a "plan" mode as a setting, FAKE_ASK_MODE=modes a "read-only" session mode (without
+ * either there is no read-only mode). FAKE_PROMPT "review" says something before and after a tool call, "slow" answers
+ * when the file FAKE_RELEASE exists or the turn is cancelled, "hold" is as "slow" but answers at once a message that
+ * comes from another agent (so it can be an asking agent that stays at work), "plan" puts its answer in a plan and
+ * asks to leave plan mode, "quiz" asks the user a question and then ends as if cancelled, "write" asks permission to edit a file and writes FAKE_FILE through the client.
  * FAKE_UUID=on gives its sessions ids shaped like Claude Code's chat ids (`00000000-0000-4000-8000-000000000001`).
  * FAKE_REWIND=on behaves like the Claude adapter towards a client that says it is JetBrains AIR: it announces where
  * each message lies (`cursor_update`), can rewind to one (`_session/rewind`, which FAKE_REWIND_REFUSE=<reason> refuses),
@@ -26,7 +31,7 @@
  * Like opencode, it offers a reasoning level only for some models: "think" has low/high,
  * "fast" has none.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Readable, Writable } from "node:stream";
 
 import * as acp from "@agentclientprotocol/sdk/unstable";
@@ -45,7 +50,10 @@ const idFor = (n: number): string =>
     ? `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
     : `fake-${n}`;
 
-type State = { model: string; effort: string };
+type State = { model: string; effort: string; mode?: string };
+const askMode = process.env.FAKE_ASK_MODE;
+/** Turns waiting to be cancelled, by chat. */
+const cancels = new Map<string, () => void>();
 const sessions = new Map<string, State>();
 let counter = 0;
 /** Persistent mode: the sessions this process holds. Like Claude Code's adapter, a closed one refuses changes until reopened. */
@@ -104,6 +112,19 @@ function options(state: State): acp.SessionConfigOption[] {
           ],
     },
   ];
+  if (askMode === "config") {
+    list.push({
+      id: "mode",
+      name: "Mode",
+      category: "mode",
+      type: "select",
+      currentValue: state.mode ?? "build",
+      options: [
+        { value: "build", name: "Build" },
+        { value: "plan", name: "Plan" },
+      ],
+    });
+  }
   if (state.model !== "fast") {
     list.push({
       id: "effort",
@@ -225,7 +246,98 @@ connection = acp
     if (persistent)
       keep(saved().map((s) => (s.id === params.sessionId ? { ...s, used: true } : s)));
     if (process.env.FAKE_MODE === "subagent") await runWithSubagent(params.sessionId);
+    const say = (text: string) =>
+      connection!.client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+      });
+    const asked = params.prompt[0]?.type === "text" ? params.prompt[0].text : "";
+    if (askMode !== undefined) {
+      console.error(
+        `asked mode=${stateOf(params.sessionId)?.mode ?? "build"} text=${JSON.stringify(asked)}`,
+      );
+    }
+    const fromAgent = asked.startsWith("Another coding agent");
+    const waitForRelease = () =>
+      new Promise<"end_turn" | "cancelled">((resolve) => {
+        const done = (how: "end_turn" | "cancelled") => {
+          clearInterval(timer);
+          cancels.delete(params.sessionId);
+          resolve(how);
+        };
+        const timer = setInterval(() => {
+          if (existsSync(process.env.FAKE_RELEASE!)) done("end_turn");
+        }, 10);
+        cancels.set(params.sessionId, () => done("cancelled"));
+      });
+    const askPermission = async (toolCall: acp.ToolCallUpdate) => {
+      const answer = await connection!.client.request(
+        acp.methods.client.session.requestPermission,
+        {
+          sessionId: params.sessionId,
+          toolCall,
+          options: [
+            { optionId: "yes", name: "Yes", kind: "allow_once" },
+            { optionId: "no", name: "No", kind: "reject_once" },
+          ],
+        },
+      );
+      return JSON.stringify(answer.outcome);
+    };
     switch (process.env.FAKE_PROMPT) {
+      case "review":
+        await say("Looking. ");
+        await connection!.client.notify(acp.methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: { sessionUpdate: "tool_call", toolCallId: "r", title: "Read", kind: "read" },
+        });
+        await say("It looks fine.");
+        break;
+      case "hold":
+        if (fromAgent) {
+          await say("Quick answer.");
+          break;
+        }
+        return { stopReason: await waitForRelease() };
+      case "slow": {
+        await say("Starting. ");
+        const stopReason = await waitForRelease();
+        if (stopReason === "end_turn") await say("Done.");
+        return { stopReason };
+      }
+      case "plan": {
+        const rawInput = { plan: "The plan holds the answer." };
+        const plan = { toolCallId: "p", title: "Approve Plan", kind: "switch_mode" as const };
+        console.error(`plan-answer=${await askPermission({ ...plan, rawInput })}`);
+        return { stopReason: "cancelled" };
+      }
+      case "quiz": {
+        await say("Found a bug.");
+        const answer = await connection!.client.request(acp.methods.client.elicitation.create, {
+          sessionId: params.sessionId,
+          mode: "form",
+          message: "Anything else?",
+          requestedSchema: { type: "object", properties: { more: { type: "string" } } },
+        } as never);
+        console.error(`quiz=${JSON.stringify(answer)}`);
+        return { stopReason: "cancelled" };
+      }
+      case "write": {
+        const edit = { toolCallId: "w", title: "Edit file", kind: "edit" as const };
+        console.error(`edit-answer=${await askPermission(edit)}`);
+        try {
+          await connection!.client.request(acp.methods.client.fs.writeTextFile, {
+            sessionId: params.sessionId,
+            path: process.env.FAKE_FILE!,
+            content: "changed",
+          });
+          console.error("write=done");
+        } catch {
+          console.error("write=refused");
+        }
+        await say("Tried.");
+        break;
+      }
       case "error":
         throw acp.RequestError.invalidParams(undefined, "the model fell over");
       case "refusal":
@@ -396,6 +508,13 @@ connection = acp
   )
   .onNotification(acp.methods.agent.session.cancel, ({ params }) => {
     console.error(`cancel=${params.sessionId}`);
+    cancels.get(params.sessionId)?.();
+  })
+  .onRequest(acp.methods.agent.session.setMode, ({ params }) => {
+    console.error(`set-mode=${params.modeId}`);
+    const state = stateOf(params.sessionId);
+    if (state) state.mode = params.modeId;
+    return {};
   })
   .onRequest(acp.methods.agent.session.new, async ({ params }) => {
     console.error(`mcp-servers=${JSON.stringify(params.mcpServers ?? [])}`);
@@ -427,7 +546,17 @@ connection = acp
     if (process.env.FAKE_COMMANDS === "before") await announce();
     // Right behind the answer to this request, which is when some agents say it.
     if (process.env.FAKE_COMMANDS === "after") setTimeout(() => void announce(), 0);
-    return { sessionId, configOptions: options(state) };
+    const modes =
+      askMode === "modes"
+        ? {
+            currentModeId: "build",
+            availableModes: [
+              { id: "build", name: "Build" },
+              { id: "read-only", name: "Read-only" },
+            ],
+          }
+        : undefined;
+    return { sessionId, configOptions: options(state), ...(modes ? { modes } : {}) };
   })
   // Forking is experimental, so it is not among the SDK's standard methods: it is handled as a custom one.
   .onRequest<
@@ -495,6 +624,7 @@ connection = acp
     if (!state) throw acp.RequestError.invalidParams(undefined, "unknown session");
     if (params.configId === "model") state.model = String(params.value);
     if (params.configId === "effort") state.effort = String(params.value);
+    if (params.configId === "mode") state.mode = String(params.value);
     save(params.sessionId, state);
     console.error(`set ${params.configId}=${String(params.value)}`);
     return { configOptions: options(state) };

@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 
+import { ASK_SERVER_NAME } from "./ask";
 import { BROWSER_SERVER_NAME } from "./browser";
 import { namedValues, text } from "./schema-fields";
 
@@ -46,6 +47,9 @@ const name = text(nameError)
   .refine((value) => value.trim().length > 0, { error: nameError })
   .refine((value) => value !== BROWSER_SERVER_NAME, {
     error: `"${BROWSER_SERVER_NAME}" is the built-in browser server. Use another name.`,
+  })
+  .refine((value) => value !== ASK_SERVER_NAME, {
+    error: `"${ASK_SERVER_NAME}" is the built-in server for asking other agents. Use another name.`,
   });
 const enabled = z.boolean({ error: "Enabled must be true or false." }).optional();
 const command = text(commandError).refine((value) => value.trim().length > 0, {

@@ -53,6 +53,12 @@ describe("PolycarbonChat and its PolycarbonChat Companion", () => {
     expect(setting.default).toBe(false);
   });
 
+  it("have the setting that lets agents ask each other, off until the user chooses", () => {
+    const setting = main.contributes.configuration.properties["polycarbonchat.askAgents"];
+    expect(setting.type).toBe("boolean");
+    expect(setting.default).toBe(false);
+  });
+
   it("carry the notice for the work the browser tools are adapted from, in both packages", () => {
     expect(existsSync(new URL("../../THIRD-PARTY-NOTICES.md", import.meta.url))).toBe(true);
     const notices = readFileSync(new URL("../../THIRD-PARTY-NOTICES.md", import.meta.url), "utf8");

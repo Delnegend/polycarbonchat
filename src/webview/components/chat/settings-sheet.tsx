@@ -1,4 +1,11 @@
-import { BellIcon, GlobeIcon, SettingsIcon, Volume2Icon, type LucideIcon } from "lucide-react";
+import {
+  BellIcon,
+  GlobeIcon,
+  MessagesSquareIcon,
+  SettingsIcon,
+  Volume2Icon,
+  type LucideIcon,
+} from "lucide-react";
 import { Tabs } from "radix-ui";
 import { useId } from "react";
 
@@ -144,6 +151,7 @@ function ChatSettings() {
   const bionic = useStore((s) => s.bionic);
   const alerts = useStore((s) => s.alerts);
   const browserMcp = useStore((s) => s.browserMcp);
+  const askAgents = useStore((s) => s.askAgents);
 
   return (
     <div className="flex flex-col gap-4">
@@ -185,6 +193,13 @@ function ChatSettings() {
           description="Let supported agents use VS Code’s browser in new chats. Requires PolycarbonChat Companion."
           checked={browserMcp}
           onChange={(enabled) => actions.setBrowserMcp(enabled)}
+        />
+        <SettingSwitch
+          icon={MessagesSquareIcon}
+          name="Ask other agents"
+          description="Let an agent get another agent’s opinion in new chats, when you ask it to. The other one answers in read-only mode and uses its own quota."
+          checked={askAgents}
+          onChange={(enabled) => actions.setAskAgents(enabled)}
         />
       </section>
     </div>

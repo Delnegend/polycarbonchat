@@ -83,6 +83,9 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
       if (e.affectsConfiguration("polycarbonchat.browser")) {
         broadcast({ type: "browser-mcp", enabled: this.browserMcp() });
       }
+      if (e.affectsConfiguration("polycarbonchat.askAgents")) {
+        broadcast({ type: "ask-agents", enabled: this.askAgents() });
+      }
       if (e.affectsConfiguration("polycarbonchat.agents")) {
         this.sendAgentSettings();
       }
@@ -193,6 +196,10 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
 
   private browserMcp(): boolean {
     return vscode.workspace.getConfiguration("polycarbonchat").get("browser") === true;
+  }
+
+  private askAgents(): boolean {
+    return vscode.workspace.getConfiguration("polycarbonchat").get("askAgents") === true;
   }
 
   /** How much of the agent's work the chat shows (the `polycarbonchat.verbosity` setting). */
@@ -343,6 +350,7 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
           bionicWeights: this.bionicWeights(),
           alerts: this.alerts(),
           browserMcp: this.browserMcp(),
+          askAgents: this.askAgents(),
         });
         for (const attachment of this.queued.splice(0)) {
           this.post(client, { type: "composer/attach", attachment });
@@ -671,6 +679,11 @@ export class ChatHost implements vscode.WebviewViewProvider, vscode.Disposable {
         await vscode.workspace
           .getConfiguration("polycarbonchat")
           .update("browser", message.enabled, vscode.ConfigurationTarget.Global);
+        return;
+      case "ask-agents/set":
+        await vscode.workspace
+          .getConfiguration("polycarbonchat")
+          .update("askAgents", message.enabled, vscode.ConfigurationTarget.Global);
         return;
       case "alerts/set": {
         const config = vscode.workspace.getConfiguration("polycarbonchat");

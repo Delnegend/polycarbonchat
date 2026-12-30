@@ -13,6 +13,7 @@ import { taskUpdateOf } from "../../shared/tasks";
 
 import type { AgentConnection } from "../agent-connection";
 import type { BrowserBridge } from "../browser/bridge";
+import type { Asks } from "./asks";
 import { mcpServersFor } from "../mcp-servers";
 import { filterModelOptions, modelFilterFor } from "./model-options";
 import type { Runtime, SessionRecord } from "./types";
@@ -54,18 +55,21 @@ export class Hub {
 
   /** Gives agents the browser tools, when the user has turned them on. */
   browser: BrowserBridge | null = null;
+  /** Lets agents ask each other, when the user has turned that on. */
+  asks: Asks | null = null;
 
   constructor(
     readonly context: vscode.ExtensionContext,
     readonly log: vscode.LogOutputChannel,
   ) {}
 
-  /** The extra tools (MCP servers) to give an agent when a chat is opened with it: the user's own, then the browser. None unless something is turned on. */
+  /** The extra tools (MCP servers) to give an agent when a chat is opened with it: the user's own, then the browser and the other agents. None unless something is turned on. */
   async mcpServers(conn: AgentConnection): Promise<acp.McpServer[]> {
     const setting = vscode.workspace.getConfiguration("polycarbonchat").get<unknown>("mcpServers");
     return [
       ...mcpServersFor(Array.isArray(setting) ? setting : [], conn.capabilities),
       ...((await this.browser?.servers(conn.capabilities)) ?? []),
+      ...((await this.asks?.servers(conn)) ?? []),
     ];
   }
 
@@ -155,8 +159,9 @@ export class Hub {
     const event = { ...tagged, at: Date.now() } as SessionEvent;
     appendEvent(record.events, event);
     this.fire({ type: "session/events", sessionId: chatId, events: [event] });
-    // An unused chat has nobody waiting on it.
-    const sound = record.fresh ? null : attentionSound(body);
+    // An unused chat has nobody waiting on it, and neither has the end of an answer meant for another agent.
+    const forAgent = record.advising && body.type === "turn_end";
+    const sound = record.fresh || forAgent ? null : attentionSound(body);
     if (sound) {
       this.onSound?.(sound);
       this.onNotice?.(

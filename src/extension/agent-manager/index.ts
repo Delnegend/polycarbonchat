@@ -18,6 +18,7 @@ import type { AgentConnection } from "../agent-connection";
 import { BrowserBridge } from "../browser/bridge";
 import { getContext } from "../workspace";
 import { AgentRegistry } from "./agents";
+import { Asks } from "./asks";
 import { BlankChats } from "./blank-chats";
 import { Connections } from "./connections";
 import { Editing } from "./editing";
@@ -57,11 +58,17 @@ export class AgentManager implements vscode.Disposable {
   private readonly efforts: Efforts;
   private readonly editing: Editing;
   private readonly blanks: BlankChats;
+  private readonly asks: Asks;
   private readonly disposables: vscode.Disposable[] = [];
 
   readonly onMessage: vscode.Event<HostToWebview>;
 
-  constructor(context: vscode.ExtensionContext, log: vscode.LogOutputChannel) {
+  constructor(
+    context: vscode.ExtensionContext,
+    log: vscode.LogOutputChannel,
+    /** How long an agent's question waits before it is told to come back. For tests. */
+    options: { askWaitMs?: number } = {},
+  ) {
     this.hub = new Hub(context, log);
     this.onMessage = this.hub.onMessage;
     // Reads the setting each time it is asked, so turning it on or off applies to the next chat without a restart.
@@ -100,11 +107,18 @@ export class AgentManager implements vscode.Disposable {
     this.prompting = new Prompting(this.hub, this.connections, this.blanks, this.questions, recaps);
     this.efforts = new Efforts(this.hub, this.blanks);
     this.editing = new Editing(this.hub, this.sessions);
+    this.asks = new Asks(this.hub, this.connections, this.blanks, this.sessions, this.prompting, {
+      enabled: () => vscode.workspace.getConfiguration("polycarbonchat").get("askAgents") === true,
+      version: String(context.extension.packageJSON.version ?? "0.0.0"),
+      waitMs: options.askWaitMs,
+    });
+    this.hub.asks = this.asks;
 
     this.agents.sync();
     this.disposables.push(
       this.hub,
       this.hub.browser,
+      this.asks,
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (!e.affectsConfiguration("polycarbonchat.agents")) return;
         const previousDefault = this.agents.defaultAgentId();
@@ -266,6 +280,8 @@ export class AgentManager implements vscode.Disposable {
 
   /** Stops the chat's current turn, or with a subagent id, only that subagent's work. */
   cancel(sessionId: string, subagentId?: string): Promise<void> {
+    // Told before the agent is, which may not end its turn while its question is still being answered.
+    if (!subagentId) this.asks.release(sessionId);
     return this.prompting.cancel(sessionId, subagentId);
   }
 

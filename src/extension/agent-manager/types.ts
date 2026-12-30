@@ -34,4 +34,9 @@ export type SessionRecord = {
   events: SessionEvent[];
   pending: Map<string, (response: acp.RequestPermissionResponse) => void>;
   elicitations: Map<string, PendingElicitation>;
+  /**
+   * Set while this chat answers another agent's question (see `asks.ts`), when nothing may be changed. `refused` says
+   * it was turned down something it asked for, and `plan` is what it put in a plan instead of saying it.
+   */
+  advising?: { plan?: string; refused?: boolean };
 };

@@ -184,6 +184,7 @@ export type HostToWebview =
       bionicWeights: BionicWeights;
       alerts: Alerts;
       browserMcp: boolean;
+      askAgents: boolean;
       /** The names and pins the user gave chats. */
       marks: Marks;
     }
@@ -206,6 +207,7 @@ export type HostToWebview =
   | { type: "bionic/weights"; weights: BionicWeights }
   | { type: "alerts"; alerts: Alerts }
   | { type: "browser-mcp"; enabled: boolean }
+  | { type: "ask-agents"; enabled: boolean }
   | { type: "marks"; marks: Marks }
   /** The agents found on this computer that are not set up yet. Sent when asked for, and after each change. */
   | { type: "agents/found"; suggestions: AgentSuggestion[]; includeDismissed?: true }
@@ -289,6 +291,7 @@ export type WebviewToHost =
   /** Turn the sound and/or the desktop notification on or off. What is left out stays as it is. */
   | { type: "alerts/set"; alerts: Partial<Alerts> }
   | { type: "browser-mcp/set"; enabled: boolean }
+  | { type: "ask-agents/set"; enabled: boolean }
   /** Pin a chat to the top of the history, or let it go. */
   | { type: "marks/pin"; agentId: string; sessionId: string; pinned: boolean }
   /** Give a chat a name of the user's own. Null (or an empty name) goes back to the agent's title. */

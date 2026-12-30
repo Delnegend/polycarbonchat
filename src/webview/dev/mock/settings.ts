@@ -21,6 +21,7 @@ export interface Settings {
   prefs(): Prefs;
   alerts(): Alerts;
   browserMcp(): boolean;
+  askAgents(): boolean;
   marks(): Marks;
   rememberChoice(agentId: string, configId: string, value: string | boolean): void;
   applyDefaults(agentId: string, script: SessionEventBody[]): SessionEventBody[];
@@ -31,6 +32,7 @@ export interface Settings {
 export function createSettings(emit: Emit): Settings {
   let alerts: Alerts = { sound: true, notification: true };
   let browserMcp = false;
+  let askAgents = false;
   let marks: Marks = NO_MARKS;
   let prefs: Prefs = {
     favorites: { "opencode:model": ["anthropic/claude-sonnet-5-5"] },
@@ -57,6 +59,10 @@ export function createSettings(emit: Emit): Settings {
       case "browser-mcp/set":
         browserMcp = message.enabled;
         emit({ type: "browser-mcp", enabled: browserMcp });
+        return true;
+      case "ask-agents/set":
+        askAgents = message.enabled;
+        emit({ type: "ask-agents", enabled: askAgents });
         return true;
       case "bionic/set":
         emit({ type: "bionic", bionic: message.bionic });
@@ -143,6 +149,7 @@ export function createSettings(emit: Emit): Settings {
     prefs: () => prefs,
     alerts: () => alerts,
     browserMcp: () => browserMcp,
+    askAgents: () => askAgents,
     marks: () => marks,
     rememberChoice(agentId, configId, value) {
       prefs = { ...prefs, defaults: { ...prefs.defaults, [prefKey(agentId, configId)]: value } };
