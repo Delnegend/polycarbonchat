@@ -227,7 +227,7 @@ export function ImageViewer({
               })
             }
             onError={() => setFailed(true)}
-            className="pointer-events-none absolute top-1/2 left-1/2 max-w-none"
+            className="pointer-events-none absolute top-1/2 left-1/2 max-h-none max-w-none"
             style={
               image && viewport
                 ? {
