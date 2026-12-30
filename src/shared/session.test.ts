@@ -769,6 +769,29 @@ const prompt = (text: string): SessionEvent =>
 const userItems = (state: ReturnType<typeof reduceAll>) =>
   state.items.flatMap((i) => (i.kind === "user" ? [i] : []));
 
+describe("Oh My Pi background job reports", () => {
+  it.each([
+    "flatpak-run failed after 40.0s: set -e; flatpak run x\necho done",
+    "build failed (exit code 2) after 1m 5s: make",
+    "tests finished after 500ms",
+    "dev-server was cancelled: bun run dev",
+    "a finished: one\nBackground job b finished: two",
+  ])("shows %j as a job notice, not as the user's message", (report) => {
+    const state = reduceAll("s", [prompt("go"), user(`Background job ${report}`, "j1")]);
+    expect(state.items).toMatchObject([
+      { kind: "user", text: "go" },
+      { kind: "reminder", title: "Background job", text: report },
+    ]);
+  });
+
+  it("leaves a sentence about background jobs, and a typed prompt, as the user's", () => {
+    const asked = "Background job handling finished yet?";
+    const typed = "Background job build finished: make";
+    const state = reduceAll("s", [user(asked, "u1"), prompt(typed)]);
+    expect(userItems(state).map((item) => item.text)).toEqual([asked, typed]);
+  });
+});
+
 describe("replayed system reminders", () => {
   const body = "Use Bun.\nKeep the tests green.";
   const wrapped = `<system-reminder>\n${body}\n</system-reminder>`;

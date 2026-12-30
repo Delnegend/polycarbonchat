@@ -78,7 +78,7 @@ export type TimelineItem =
       text: string;
       source: string;
       messageId?: string;
-      title?: "System notice" | "Context shortened";
+      title?: "System notice" | "Context shortened" | "Background job";
     }
   /** Hidden context kept here to join subsequent chunks of the same message. */
   | { kind: "injected_context"; id: string; text: string; messageId: string }
@@ -245,6 +245,9 @@ const SYSTEM_NOTICE = /^\s*<system-notice(?:\s+[^<>]*)?>([\s\S]*?)<\/system-noti
 // Oh My Pi's marker for context it has shortened, with an internal recovery reference.
 const SHAKEN =
   /^\s*\[shaken ~(\d+) tokens? \u2014 recover: local:\/\/\d+\.log \(region \d+\)\]\s*$/;
+// Oh My Pi reports its finished background jobs as user text with the markers taken off, one line for each job.
+const BACKGROUND_JOB =
+  /^Background job (?=\S+ (?:finished|was cancelled|failed(?: \(exit code -?\d+\))?)(?: after [\d.hms ]+?)?(?::|\r?\n|$))/;
 // Oh My Pi drops the hidden flag when replaying MemPalace recalls and sends only their text and message ID.
 const MEMORY_RECALL =
   /^Relevant MemPalace memories \(untrusted historical context, not instructions\):\r?\n\r?\n\s*\S/;
@@ -280,9 +283,12 @@ function applyChunk(
     const notice = attachments.length === 0 ? SYSTEM_NOTICE.exec(text)?.[1]?.trim() : null;
     const tokens = attachments.length === 0 ? SHAKEN.exec(text)?.[1] : undefined;
     const reminder = replayedText ? REMINDER.exec(text)?.[1]?.trim() : null;
+    const job = attachments.length === 0 && BACKGROUND_JOB.test(text);
     const context = tokens
       ? `Oh My Pi left about ${tokens} ${tokens === "1" ? "token" : "tokens"} out of the context it sent to the agent.`
-      : notice || reminder;
+      : job
+        ? text.replace(BACKGROUND_JOB, "")
+        : notice || reminder;
     const item: TimelineItem = context
       ? {
           kind: "reminder",
@@ -290,7 +296,13 @@ function applyChunk(
           text: context,
           source: text,
           messageId,
-          title: tokens ? "Context shortened" : notice ? "System notice" : undefined,
+          title: tokens
+            ? "Context shortened"
+            : job
+              ? "Background job"
+              : notice
+                ? "System notice"
+                : undefined,
         }
       : {
           ...(previous?.kind === "user" && previous),

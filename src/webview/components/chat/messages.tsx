@@ -256,7 +256,7 @@ export function ReminderRow({ item }: { item: Item<"reminder"> }) {
           <NotebookPenIcon className="size-4 shrink-0 text-faint" aria-hidden />
         )}
         <span className="shrink-0 font-medium">{item.title ?? "System reminder"}</span>
-        {item.title === "System notice" && !open && (
+        {(item.title === "System notice" || item.title === "Background job") && !open && (
           <span className="min-w-0 truncate text-muted-foreground">
             {item.text.split(/[\r\n]/, 1)[0]}
           </span>
